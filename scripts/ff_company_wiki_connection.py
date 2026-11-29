@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import os
-from ff_runtime_feedback import owner_child_environment
 from pathlib import Path
 import sys
 from types import MappingProxyType
 from typing import Mapping
+
+from ff_runtime_feedback import owner_child_environment
 
 
 OPERATIONS = frozenset({
@@ -31,6 +31,8 @@ class WikiConnection:
     workdir: Path
     commands: Mapping[str, tuple[str, ...]]
     acquisition_config: Path | None = None
+    inherit_pythonpath: bool = True
+    legacy_data_root: Path | None = None
 
     def __post_init__(self):
         directory = self.workdir.resolve(strict=True)
@@ -49,8 +51,39 @@ class WikiConnection:
         object.__setattr__(self, "commands", MappingProxyType(commands))
 
 
+def bind_catalog_root(endpoint: Path) -> WikiConnection:
+    """Resolve the legacy configured root once at the deployment boundary."""
+    root = endpoint.resolve(strict=True)
+    source = root / "src"
+    checkout = (source / "company_wiki").is_dir()
+    # A checkout runs its own module from its source directory. A data-only
+    # root uses the CWP package installed for the selected interpreter.
+    cwd = source if checkout else root
+    executable = (sys.executable, "-B", "-X", "utf8", "-E" if checkout else "-I")
+    commands: dict[str, tuple[str, ...]] = {}
+    for name, module in _MODULES.items():
+        prefix = (*executable, "-m", "company_wiki.source_catalog." + module)
+        if name in {"transcript_import", "financial_statements"}:
+            commands[name] = (*prefix, "--wiki-root", str(root))
+        else:
+            commands[name] = (*prefix, "--config", str(root / "config/source_catalog.yaml"))
+    for operation in _CATALOG_REQUESTS:
+        commands[operation] = (*commands["catalog"], *_incremental_args(operation))
+    return WikiConnection(
+        cwd, commands, root / "config/source_acquisition.yaml",
+        inherit_pythonpath=False, legacy_data_root=root,
+    )
+
+
 def connection_cwd(endpoint: Path | WikiConnection) -> Path:
-    return endpoint.workdir if isinstance(endpoint, WikiConnection) else endpoint
+    return endpoint.workdir if isinstance(endpoint, WikiConnection) else bind_catalog_root(endpoint).workdir
+
+
+def legacy_handle_root(endpoint: Path | WikiConnection) -> Path:
+    """Base for legacy path-bearing replies, separate from the CLI launch directory."""
+    if isinstance(endpoint, Path):
+        return endpoint
+    return endpoint.legacy_data_root or endpoint.workdir
 
 
 def _incremental_args(operation: str, acquisition_config: Path | None = None) -> list[str]:
@@ -63,22 +96,15 @@ def _incremental_args(operation: str, acquisition_config: Path | None = None) ->
 def command_for(endpoint: Path | WikiConnection, operation: str) -> list[str]:
     if operation not in OPERATIONS:
         raise ValueError("unknown connection operation")
-    if isinstance(endpoint, WikiConnection):
-        if operation in endpoint.commands:
-            return list(endpoint.commands[operation])
-        if operation in _CATALOG_REQUESTS and "catalog" in endpoint.commands:
-            return [*endpoint.commands["catalog"], *_incremental_args(operation, endpoint.acquisition_config)]
-        raise ValueError("connection operation is not configured: " + operation)
-    if operation == "t3_workspace":
-        raise ValueError("t3_workspace requires an explicit owner connection")
-    module = "cli" if operation in _CATALOG_REQUESTS else _MODULES[operation]
-    command = [sys.executable, "-m", "company_wiki.source_catalog." + module]
-    if operation in {"transcript_import", "financial_statements"}:
-        return [*command, "--wiki-root", str(endpoint)]
-    command.extend(["--config", str(endpoint / "config/source_catalog.yaml")])
-    if operation in _CATALOG_REQUESTS:
-        command.extend(_incremental_args(operation))
-    return command
+    if isinstance(endpoint, Path):
+        if operation == "t3_workspace":
+            raise ValueError("t3_workspace requires an explicit owner connection")
+        endpoint = bind_catalog_root(endpoint)
+    if operation in endpoint.commands:
+        return list(endpoint.commands[operation])
+    if operation in _CATALOG_REQUESTS and "catalog" in endpoint.commands:
+        return [*endpoint.commands["catalog"], *_incremental_args(operation, endpoint.acquisition_config)]
+    raise ValueError("connection operation is not configured: " + operation)
 
 
 def acquisition_arguments(endpoint: Path | WikiConnection) -> list[str]:
@@ -89,10 +115,8 @@ def acquisition_arguments(endpoint: Path | WikiConnection) -> list[str]:
 def connection_environment(endpoint: Path | WikiConnection) -> dict[str, str]:
     environment = owner_child_environment()
     environment["PYTHONUTF8"] = "1"
-    if not isinstance(endpoint, WikiConnection):
-        src = str(endpoint / "src")
-        prior = environment.get("PYTHONPATH")
-        environment["PYTHONPATH"] = src + (os.pathsep + prior if prior else "")
+    if isinstance(endpoint, Path) or not endpoint.inherit_pythonpath:
+        environment.pop("PYTHONPATH", None)
     return environment
 
 WikiEndpoint = Path | WikiConnection

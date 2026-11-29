@@ -62,3 +62,40 @@ def test_transcript_and_statements_use_same_connection(tmp_path, monkeypatch):
     monkeypatch.setattr(transport, "_run_json", response)
     transport._query_local({})
     assert build_cwp_command(endpoint) == ["external-statements"]
+
+
+def test_legacy_root_binds_native_owner_without_exporting_pythonpath(tmp_path, monkeypatch):
+    import subprocess
+
+    from ff_company_wiki_connection import connection_environment, legacy_handle_root
+
+    checkout = tmp_path / "owner checkout"
+    pkg = checkout / "src" / "company_wiki" / "source_catalog"
+    pkg.mkdir(parents=True)
+    (pkg.parent / "__init__.py").touch()
+    (pkg / "__init__.py").touch()
+    (pkg / "source_query_cli.py").write_text(
+        "import json, os, sys\n"
+        "print(json.dumps({'route': 'public-query', 'args': sys.argv[1:], "
+        "'ambient_path': os.environ.get('PYTHONPATH')}))\n",
+        encoding="utf-8",
+    )
+    config = tmp_path / "ff-config.json"
+    config.write_text(json.dumps({
+        "schema_version": "1.0", "company_wiki_root": str(checkout),
+    }), encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "unrelated imports"))
+    endpoint = load_connection_root(config, skill_root=ROOT)
+    assert legacy_handle_root(endpoint) == checkout
+    result = subprocess.run(
+        command_for(endpoint, "query"),
+        cwd=connection_cwd(endpoint), env=connection_environment(endpoint),
+        text=True, encoding="utf-8", capture_output=True, stdin=subprocess.DEVNULL,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=20, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "route": "public-query",
+        "args": ["--config", str(checkout / "config" / "source_catalog.yaml")],
+        "ambient_path": None,
+    }

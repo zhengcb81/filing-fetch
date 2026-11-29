@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ff_company_wiki_connection import WikiEndpoint, connection_cwd
+from ff_company_wiki_connection import WikiEndpoint, legacy_handle_root
 from ff_errors import FilingFetchError
 from filing_contracts import validate_handle, validate_handle_metadata, validate_resolution_envelope
 from filing_fetch.domain.resolutions import _resolution_trace, _source_candidate
@@ -54,7 +54,7 @@ def _handle_from_resolution(
             validate_handle(
                 handle,
                 request,
-                connection_cwd(root),
+                legacy_handle_root(root),
                 policy_snapshot=policy_snapshot,
                 expected_policy_hash=expected_policy_hash,
             )
