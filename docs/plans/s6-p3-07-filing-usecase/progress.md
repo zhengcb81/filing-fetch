@@ -129,3 +129,9 @@ Windows 冷进程先禁止加载整个 JobStore、配置、供应入口和 SQLit
 三表同一纯端口补测时间预算。旧验证允许 NaN、无穷及不能转换为计时器表示的整数进入源 adapter。现按有效的正有限时间校验，不改变正常费用/大小契约。扩展类型检查也明确作业事件和失败记录的可选结构。最终定向 94 项、8 子例、1 原平台跳过。C:/Temp/s6a/ff-finite-budget-and-recovery-green.xml。
 
 独审确认旧 package-root 运行动作属于已公开名称。保留精确名称映射，只有显式访问一个旧运行接口才交给其实际 owner，业务和纯包结构均不调用兼容路径。冷进程 B01 仍拒绝加载宿主。同对象兼容、七命令真实 wheel、正常读取一次配置和安全恢复共 9 项通过。C:/Temp/s6a/ff-api-recovery-final-wire.xml。
+
+## 原生反馈包所有权
+
+从原 CLI 真发布出的原生包作 RED，独立进程以前无法不加载 CLI/作业和传输模块而读回。反馈包的文件解析、原子写、已有 ready 标记、详情匹配及侧路写归同一明确 owner。CLI 仍决定警告和回退顺序。保留原行、原阶段、重试名称及可选详情策略，历史回执原字节未动。早期短命令与三表 receipt 的实现指纹包含新持久层实际字节。
+
+定向 12 条真实故障路径通过，另 3 条安装、并发补投与原范围指纹通过。C:/Temp/s6a/ff-native-packet-owner-red.xml、ff-packet-owner-green.xml、ff-packet-installed-final.xml。此片独立等待审查与正式 CI。

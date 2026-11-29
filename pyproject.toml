@@ -36,6 +36,7 @@ py-modules = [
     "ff_configuration",
     "ff_direct_run",
     "ff_errors",
+    "ff_feedback_packets",
     "ff_financial_statements",
     "ff_job",
     "ff_job_contracts",

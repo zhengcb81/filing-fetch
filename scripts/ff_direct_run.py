@@ -37,7 +37,7 @@ class Surface:
         """Fingerprint the installed implementation that produced a new receipt."""
         digest = hashlib.sha256()
         shared = ("ff_direct_run.py", "ff_run_input.py", "ff_process_transport.py", "ff_owner_paths.py",
-                  "ff_company_wiki_connection.py")
+                  "ff_company_wiki_connection.py", "ff_feedback_packets.py")
         try:
             for name in (*self.sources, *shared):
                 digest.update(hashlib.sha256((_OWNER_SOURCE / name).read_bytes()).digest())
