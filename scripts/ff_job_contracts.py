@@ -4,7 +4,7 @@ This module owns the request/response vocabulary of the public job layer
 (OWNERPKG-FILING-FETCH-01, G-m8-FF-01..04 + G-m8-COMMON-01/02/03). It is purely
 additive: the engine requests carried inside ``ff-job/1`` submissions are
 validated by the *existing* request validators (``filing_contracts.validate_request``
-for v2 filing requests, ``ff_financial_statements.validate_request`` for
+for v2 filing requests, ``ff_statement_usecase.validate_request`` for
 financial-statements requests), so job submissions can never drift from the
 semantics Dashboard already depends on.
 
@@ -41,7 +41,7 @@ from typing import Any
 
 from ff_errors import FilingFetchError
 from filing_contracts import FILING_V2_REQUEST_SCHEMA_VERSION, validate_request
-from ff_financial_statements import validate_request as validate_statements_request
+from ff_statement_usecase import validate_request as validate_statements_request
 from transcript_companion import validate_standalone_transcript_request
 from ff_pathless_payload import contains_physical_field as _contains_physical_field
 from ff_source_candidate import (

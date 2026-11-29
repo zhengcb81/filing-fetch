@@ -5,13 +5,13 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-from ff_financial_statements import RESPONSE_STATUSES, STATEMENT_TYPES
+from ff_statement_usecase import ERROR_STATUSES, RESPONSE_STATUSES, STATEMENT_TYPES
 from ff_process_transport import ChildStartFailed
 from ff_runtime_feedback import OUT_ENV, RULE_CODES, cause_details, publish
 from ff_direct_run import DirectRun, STATEMENTS
 
 
-ERROR_STATUS = {"request_error", "config_error", "fatal"}
+ERROR_STATUS = set(ERROR_STATUSES)
 COVERAGE_CODES = {
     "complete", "period_boundary", "no_data", "end_of_data", "duplicate_page", "no_progress",
     "count_changed", "max_pages", "provider_error", "budget_stopped", "historical_coverage_unverifiable",

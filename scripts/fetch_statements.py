@@ -17,14 +17,14 @@ import sys
 from pathlib import Path
 
 from ff_financial_statements import fetch_statements
-from ff_owner_paths import DEFAULT_JOBS_DIR, require_jobs_for_dispatch
+from ff_owner_paths import DEFAULT_JOBS_DIR
 from ff_run_input import read_request_bytes, replay_input
 from ff_runtime_feedback import OwnerArgumentParser, cli_exit, observed_cli
 from ff_runtime_log import redact_text
 from ff_statement_feedback import begin_statement_run, publish_statement_response
 from ff_errors import FilingFetchError
 
-STATEMENTS_RESPONSE_SCHEMA_VERSION = "financial-statements-response/1"
+from ff_statement_usecase import STATEMENTS_RESPONSE_SCHEMA_VERSION
 
 
 @observed_cli("fetch-statements")
@@ -93,8 +93,6 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         sys.stdout.write("\n")
         return 2
     try:
-        if isinstance(request, dict) and request.get("intent") != "reuse_only":
-            require_jobs_for_dispatch(args.jobs_dir)
         envelope = fetch_statements(
             config_path=args.config,
             request=request,

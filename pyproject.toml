@@ -66,6 +66,7 @@ py-modules = [
     "ff_source_failure",
     "ff_source_ref",
     "ff_statement_feedback",
+    "ff_statement_usecase",
     "ff_t3_native",
     "ff_t3_receipt",
     "ff_t3_workspace",

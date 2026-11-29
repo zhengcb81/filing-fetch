@@ -56,7 +56,7 @@ class Surface:
 
 
 STATEMENTS = Surface("ff-statement-run/1/", "statements", "execution-outcome", (
-    "fetch_statements.py", "ff_financial_statements.py", "ff_statement_feedback.py",
+    "fetch_statements.py", "ff_financial_statements.py", "ff_statement_usecase.py", "ff_statement_feedback.py",
 ))
 SHORT = Surface(
     "ff-short/1/", "short-filing", "request-outcome",

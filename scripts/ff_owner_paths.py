@@ -19,9 +19,8 @@ def _source_root() -> Path | None:
         return None
     if any(_CODE_DIR.glob("filing_fetch-*.dist-info")):
         return None
-    if (checkout / "SKILL.md").is_file() or (checkout / ".git").exists():
-        return checkout
-    return None
+    # Copied legacy skills deliberately retain their scripts/ layout.
+    return checkout
 
 
 SOURCE_ROOT = _source_root()
@@ -43,12 +42,6 @@ DEFAULT_JOBS_DIR = None if OWNER_ROOT is None else OWNER_ROOT / ".ff_jobs"
 DEFAULT_CONFIG = None if OWNER_ROOT is None else OWNER_ROOT / "config" / "company_wiki.json"
 DEFAULT_T3_DIR = None if OWNER_ROOT is None else OWNER_ROOT / ".ff_t3_assurance"
 
-
-def require_jobs_for_dispatch(jobs_dir: Path | None) -> None:
-    if jobs_dir is None and DEFAULT_JOBS_DIR is None:
-        raise FilingFetchError(
-            f"--jobs-dir or {OWNER_ENV} is required to start acquisition", code="config_error",
-        )
 
 
 def require_owner_path(parser: ArgumentParser, selected: Path | None, flag: str) -> Path:

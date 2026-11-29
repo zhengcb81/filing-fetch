@@ -99,6 +99,39 @@ def test_clean_wheel_exposes_existing_owner_commands(tmp_path):
         )
         assert watchdog.returncode == 0, (watchdog.stdout, watchdog.stderr)
 
+    # A direct call has a CWP owner even if no separate durable FF job was requested.
+    connector = empty / "statement_port.py"
+    connector.write_text(
+        "import json, sys\n"
+        "query = json.load(sys.stdin)\n"
+        "assert query['intent'] == 'fetch_if_missing'\n"
+        "assert query['acquisition_limits']['max_bytes'] == 128\n"
+        "print(json.dumps({'schema_version': 'financial-statements-response/1', "
+        "'status': 'complete', 'statements': [], "
+        "'usage': {'http_requests': 1, 'response_bytes': 0, 'cost_usd': '0'}}))\n",
+        encoding="utf-8",
+    )
+    connection = empty / "connection.json"
+    connection.write_text(
+        json.dumps({"schema_version": "1.0", "connection": {
+            "cwd": str(empty), "commands": {"financial_statements": [str(python), "-B", str(connector)]},
+        }}),
+        encoding="utf-8",
+    )
+    request = {
+        "schema_version": "financial-statements-request/1",
+        "company_query": "Synthetic issuer",
+        "intent": "fetch_if_missing",
+        "acquisition_limits": {"max_bytes": 128, "timeout_seconds": 5, "max_cost_usd": "0"},
+    }
+    direct = _invoke([bin_dir / ("ff-statements" + suffix), "--config", connection], cwd=empty,
+                     env={**env, "RESEARCH_FEEDBACK_RUN_ID": "direct-acquire", "RESEARCH_FEEDBACK_ATTEMPT_ID": "one"},
+                     data=json.dumps(request).encode("utf-8"))
+    assert direct.returncode == 0 and json.loads(direct.stdout)["status"] == "complete"
+    paid = _invoke([bin_dir / ("ff-job-feedback" + suffix), "get-statement-run",
+                    "--run-id", "direct-acquire", "--attempt-id", "one"], cwd=empty, env=env)
+    assert json.loads(paid.stdout)["result"]["outcome"]["usage"]["http_requests"] == 1
+
     unbound = _invoke([bin_dir / ("ff-job" + suffix), "list_jobs"], cwd=empty, env=env)
     assert unbound.returncode == 2 and b"FILING_FETCH_OWNER_ROOT" in unbound.stderr
 
