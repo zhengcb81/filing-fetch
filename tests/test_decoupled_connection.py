@@ -99,3 +99,48 @@ def test_legacy_root_binds_native_owner_without_exporting_pythonpath(tmp_path, m
         "args": ["--config", str(checkout / "config" / "source_catalog.yaml")],
         "ambient_path": None,
     }
+
+
+def test_data_root_uses_selected_python_user_install_without_importing_data(tmp_path, monkeypatch):
+    import os
+    import subprocess
+
+    from ff_company_wiki_connection import connection_environment
+
+    monkeypatch.setenv("PYTHONUSERBASE", str(tmp_path / "user_install"))
+    monkeypatch.delenv("PYTHONNOUSERSITE", raising=False)
+    data_root = tmp_path / "catalog_data"
+    data_root.mkdir()
+    poison = data_root / "company_wiki"
+    poison.mkdir()
+    (poison / "__init__.py").write_text(
+        "raise RuntimeError('data directory was imported')\n", encoding="utf-8",
+    )
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    options = {
+        "text": True, "encoding": "utf-8", "capture_output": True, "timeout": 20,
+        "stdin": subprocess.DEVNULL, "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    }
+    site = subprocess.run(
+        [sys.executable, "-P", "-c", "import site; print(site.getusersitepackages())"],
+        env={key: value for key, value in os.environ.items() if key != "PYTHONPATH"},
+        check=True, **options,
+    )
+    installed = Path(site.stdout.strip()) / "company_wiki" / "source_catalog"
+    installed.mkdir(parents=True)
+    (installed.parent / "__init__.py").touch()
+    (installed / "__init__.py").touch()
+    (installed / "source_query_cli.py").write_text(
+        "print('selected user-installed public command')\n", encoding="utf-8",
+    )
+    config = tmp_path / "connection.json"
+    config.write_text(json.dumps({
+        "schema_version": "1.0", "company_wiki_root": str(data_root),
+    }), encoding="utf-8")
+    endpoint = load_connection_root(config, skill_root=ROOT)
+    response = subprocess.run(
+        [*command_for(endpoint, "query"), "--help"],
+        cwd=connection_cwd(endpoint), env=connection_environment(endpoint), check=False, **options,
+    )
+    assert response.returncode == 0, response.stderr
+    assert response.stdout.strip() == "selected user-installed public command"

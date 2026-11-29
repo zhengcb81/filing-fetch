@@ -13,7 +13,7 @@ from ff_deployment_files import expand_config_path as expand_config_path
 from ff_deployment_files import read_json_object as read_json_object
 from ff_errors import FilingFetchError
 from filing_contracts import COMPANY_WIKI_CONFIG_SCHEMA_VERSION
-from ff_company_wiki_connection import WikiConnection, WikiEndpoint, bind_catalog_root
+from ff_company_wiki_connection import WikiConnection, WikiEndpoint
 
 def validate_company_wiki_root(root: Path) -> Path:
     if not isinstance(root, Path):
@@ -68,7 +68,7 @@ def load_connection_root(config_path: Path, *, skill_root: Path | None) -> WikiE
             f"company-wiki config schema_version must be {COMPANY_WIKI_CONFIG_SCHEMA_VERSION}",
             code="config_error",
         )
-    root = validate_company_wiki_root(
+    return validate_company_wiki_root(
         expand_config_path(
             payload["company_wiki_root"],
             field="company-wiki config company_wiki_root",
@@ -76,4 +76,3 @@ def load_connection_root(config_path: Path, *, skill_root: Path | None) -> WikiE
             absolute=True,
         )
     )
-    return bind_catalog_root(root)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ff_company_wiki_connection import WikiConnection, WikiEndpoint, bind_catalog_root
+from ff_company_wiki_connection import WikiConnection, WikiEndpoint
 from ff_configuration import validate_company_wiki_root
 from ff_request_context import RequestContext
 from filing_fetch._host import DEFAULT_COMPANY_WIKI_CONFIG
@@ -100,7 +100,7 @@ def resolve_filing(
     else:
         root = (
             (company_wiki_root if isinstance(company_wiki_root, WikiConnection)
-             else bind_catalog_root(validate_company_wiki_root(company_wiki_root)))
+             else validate_company_wiki_root(company_wiki_root))
             if company_wiki_root is not None
             else catalog.load_company_wiki_root(config_path=config_path)
         )

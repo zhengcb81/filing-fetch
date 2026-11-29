@@ -124,10 +124,10 @@ class TestThinClientContract:
             )
         assert envelope["status"] == "complete"
         command = captured["command"]
-        assert command[:3] == [
-            sys.executable, "-m",
-            "company_wiki.source_catalog.financial_statements.cli",
-        ]
+        assert command[0] == sys.executable
+        assert command[command.index("-m") + 1] == (
+            "company_wiki.source_catalog.financial_statements.cli"
+        )
         assert "--wiki-root" in command
         wiki = Path(command[command.index("--wiki-root") + 1])
         assert (wiki / "config" / "source_catalog.yaml").is_file()

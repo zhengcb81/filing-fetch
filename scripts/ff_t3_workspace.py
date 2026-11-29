@@ -35,7 +35,7 @@ class WorkspaceClient:
     def __init__(self, config: Path, *, skill_root: Path | None):
         try:
             endpoint = load_connection_root(config, skill_root=skill_root)
-            if not isinstance(endpoint, WikiConnection) or "t3_workspace" not in endpoint.commands:
+            if not isinstance(endpoint, WikiConnection):
                 raise ValueError("isolated workspace command is not configured")
             self.command = command_for(endpoint, "t3_workspace")
         except (FilingFetchError, OSError, ValueError) as exc:
