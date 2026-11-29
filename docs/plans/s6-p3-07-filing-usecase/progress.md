@@ -86,3 +86,9 @@ PLAN_ID=s6-p3-07-filing-usecase · PWF_PLAN_ROOT=docs/plans
 - 第一轮唯一红项是预设 CWP 夹具路径不存在。用已存在的 Git 对象建立精确克隆后同一项通过。Ruff 与现有公开 mypy 检查通过，临时进程全经已验证无窗私有启动器。
 
 - 干净 wheel 重建、安装并在隔离目录运行。7 个真实命令回环场景通过，已安装 console、python -m module 与旧文件入口的公开结果逐项一致。wheel SHA-256 6F5AE7E2079E049418D93C50A7B804897E67521FF094075213329D9483666FBA。收据 C:/Temp/s6a/ff-catalog-port-wheel.json。
+
+## P3-07A 正式发布
+
+精确源码 `7d70f63cf43bd3f0e266773d04a269d6f9c21c78` 已独立复核并推入远端 main。[PR #6](https://github.com/zhengcb81/filing-fetch/pull/6) 已显示合并，[同版全七项 Windows、Linux 及聚合 CI](https://github.com/zhengcb81/filing-fetch/actions/runs/46285902273)通过。Windows 本机 208 项和 38 个子用例含固定 CWP 真实端口。空目录安装验证三入口在 7 个本机回环场景一致。本次正式同步限于 Git 源码。
+
+后续 P3-07 继续完整 PEP 621 命令、生产 T3 工具归属、诊断代码身份与根包导入边界。原作者工区的并行反馈更改独立保留。
