@@ -96,3 +96,70 @@ def test_usecase_does_not_import_or_construct_the_host_catalog():
     assert not {
         "catalog_command", "run_json_retry", "acquisition_arguments", "load_company_wiki_root",
     }.intersection(node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute))
+
+
+def test_filing_domain_and_catalog_workflow_import_without_runtime(tmp_path):
+    import json
+    from pathlib import Path
+    import subprocess
+    import sys
+    from textwrap import dedent
+
+    script = Path(__file__).resolve().parents[1] / "scripts"
+    code = dedent("""
+        import json
+        import sys
+
+        class BlockRuntime:
+            def find_spec(self, fullname, path=None, target=None):
+                if fullname in denied or any(fullname.startswith(item + ".") for item in denied):
+                    raise ImportError("owner boundary reached " + fullname)
+
+        denied = (
+            "filing_fetch.adapters", "filing_fetch.cli", "filing_fetch.composition",
+            "fetch_filing", "ff_configuration", "ff_process_transport", "ff_job_store",
+            "transcript_tool_transport", "sqlite3", "requests", "urllib.request", "httpx",
+        )
+        sys.path.insert(0, sys.argv[1])
+        sys.meta_path.insert(0, BlockRuntime())
+        assert not any(name in sys.modules for name in denied)
+
+        from filing_fetch import FilingFetchError
+        from filing_fetch.domain.deadlines import filing_operation_deadline
+        from filing_fetch.usecases.catalog_port import CatalogPort
+        from filing_fetch.usecases.resolve import prepare_filing_execution, resolve_filing_with_catalog
+
+        class ReadPort:
+            def identify(self, request, *, deadline, stats):
+                assert request["company_query"] == "AMD"
+                return json.loads(sys.argv[2])
+
+            def source_query(self, *, normalized_request, deadline, stats):
+                assert normalized_request["security_id"] == "AMD"
+                raise FilingFetchError("empty offline catalog", code="not_found")
+
+        request = {
+            "schema_version": "2.0", "company_query": "AMD", "market": "US",
+            "document_kind": "annual_report", "fiscal_year": 2025, "fiscal_period": "FY",
+            "mode": "exact", "filing_intent": "reuse_only", "as_of_date": "2026-11-10",
+        }
+        deadline = filing_operation_deadline(request, timeout_seconds=20)
+        execution = prepare_filing_execution(
+            request, deadline=deadline, source_ref_v2=True, catalog_only=True,
+        )
+        try:
+            resolve_filing_with_catalog(request=request, port=ReadPort(), execution=execution, stats={})
+        except FilingFetchError as error:
+            assert error.code == "not_found"
+        else:
+            raise AssertionError("the use case did not reach the read port")
+        assert CatalogPort.__module__ == "filing_fetch.usecases.catalog_port"
+        assert not any(name in sys.modules for name in denied)
+    """)
+    process = subprocess.run(
+        [sys.executable, "-I", "-B", "-c", code, str(script),
+         json.dumps(test_fetch_filing.FilingFetchTests._identity_response())],
+        cwd=tmp_path, capture_output=True, check=False, text=True, timeout=30,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    assert process.returncode == 0, process.stderr

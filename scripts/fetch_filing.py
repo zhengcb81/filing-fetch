@@ -75,52 +75,49 @@ from ff_source_failure import decode_failure, invalid_result, source_request_id,
 import ff_provider_cause  # noqa: F401
 import ff_short_feedback  # noqa: F401
 
-from filing_fetch import (  # noqa: F401
-    DEFAULT_COMPANY_WIKI_CONFIG,
-    FilingFetchError,
-    RequestContext,
-    CatalogPort,
-    _QUERY_REQUEST_FIELDS,
-    _SOURCE_OPERATION_VERSION,
+from ff_configuration import load_connection_root  # noqa: F401
+from ff_errors import FilingFetchError  # noqa: F401
+from ff_request_context import RequestContext  # noqa: F401
+from filing_fetch._host import DEFAULT_COMPANY_WIKI_CONFIG  # noqa: F401
+from filing_fetch.adapters.catalog import (  # noqa: F401
+    _run_legacy_filing_command,
+    _run_source_query,
+    _validate_company_wiki_root,
+    load_company_wiki_root,
+)
+from filing_fetch.adapters.legacy_resolution import _handle_from_resolution  # noqa: F401
+from filing_fetch.cli.short_filing import main  # noqa: F401
+from filing_fetch.composition import identify_company, resolve_filing  # noqa: F401
+from filing_fetch.domain.deadlines import filing_operation_deadline  # noqa: F401
+from filing_fetch.domain.identity import (  # noqa: F401
     _candidate_company_identity,
-    _classify_wiki_error,
+    _resolved_company_identity,
+    _resolved_source_identity,
+    _same_issuer_identity,
+)
+from filing_fetch.domain.operations import (  # noqa: F401
+    _SOURCE_OPERATION_VERSION,
+    _local_preparation_observation_from_operation,
+    _pathless_operation_gap,
+    _pathless_operation_handle,
+    _validated_operation,
+    _validated_operation_candidates,
+)
+from filing_fetch.domain.requests import (  # noqa: F401
+    _QUERY_REQUEST_FIELDS,
     _command_arguments,
     _download_intent,
-    _handle_from_resolution,
     _has_acquisition_identity,
     _identity_arguments,
     _limit_arguments,
-    _local_preparation_observation_from_operation,
-    _normalize_stats,
-    _pathless_operation_gap,
-    _pathless_operation_handle,
-    _record_download_events,
-    _resolve_source_ref_v2,
-    _resolve_v2_companion,
-    _resolution_trace,
-    _resolved_company_identity,
-    _resolved_source_identity,
-    _run_bounded_json,
-    _run_company_wiki_json,
-    _run_company_wiki_json_retry,
-    _run_legacy_filing_command,
-    _run_source_query,
-    _same_issuer_identity,
-    _source_candidate,
-    _source_query_candidate,
     _source_query_request,
     _use_source_query,
-    _validate_company_wiki_root,
-    _validated_operation,
-    _validated_operation_candidates,
-    complete_filing_v2,
-    filing_operation_deadline,
-    identify_company,
-    load_company_wiki_root,
-    load_connection_root,
-    main,
-    resolve_filing,
 )
+from filing_fetch.domain.resolutions import _resolution_trace, _source_candidate  # noqa: F401
+from filing_fetch.domain.stats import _normalize_stats, _record_download_events  # noqa: F401
+from filing_fetch.usecases.catalog_port import CatalogPort  # noqa: F401
+from filing_fetch.usecases.complete import _resolve_v2_companion, complete_filing_v2  # noqa: F401
+from filing_fetch.usecases.resolve import _resolve_source_ref_v2, _source_query_candidate  # noqa: F401
 from filing_fetch.adapters.transport import (  # noqa: F401
     CATALOG_LOCKED_BACKOFF_JITTER,
     CATALOG_LOCKED_BACKOFF_MAX_SECONDS,
@@ -132,6 +129,10 @@ from filing_fetch.adapters.transport import (  # noqa: F401
     _ProcessChildTimeout,
     _ProcessOutputLimitExceeded,
     _raise_operation_business_failure,
+    _classify_wiki_error,
+    _run_bounded_json,
+    _run_company_wiki_json,
+    _run_company_wiki_json_retry,
 )
 from filing_fetch.domain.operations import (  # noqa: F401
     _OPERATION_CANDIDATE_EXCLUSION_REASONS,

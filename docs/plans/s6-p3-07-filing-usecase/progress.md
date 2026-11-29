@@ -113,3 +113,9 @@ PLAN_ID=s6-p3-07-filing-usecase · PWF_PLAN_ROOT=docs/plans
 ## CI 回归复验
 
 首次候选正式 CI 捕获两个因果。Job 切到组合 owner 后，测试还在旧文件门面注入故障。部分按值预绑的调用又使原测试没到达实际传输、发信和回执 owner。显式依赖处改用所属模块的原调用接口，作业和电话会测试移到实际组合端口，保留原断言。Windows 140 项与 8 个子例通过，其中包含原范围解析、同一配置对象、费用、强停和并发补投。收据 C:/Temp/s6a/ff-owner-links-exact.xml。完整双平台 CI 仍需按修复后的准确版本复验。 [首轮失败](https://github.com/zhengcb81/filing-fetch/actions/runs/46295277935)
+
+## 根包启动边界
+
+干净 Python 进程先禁止加载配置、子进程传输、CLI、SQLite 和实际供应商模块。原根包导入就触发 ff_process_transport，语义 CatalogPort 无法独立运行。将根包收敛为合同和协议导入，既有文件门面直接引用各真实 owner，七个 console 命令及历史文件/Python 模块入口保留。配置函数直接使用配置/组合入口，旧临时根包的运行式再导出不再使用。
+
+Windows 135 项和 38 个子例通过，包括真实空目录 wheel，首组一项中文入口用例因缺已知 CWP 夹具失败。用 CI 钉定的 1a62edf1d 夹具复跑时中文入口、同一连接与纯应用测试共 6 项通过。B01 子进程以最小只读端口运行真实 resolve。运行恢复职责拆分和同版正式双平台待验。
