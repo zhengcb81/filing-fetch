@@ -10,6 +10,7 @@ import time
 import pytest
 
 import fetch_filing as ff
+from filing_fetch.adapters import transport as ff_transport
 import ff_local_source_prepare as local
 import ff_process_transport as transport
 from ff_v2_envelope import error_envelope
@@ -89,7 +90,7 @@ def test_real_nonzero_query_retains_named_cold_catalog_reason(tmp_path, monkeypa
     }
     real_transport = transport.run_bounded_json
     monkeypatch.setattr(
-        ff,
+        ff_transport,
         "_run_bounded_json",
         lambda command, **kwargs: real_transport(child(payload), **{**kwargs, "input_bytes": None}),
     )
@@ -268,7 +269,7 @@ def test_nonzero_query_never_accepts_wrong_schema_request_or_storage(
     tmp_path, monkeypatch, payload
 ):
     monkeypatch.setattr(
-        ff,
+        ff_transport,
         "_run_bounded_json",
         lambda *a, **kw: (_ for _ in ()).throw(
             transport.ChildFailed("failed", returncode=2, stdout=json.dumps(payload).encode())
@@ -358,7 +359,7 @@ def test_real_malformed_and_truncated_query_json_is_contract_failure(tmp_path, m
     real = transport.run_bounded_json
     command = [sys.executable, "-S", "-c", 'import sys;print("{\\"schema_version\\":");sys.exit(2)']
     monkeypatch.setattr(
-        ff,
+        ff_transport,
         "_run_bounded_json",
         lambda original, **kwargs: real(command, **{**kwargs, "input_bytes": None}),
     )

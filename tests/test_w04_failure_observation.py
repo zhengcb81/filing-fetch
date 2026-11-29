@@ -12,6 +12,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import fetch_filing as fetch  # noqa: E402
+from filing_fetch.adapters import transport as ff_transport  # noqa: E402
+from filing_fetch.cli import short_filing  # noqa: E402
 import ff_provider_cause as cause  # noqa: E402
 from filing_contracts import FilingFetchError, validate_request  # noqa: E402
 
@@ -79,7 +81,7 @@ def test_public_failure_envelopes_keep_status_and_zero_calls(monkeypatch, versio
         value.pop("filing_intent")
     def forbidden(**kwargs):
         pytest.fail("request validation must finish before any CWP process or provider")
-    monkeypatch.setattr(fetch, "_run_company_wiki_json_retry", forbidden)
+    monkeypatch.setattr(ff_transport, "_run_company_wiki_json_retry", forbidden)
     monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(value)))
     output = StringIO()
     monkeypatch.setattr(sys, "stdout", output)
@@ -115,7 +117,7 @@ def test_legacy_error_strings_are_never_parsed_into_a_typed_diagnostic(monkeypat
     assert exc.request_diagnostic is None
     def fail(**kwargs):
         raise exc
-    monkeypatch.setattr(fetch, "resolve_filing", fail)
+    monkeypatch.setattr(short_filing, "resolve_filing", fail)
     monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(request())))
     output = StringIO()
     monkeypatch.setattr(sys, "stdout", output)
@@ -159,7 +161,7 @@ def test_diagnostic_input_is_copied_and_revalidated_before_serialization(monkeyp
     exc.request_diagnostic["field_path"] = "SECRET"
     def fail(**kwargs):
         raise exc
-    monkeypatch.setattr(fetch, "resolve_filing", fail)
+    monkeypatch.setattr(short_filing, "resolve_filing", fail)
     monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(request())))
     output = StringIO()
     monkeypatch.setattr(sys, "stdout", output)

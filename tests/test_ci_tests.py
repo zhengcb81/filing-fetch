@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 import fetch_filing
+from filing_fetch.adapters import catalog as catalog_adapter
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -182,8 +183,10 @@ def test_local_gate_runs_shared_ci_tests_once_and_propagates_failure(monkeypatch
 def test_consumer_ci_does_not_load_producer_configuration(monkeypatch, tmp_path):
     runner = _load("ff_ci_opaque_runtime", "tools/ci_tests.py")
     monkeypatch.delenv("FILING_FETCH_V2_WIKI_SRC", raising=False)
-    monkeypatch.setattr(fetch_filing, "load_company_wiki_root",
-        lambda **kwargs: pytest.fail("consumer CI must not load upstream configuration"))
+    # The compatibility entry and the adapter namespace that reads the loader.
+    for owner in (fetch_filing, catalog_adapter):
+        monkeypatch.setattr(owner, "load_company_wiki_root",
+                            lambda **kwargs: pytest.fail("consumer CI must not load upstream configuration"))
     seen = []
     monkeypatch.setattr(runner.subprocess, "run", lambda *a, **kw:
         seen.append(kw["env"]) or subprocess.CompletedProcess([],0,"",""))
@@ -193,8 +196,9 @@ def test_consumer_ci_does_not_load_producer_configuration(monkeypatch, tmp_path)
 
 def test_explicit_ci_runtime_keeps_priority_over_owner_config(monkeypatch, wiki_source):
     runner = _load("ff_ci_explicit_runtime", "tools/ci_tests.py")
-    monkeypatch.setattr(fetch_filing, "load_company_wiki_root",
-                        lambda **kwargs: pytest.fail("explicit CI runtime read owner config"))
+    for owner in (fetch_filing, catalog_adapter):
+        monkeypatch.setattr(owner, "load_company_wiki_root",
+                            lambda **kwargs: pytest.fail("explicit CI runtime read owner config"))
     child = []
 
     def successful_child(command, **kwargs):
@@ -250,8 +254,9 @@ def test_local_smoke_has_fixed_nodes_no_runtime_config_or_parent_git(monkeypatch
     assert len(runner.LOCAL_SMOKE_TESTS) == len(set(runner.LOCAL_SMOKE_TESTS))
     assert all("::test_" in node and (ROOT / node.split("::")[0]).is_file()
                for node in runner.LOCAL_SMOKE_TESTS)
-    monkeypatch.setattr(fetch_filing, "load_company_wiki_root",
-                        lambda **kwargs: pytest.fail("local smoke loaded another repo"))
+    for owner in (fetch_filing, catalog_adapter):
+        monkeypatch.setattr(owner, "load_company_wiki_root",
+                            lambda **kwargs: pytest.fail("local smoke loaded another repo"))
     calls, scratch = [], []
     for key in runner.GIT_REPOSITORY_CONTEXT:
         monkeypatch.setenv(key, "parent-hook-context")

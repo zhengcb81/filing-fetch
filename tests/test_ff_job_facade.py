@@ -301,7 +301,7 @@ class CostProjectionTests(unittest.TestCase):
                 })
                 record = self._enqueue(request=request, key=observed["status"])
                 with patch("fetch_filing.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), \
-                        patch("fetch_filing._resolve_v2_companion", return_value=observed):
+                        patch("filing_fetch.usecases.complete._resolve_v2_companion", return_value=observed):
                     final, _ = run_job(
                         self.store, record["owner_job_id"], config_path=None, timeout_seconds=60,
                     )
@@ -558,8 +558,13 @@ def test_job_and_v2_cli_share_one_effective_deadline(tmp_path, capsys) -> None:
     )
     payload = tmp_path / "request.json"
     payload.write_text(json.dumps(request), encoding="utf-8")
+    # The engine imports resolve_filing from the compatibility entry at call
+    # time; the v2 CLI composition resolves its own name. Both real entries
+    # are bound to one stub so the shared-deadline rule is checked on each.
     with patch("fetch_filing.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)) as filing, \
-            patch("fetch_filing._resolve_v2_companion",
+            patch("filing_fetch.cli.short_filing.resolve_filing",
+                  new=lambda **kwargs: filing(**kwargs)), \
+            patch("filing_fetch.usecases.complete._resolve_v2_companion",
                   return_value={"status": "not_requested", "retryable": False}) as companion, \
             patch_filing_clock(return_value=100.0):
         _run_filing_engine(request, config_path=None, timeout_seconds=60,
@@ -858,11 +863,13 @@ class UnknownReconcileTests(unittest.TestCase):
             self.assertNotIn("fiscal_year", kwargs["normalized_request"])
             raise _local_missing()
 
-        with patch("fetch_filing.load_company_wiki_root", return_value=SKILL_ROOT), patch(
-            "fetch_filing._run_company_wiki_json_retry", side_effect=cwp,
-        ), patch("fetch_filing._resolved_company_identity",
+        # The adapter namespaces read the connection loader and the transport;
+        # the resolve use case reads the identity rule and the catalog port.
+        with patch("filing_fetch.adapters.catalog.load_company_wiki_root", return_value=SKILL_ROOT), patch(
+            "filing_fetch.adapters.transport._run_company_wiki_json_retry", side_effect=cwp,
+        ), patch("filing_fetch.usecases.resolve._resolved_company_identity",
                  return_value={"canonical_name": "Apple Inc.", "security_id": "AAPL", "market": "US"}), patch(
-            "fetch_filing._run_source_query", side_effect=query,
+            "filing_fetch.adapters.catalog.WikiCatalogAdapter.source_query", side_effect=query,
         ) as database, patch("ff_local_source_prepare.prepare_existing_local_source") as prepare:
             final, _ = reconcile(self.store, record["owner_job_id"], idempotency_key="recovered",
                                  config_path=None, timeout_seconds=30)

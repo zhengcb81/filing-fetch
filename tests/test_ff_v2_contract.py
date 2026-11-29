@@ -9,6 +9,10 @@ import sys
 import pytest
 
 import fetch_filing
+from filing_fetch.adapters import transport as ff_transport
+from filing_fetch.cli import short_filing
+from filing_fetch.usecases import complete as ff_complete
+from filing_fetch.usecases import resolve as ff_resolve
 from filing_contracts import FilingFetchError, validate_request
 
 
@@ -78,7 +82,7 @@ def test_v1_default_json_and_exit_code_remain_unchanged(monkeypatch: pytest.Monk
     def fake_resolve(**kwargs):
         seen.append(kwargs)
         return {"document_id": "legacy", "canonical_path": "inside/legacy.pdf"}
-    monkeypatch.setattr(fetch_filing, "resolve_filing", fake_resolve)
+    monkeypatch.setattr(short_filing, "resolve_filing", fake_resolve)
     old = {
         "schema_version": "1.2", "company_query": "ACME", "market": "US",
         "document_kind": "annual_report", "mode": "exact", "fiscal_year": 2025,
@@ -101,7 +105,7 @@ def test_v2_no_companion_is_pathless_and_calls_no_transcript(
     def fake_resolve(**kwargs):
         seen.append(kwargs)
         return _filing()
-    monkeypatch.setattr(fetch_filing, "resolve_filing", fake_resolve)
+    monkeypatch.setattr(short_filing, "resolve_filing", fake_resolve)
     monkeypatch.setattr(
         "transcript_companion.resolve_companion_transcript",
         lambda **kwargs: pytest.fail("unrequested transcript must not be called"),
@@ -121,7 +125,7 @@ def test_v2_no_companion_is_pathless_and_calls_no_transcript(
 def test_fy_only_companion_is_period_unresolved_without_network(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(fetch_filing, "resolve_filing", lambda **kwargs: _filing())
+    monkeypatch.setattr(short_filing, "resolve_filing", lambda **kwargs: _filing())
     monkeypatch.setattr(
         "transcript_companion.resolve_companion_transcript",
         lambda **kwargs: pytest.fail("FY-only must not call ET or CWP importer"),
@@ -136,8 +140,8 @@ def test_fy_only_companion_is_period_unresolved_without_network(
 
 
 def test_companion_failure_does_not_rollback_filing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(fetch_filing, "resolve_filing", lambda **kwargs: _filing())
-    monkeypatch.setattr(fetch_filing, "_resolve_v2_companion", lambda **kwargs: {
+    monkeypatch.setattr(short_filing, "resolve_filing", lambda **kwargs: _filing())
+    monkeypatch.setattr(ff_complete, "_resolve_v2_companion", lambda **kwargs: {
         "status": "provider_unavailable", "reason": "provider_entitlement_required",
         "retryable": False, "provider_calls": 1,
     })
@@ -158,7 +162,7 @@ def test_v2_fetch_intent_is_forwarded_as_one_explicit_cwp_intent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     seen: list[dict] = []
-    monkeypatch.setattr(fetch_filing, "resolve_filing", lambda **kwargs: (seen.append(kwargs), _filing())[1])
+    monkeypatch.setattr(short_filing, "resolve_filing", lambda **kwargs: (seen.append(kwargs), _filing())[1])
     value = request()
     value["filing_intent"] = "fetch_if_missing"
     value["acquisition_limits"] = {
@@ -191,8 +195,8 @@ def test_v2_fetch_intent_requires_byte_time_and_cost_caps() -> None:
 
 
 def test_provider_failure_is_child_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(fetch_filing, "resolve_filing", lambda **kwargs: _filing())
-    monkeypatch.setattr(fetch_filing, "_resolve_v2_companion", lambda **kwargs: {
+    monkeypatch.setattr(short_filing, "resolve_filing", lambda **kwargs: _filing())
+    monkeypatch.setattr(ff_complete, "_resolve_v2_companion", lambda **kwargs: {
         "status": "provider_unavailable", "reason": "provider_entitlement_required",
         "retryable": False, "provider_calls": 1,
     })
@@ -230,9 +234,9 @@ def test_v2_library_call_forwards_fetch_to_cwp_ensure(
             }
         return {"status": "gap"}
 
-    monkeypatch.setattr(fetch_filing, "_run_company_wiki_json_retry", fake_call)
+    monkeypatch.setattr(ff_transport, "_run_company_wiki_json_retry", fake_call)
     monkeypatch.setattr(
-        fetch_filing, "_pathless_operation_gap", lambda payload, **kwargs: {"status": "gap"},
+        ff_resolve, "_pathless_operation_gap", lambda payload, **kwargs: {"status": "gap"},
     )
     value = request()
     value["filing_intent"] = "fetch_if_missing"

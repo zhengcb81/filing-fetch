@@ -164,7 +164,7 @@ class Fc802GapTests(unittest.TestCase):
             ),
         ]
         with patch(
-            "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+            "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
         ) as run:
             result = resolve_filing(request=self._latest_request(), company_wiki_root=root)
         self.assertEqual(run.call_count, 2)
@@ -189,7 +189,7 @@ class Fc802GapTests(unittest.TestCase):
             subprocess.CompletedProcess(args=[], returncode=0, stdout=json.dumps(gap), stderr=""),
         ]
         with patch(
-            "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+            "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
         ) as run:
             result = resolve_filing(
                 request=self._latest_request(), company_wiki_root=root, allow_download=True
@@ -252,7 +252,7 @@ class Fc802GapTests(unittest.TestCase):
                 captured["binding"] = json.loads(Path(flag).read_text(encoding="utf-8"))
             return bounded_side_effect([completed.pop(0)])[0]
 
-        with patch("fetch_filing._run_bounded_json", side_effect=_run) as run:
+        with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=_run) as run:
             handle = resolve_filing(request=request, company_wiki_root=root, allow_download=True)
         self.assertEqual(run.call_count, 2)
         close_command = run.call_args_list[1].args[0]
@@ -323,7 +323,7 @@ class Fc802GapTests(unittest.TestCase):
                 captured["binding"] = json.loads(Path(flag).read_text(encoding="utf-8"))
             return bounded_side_effect([completed.pop(0)])[0]
 
-        with patch("fetch_filing._run_bounded_json", side_effect=_run) as run:
+        with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=_run) as run:
             handle = resolve_filing(request=request, company_wiki_root=root, allow_download=True)
         self.assertEqual(run.call_count, 2)
         self.assertIn("ensure", run.call_args_list[1].args[0])
@@ -349,7 +349,7 @@ class Fc802GapTests(unittest.TestCase):
                 args=[], returncode=0, stdout=json.dumps(source_response), stderr=""
             ),
         ]
-        with patch("fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)):
+        with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)):
             with self.assertRaisesRegex(FilingFetchError, "not reusable"):
                 resolve_filing(request=filing_fixtures.FilingFetchTests._request(), company_wiki_root=root)
 
@@ -389,7 +389,7 @@ class Fc802GapTests(unittest.TestCase):
             "gap_plan": {"gap_hash": "c" * 64},
             "resolution": {"status": "missing"},
         }
-        with patch("fetch_filing.resolve_filing", return_value=gap):
+        with patch("filing_fetch.cli.short_filing.resolve_filing", return_value=gap):
             with redirect_stdout(io.StringIO()) as buf:
                 rc = fetch_filing.main(["--config", "x", "--request-file", str(request_file)])
         self.assertEqual(rc, 0)

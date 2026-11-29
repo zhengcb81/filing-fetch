@@ -74,7 +74,7 @@ def _raise_through_runner(
     side_effect: BaseException | None = None,
     action: str = "ensure",
 ) -> FilingFetchError:
-    with patch("fetch_filing._run_bounded_json") as run:
+    with patch("filing_fetch.adapters.transport._run_bounded_json") as run:
         if side_effect is not None:
             run.side_effect = side_effect
         else:
@@ -291,7 +291,7 @@ def test_producer_conditions_map_to_honest_causes() -> None:
 def test_deadline_expired_before_first_attempt_is_an_honest_no_start() -> None:
     with TemporaryDirectory() as temporary:
         root = _wiki_root(Path(temporary))
-        with patch("fetch_filing._run_bounded_json") as run:
+        with patch("filing_fetch.adapters.transport._run_bounded_json") as run:
             with pytest.raises(FilingFetchError) as ctx:
                 _run_company_wiki_json_retry(
                     command=["cli"], root=root, action="ensure",
@@ -318,12 +318,12 @@ def test_contention_retry_exhaustion_keeps_last_catalog_cause() -> None:
     with TemporaryDirectory() as temporary:
         root = _wiki_root(Path(temporary))
         with patch(
-            "fetch_filing._run_bounded_json", return_value=bounded_response(locked)
+            "filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(locked)
         ) as run, patch_filing_clock(side_effect=lambda: next(clock)
         ), patch(
-            "fetch_filing.time.sleep"
+            "filing_fetch._clock.time.sleep"
         ) as sleep, patch(
-            "fetch_filing.random.uniform", return_value=0.0
+            "filing_fetch.adapters.transport.random.uniform", return_value=0.0
         ):
             with pytest.raises(FilingFetchError) as ctx:
                 _run_company_wiki_json_retry(
@@ -350,10 +350,10 @@ def test_catalog_contention_still_auto_retries_within_the_shared_deadline() -> N
     with TemporaryDirectory() as temporary:
         root = _wiki_root(Path(temporary))
         with patch(
-            "fetch_filing._run_bounded_json",
+            "filing_fetch.adapters.transport._run_bounded_json",
             side_effect=[bounded_response(locked), bounded_response(ok)],
-        ) as run, patch("fetch_filing.time.sleep") as sleep, patch(
-            "fetch_filing.random.uniform", return_value=0.0
+        ) as run, patch("filing_fetch._clock.time.sleep") as sleep, patch(
+            "filing_fetch.adapters.transport.random.uniform", return_value=0.0
         ):
             payload = _run_company_wiki_json_retry(
                 command=["cli"], root=root, action="ensure",

@@ -26,6 +26,8 @@ sys.path.insert(0, str(SKILL_ROOT / "tests"))
 
 import fetch_filing  # noqa: E402
 from fetch_filing import FilingFetchError  # noqa: E402
+from filing_fetch.cli import short_filing  # noqa: E402
+from filing_fetch.usecases import complete  # noqa: E402
 
 
 CAUSE = {
@@ -123,7 +125,7 @@ def test_v1_failure_carries_optional_upstream_cause(
             upstream_cause=dict(CAUSE),
         )
 
-    monkeypatch.setattr(fetch_filing, "resolve_filing", boom)
+    monkeypatch.setattr(short_filing, "resolve_filing", boom)
     rc, out = run_main(monkeypatch, v1_request())
     assert rc == 2
     assert out["status"] == "fatal"
@@ -150,7 +152,7 @@ def test_v2_failure_carries_upstream_cause_inside_filing(
             upstream_cause=dict(CAUSE),
         )
 
-    monkeypatch.setattr(fetch_filing, "resolve_filing", boom)
+    monkeypatch.setattr(short_filing, "resolve_filing", boom)
     rc, out = run_main(monkeypatch, v2_request())
     assert rc == 2
     assert out["status"] == "fatal"
@@ -170,7 +172,7 @@ def test_v2_failure_without_cause_omits_the_field_entirely(
     def boom(**kwargs: Any) -> dict:
         raise FilingFetchError("identity problem", code="identity_error")
 
-    monkeypatch.setattr(fetch_filing, "resolve_filing", boom)
+    monkeypatch.setattr(short_filing, "resolve_filing", boom)
     rc, out = run_main(monkeypatch, v2_request())
     assert rc == 2
     assert "upstream_cause" not in out["filing"]
@@ -190,7 +192,7 @@ def test_v1_success_envelope_has_no_cause_field(monkeypatch: pytest.MonkeyPatch)
         kwargs["stats"]["downloads"] = 0
         return {"document_id": "legacy", "canonical_path": "inside/legacy.pdf"}
 
-    monkeypatch.setattr(fetch_filing, "resolve_filing", fake_resolve)
+    monkeypatch.setattr(short_filing, "resolve_filing", fake_resolve)
     rc, out = run_main(monkeypatch, v1_request())
     assert rc == 0
     assert out == {
@@ -210,12 +212,12 @@ def test_v2_success_envelope_keeps_zero_download_reuse_trace(
         kwargs["stats"]["downloads"] = 0
         return _source_candidate()
 
-    monkeypatch.setattr(fetch_filing, "resolve_filing", fake_resolve)
+    monkeypatch.setattr(short_filing, "resolve_filing", fake_resolve)
 
     def fake_companion(**kwargs: Any) -> dict:
         return {"status": "not_requested", "retryable": False}
 
-    monkeypatch.setattr(fetch_filing, "_resolve_v2_companion", fake_companion)
+    monkeypatch.setattr(complete, "_resolve_v2_companion", fake_companion)
     rc, out = run_main(monkeypatch, v2_request())
     assert rc == 0
     assert out["status"] == "source_candidate"
@@ -236,7 +238,7 @@ def test_v2_gap_envelope_has_no_cause_field(monkeypatch: pytest.MonkeyPatch) -> 
             "resolution": {"status": "missing", "reason": "metadata_only_gap_plan"},
         }
 
-    monkeypatch.setattr(fetch_filing, "resolve_filing", fake_resolve)
+    monkeypatch.setattr(short_filing, "resolve_filing", fake_resolve)
     rc, out = run_main(monkeypatch, v2_request())
     assert rc == 0
     assert out["status"] == "gap"

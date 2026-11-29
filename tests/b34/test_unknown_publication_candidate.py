@@ -30,7 +30,7 @@ def test_unknown_publication_reaches_later_verified_open_without_claiming_ready(
         request, payload = _latest_request(), _operation_v2()
         payload["candidate"] = candidate
     stats = {"calls": 0, "downloads": 0}
-    with patch("fetch_filing._run_bounded_json", side_effect=bounded_side_effect([
+    with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect([
         _completed(_identity()), _completed(payload),
     ])) as transport, patch.object(Path, "read_bytes", side_effect=AssertionError("opened bytes")):
         result = fetch_filing.resolve_filing(

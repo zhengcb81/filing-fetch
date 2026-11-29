@@ -39,4 +39,6 @@ def patch_filing_clock(**monotonic):
     """Control only filing retry time. Owner diagnostics keep their own clock."""
     clock = Mock(wraps=time)
     clock.monotonic.configure_mock(**monotonic)
-    return patch("fetch_filing.time", clock)
+    # The filing clock seam is filing_fetch._clock.time (the package reads every
+    # monotonic sample and retry sleep through it).
+    return patch("filing_fetch._clock.time", clock)

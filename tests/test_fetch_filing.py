@@ -184,7 +184,7 @@ class FilingFetchTests(unittest.TestCase):
             ]
 
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
                 handle = resolve_filing(
                     request=self._request(),
@@ -232,7 +232,7 @@ class FilingFetchTests(unittest.TestCase):
             ]
 
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
                 handle = resolve_filing(
                     request=request,
@@ -304,10 +304,10 @@ class FilingFetchTests(unittest.TestCase):
             }
 
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
                 with patch(
-                    "fetch_filing._source_query_candidate",
+                    "filing_fetch.usecases.resolve._source_query_candidate",
                     side_effect=lambda **kwargs: kwargs["normalized_request"],
                 ) as source_query:
                     resolved = resolve_filing(
@@ -458,7 +458,7 @@ class FilingFetchTests(unittest.TestCase):
             first_stats = {"calls": 0, "downloads": 0}
             second_stats = {"calls": 0, "downloads": 0}
 
-            with patch("fetch_filing._run_bounded_json", side_effect=fake_public_cwp):
+            with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=fake_public_cwp):
                 first = resolve_filing(
                     request=request, company_wiki_root=root, source_ref_v2=True, stats=first_stats,
                 )
@@ -542,7 +542,7 @@ class FilingFetchTests(unittest.TestCase):
                 },
             }
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
                 with self.assertRaises(FilingFetchError) as ctx:
                     resolve_filing(request=request, company_wiki_root=root, source_ref_v2=True)
@@ -569,7 +569,7 @@ class FilingFetchTests(unittest.TestCase):
                 "fiscal_period": "FY", "as_of_date": "2026-11-10",
             }
             response = (b'{"schema_version":"2.0","status":"found"}', b"", 0)
-            with patch("fetch_filing._run_bounded_json", return_value=response) as run:
+            with patch("filing_fetch.adapters.transport._run_bounded_json", return_value=response) as run:
                 payload = _run_source_query(
                     root=root, normalized_request=request,
                     deadline=time.monotonic() + 30, stats={"calls": 0},
@@ -622,9 +622,9 @@ class FilingFetchTests(unittest.TestCase):
                 "as_of_date": "2026-11-10",
             }
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
-                with patch("fetch_filing._source_query_candidate") as source_query:
+                with patch("filing_fetch.usecases.resolve._source_query_candidate") as source_query:
                     with self.assertRaises(FilingFetchError) as ctx:
                         resolve_filing(
                             request=request, company_wiki_root=root, source_ref_v2=True,
@@ -674,7 +674,7 @@ class FilingFetchTests(unittest.TestCase):
             ]
 
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
                 handle = resolve_filing(
                     request=self._request(),
@@ -705,7 +705,7 @@ class FilingFetchTests(unittest.TestCase):
             ]
 
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "download_events"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -732,7 +732,7 @@ class FilingFetchTests(unittest.TestCase):
             ]
 
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 handle = resolve_filing(
                     request=self._request(),
@@ -775,7 +775,7 @@ class FilingFetchTests(unittest.TestCase):
             ]
 
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
                 resolve_filing(
                     request=request,
@@ -845,7 +845,7 @@ class FilingFetchTests(unittest.TestCase):
                     ]
 
                     with patch(
-                        "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                        "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
                     ) as run:
                         handle = resolve_filing(
                             request={
@@ -890,7 +890,7 @@ class FilingFetchTests(unittest.TestCase):
             )
 
             with patch(
-                "fetch_filing._run_bounded_json", return_value=bounded_response(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(completed)
             ) as run:
                 with self.assertRaises(FilingFetchError) as ctx:
                     resolve_filing(
@@ -934,7 +934,7 @@ class FilingFetchTests(unittest.TestCase):
             completed = subprocess.CompletedProcess(
                 args=[], returncode=0, stdout=json.dumps(ambiguous), stderr=""
             )
-            with patch("fetch_filing._run_bounded_json", return_value=bounded_response(completed)):
+            with patch("filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(completed)):
                 with self.assertRaises(FilingFetchError) as ctx:
                     resolve_filing(
                         request={
@@ -989,7 +989,7 @@ class FilingFetchTests(unittest.TestCase):
                 )
 
             buffer = StringIO()
-            with patch("fetch_filing.resolve_filing", side_effect=_raise):
+            with patch("filing_fetch.cli.short_filing.resolve_filing", side_effect=_raise):
                 with contextlib.redirect_stdout(buffer):
                     rc = main(["--request-file", str(request_path)])
             self.assertEqual(rc, 2)
@@ -1024,7 +1024,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaises(FilingFetchError) as ctx:
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -1060,7 +1060,7 @@ class FilingFetchTests(unittest.TestCase):
                 )
 
             buffer = StringIO()
-            with patch("fetch_filing.resolve_filing", side_effect=_raise):
+            with patch("filing_fetch.cli.short_filing.resolve_filing", side_effect=_raise):
                 with contextlib.redirect_stdout(buffer):
                     rc = main(["--debug", "--request-file", str(request_path)])
             self.assertEqual(rc, 2)
@@ -1081,7 +1081,7 @@ class FilingFetchTests(unittest.TestCase):
                         stderr="",
                     )
                     with patch(
-                        "fetch_filing._run_bounded_json", return_value=bounded_response(completed)
+                        "filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(completed)
                     ) as run:
                         with self.assertRaisesRegex(FilingFetchError, "verified and active"):
                             resolve_filing(
@@ -1123,7 +1123,7 @@ class FilingFetchTests(unittest.TestCase):
                         stderr="",
                     )
                     with patch(
-                        "fetch_filing._run_bounded_json", return_value=bounded_response(completed)
+                        "filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(completed)
                     ) as run:
                         with self.assertRaisesRegex(FilingFetchError, "not uniquely resolved"):
                             resolve_filing(
@@ -1146,7 +1146,7 @@ class FilingFetchTests(unittest.TestCase):
                 ({"security_id": "guessed ticker"}, "security_id"),
             ):
                 with self.subTest(conflicting=conflicting):
-                    with patch("fetch_filing._run_bounded_json") as run:
+                    with patch("filing_fetch.adapters.transport._run_bounded_json") as run:
                         with self.assertRaisesRegex(FilingFetchError, "unknown request field"):
                             resolve_filing(
                                 request={
@@ -1219,7 +1219,7 @@ class FilingFetchTests(unittest.TestCase):
             ]
             request = json.dumps(self._request())
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 argv = ["--config", str(config_path)]
                 import io
@@ -1310,7 +1310,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "required"):
                     resolve_filing(
@@ -1341,7 +1341,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "outside"):
                     resolve_filing(
@@ -1371,7 +1371,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "not match"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -1398,7 +1398,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "valid lowercase SHA"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -1425,7 +1425,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "HTTPS"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -1438,7 +1438,7 @@ class FilingFetchTests(unittest.TestCase):
             completed = subprocess.CompletedProcess(
                 args=[], returncode=1, stdout="", stderr="source_catalog: missing"
             )
-            with patch("fetch_filing._run_bounded_json", return_value=bounded_response(completed)):
+            with patch("filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(completed)):
                 with self.assertRaisesRegex(FilingFetchError, "exited 1"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
 
@@ -1450,7 +1450,7 @@ class FilingFetchTests(unittest.TestCase):
             completed = subprocess.CompletedProcess(
                 args=[], returncode=0, stdout="not json", stderr=""
             )
-            with patch("fetch_filing._run_bounded_json", return_value=bounded_response(completed)):
+            with patch("filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(completed)):
                 with self.assertRaisesRegex(FilingFetchError, "not JSON"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
 
@@ -1618,7 +1618,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "not reusable"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -1628,7 +1628,7 @@ class FilingFetchTests(unittest.TestCase):
             parent = Path(temporary)
             root = self._wiki_root(parent, "company-wiki")
             completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="[]", stderr="")
-            with patch("fetch_filing._run_bounded_json", return_value=bounded_response(completed)):
+            with patch("filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(completed)):
                 with self.assertRaisesRegex(FilingFetchError, "must be an object"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
 
@@ -1639,7 +1639,7 @@ class FilingFetchTests(unittest.TestCase):
             bad = self._identity_response()
             bad["schema_version"] = "9.9"
             with patch(
-                "fetch_filing._run_bounded_json",
+                "filing_fetch.adapters.transport._run_bounded_json",
                 return_value=bounded_response(
                     subprocess.CompletedProcess(
                         args=[], returncode=0, stdout=json.dumps(bad), stderr=""
@@ -1655,7 +1655,7 @@ class FilingFetchTests(unittest.TestCase):
             bad = self._identity_response()
             bad.pop("resolved")
             with patch(
-                "fetch_filing._run_bounded_json",
+                "filing_fetch.adapters.transport._run_bounded_json",
                 return_value=bounded_response(
                     subprocess.CompletedProcess(
                         args=[], returncode=0, stdout=json.dumps(bad), stderr=""
@@ -1674,7 +1674,7 @@ class FilingFetchTests(unittest.TestCase):
             identity["resolved"]["market"] = "ZZ"  # unsupported market
             identity["resolved"]["security_id"] = ""  # empty
             with patch(
-                "fetch_filing._run_bounded_json",
+                "filing_fetch.adapters.transport._run_bounded_json",
                 return_value=bounded_response(
                     subprocess.CompletedProcess(
                         args=[], returncode=0, stdout=json.dumps(identity), stderr=""
@@ -1708,7 +1708,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "after"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -1738,7 +1738,7 @@ class FilingFetchTests(unittest.TestCase):
             ]
             request = json.dumps(self._request())
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 import io
 
@@ -1774,7 +1774,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "outside"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -1801,7 +1801,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "byte_size"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -1828,7 +1828,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "YYYY-MM-DD"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -1857,7 +1857,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "not a regular file"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -1893,7 +1893,7 @@ class FilingFetchTests(unittest.TestCase):
 
     def test_main_fatal_path_catches_unexpected_errors(self) -> None:
         """Unexpected exceptions in main() must yield exit code 1."""
-        with patch("fetch_filing.resolve_filing", side_effect=RuntimeError("boom")):
+        with patch("filing_fetch.cli.short_filing.resolve_filing", side_effect=RuntimeError("boom")):
             import io as _io
 
             request = json.dumps(self._request())
@@ -1925,7 +1925,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "resolution"):
                     resolve_filing(
@@ -1937,7 +1937,7 @@ class FilingFetchTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             parent = Path(temporary)
             root = self._wiki_root(parent, "company-wiki")
-            with patch("fetch_filing._run_bounded_json", side_effect=OSError("spawn failed")):
+            with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=OSError("spawn failed")):
                 with self.assertRaisesRegex(FilingFetchError, "failed"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
 
@@ -1956,7 +1956,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "must be an object"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -1979,7 +1979,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "not reusable"):
                     resolve_filing(
@@ -2011,7 +2011,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "exactly one"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -2095,7 +2095,7 @@ class FilingFetchTests(unittest.TestCase):
                         ),
                     )
                     with patch(
-                        "fetch_filing._run_bounded_json", return_value=bounded_response(failed)
+                        "filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(failed)
                     ):
                         with self.assertRaises(FilingFetchError) as ctx:
                             _run_company_wiki_json(
@@ -2148,10 +2148,10 @@ class FilingFetchTests(unittest.TestCase):
             )
             completed = [ok_identity, locked, locked, ok_source]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
-                with patch("fetch_filing.time.sleep") as sleep:
-                    with patch("fetch_filing.random.uniform", return_value=0.0):
+                with patch("filing_fetch._clock.time.sleep") as sleep:
+                    with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
                         handle = resolve_filing(
                             request=self._request(),
                             company_wiki_root=root,
@@ -2192,10 +2192,10 @@ class FilingFetchTests(unittest.TestCase):
             )
             completed = [ok_identity, busy, busy, ok_source]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
-                with patch("fetch_filing.time.sleep") as sleep:
-                    with patch("fetch_filing.random.uniform", return_value=0.0):
+                with patch("filing_fetch._clock.time.sleep") as sleep:
+                    with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
                         handle = resolve_filing(
                             request=self._request(),
                             company_wiki_root=root,
@@ -2235,10 +2235,10 @@ class FilingFetchTests(unittest.TestCase):
             )
             completed = [ok_identity, timed_out, timed_out, ok_source]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
-                with patch("fetch_filing.time.sleep") as sleep:
-                    with patch("fetch_filing.random.uniform", return_value=0.0):
+                with patch("filing_fetch._clock.time.sleep") as sleep:
+                    with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
                         handle = resolve_filing(
                             request=self._request(),
                             company_wiki_root=root,
@@ -2285,10 +2285,10 @@ class FilingFetchTests(unittest.TestCase):
             for jitter_value in (0.2, -0.2):
                 with self.subTest(jitter=jitter_value):
                     with patch(
-                        "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                        "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
                     ):
-                        with patch("fetch_filing.time.sleep") as sleep:
-                            with patch("fetch_filing.random.uniform", return_value=jitter_value):
+                        with patch("filing_fetch._clock.time.sleep") as sleep:
+                            with patch("filing_fetch.adapters.transport.random.uniform", return_value=jitter_value):
                                 resolve_filing(
                                     request=self._request(),
                                     company_wiki_root=root,
@@ -2334,10 +2334,10 @@ class FilingFetchTests(unittest.TestCase):
             # 5, 10, 20, 40, 60(cap), 60(cap), then success: 7 resolve attempts.
             completed = [ok_identity, locked, locked, locked, locked, locked, locked, ok_source]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
-                with patch("fetch_filing.time.sleep") as sleep:
-                    with patch("fetch_filing.random.uniform", return_value=0.0):
+                with patch("filing_fetch._clock.time.sleep") as sleep:
+                    with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
                         with patch_filing_clock(return_value=100.0):
                             resolve_filing(
                                 request=self._request(),
@@ -2456,7 +2456,7 @@ class FilingFetchTests(unittest.TestCase):
                         args=[], returncode=0, stdout=json.dumps(identity), stderr=""
                     )
                     with patch(
-                        "fetch_filing._run_bounded_json", return_value=bounded_response(completed)
+                        "filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(completed)
                     ):
                         with self.assertRaises(FilingFetchError) as ctx:
                             resolve_filing(request=self._request(), company_wiki_root=root)
@@ -2484,7 +2484,7 @@ class FilingFetchTests(unittest.TestCase):
                         ),
                     ]
                     with patch(
-                        "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                        "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
                     ):
                         with self.assertRaises(FilingFetchError) as ctx:
                             resolve_filing(request=self._request(), company_wiki_root=root)
@@ -2505,7 +2505,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaises(FilingFetchError) as ctx:
                     resolve_filing(
@@ -2534,7 +2534,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaises(FilingFetchError) as ctx:
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -2560,7 +2560,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaises(FilingFetchError) as ctx:
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -2603,7 +2603,7 @@ class FilingFetchTests(unittest.TestCase):
             sys.stdout = _io.StringIO()
             try:
                 with patch(
-                    "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                    "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
                 ) as run:
                     exit_code = __import__("fetch_filing").main(["--config", str(config_path)])
                 output = sys.stdout.getvalue()
@@ -2634,7 +2634,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaises(FilingFetchError) as ctx:
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -2661,7 +2661,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaises(FilingFetchError) as ctx:
                     resolve_filing(
@@ -2702,7 +2702,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
                 with patch_filing_clock(side_effect=[100.0, 100.0, 100.0]):
                     resolve_filing(
@@ -2715,7 +2715,7 @@ class FilingFetchTests(unittest.TestCase):
     def test_deadline_exhausted_before_resolve_is_upstream_error(self) -> None:
         with TemporaryDirectory() as temporary:
             root = self._wiki_root(Path(temporary), "company-wiki")
-            with patch("fetch_filing._run_bounded_json") as run:
+            with patch("filing_fetch.adapters.transport._run_bounded_json") as run:
                 with patch_filing_clock(side_effect=[100.0, 131.0]):
                     with self.assertRaises(FilingFetchError) as ctx:
                         resolve_filing(
@@ -2743,10 +2743,10 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             )
             with patch(
-                "fetch_filing._run_bounded_json", return_value=bounded_response(locked)
+                "filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(locked)
             ) as run:
-                with patch("fetch_filing.time.sleep") as sleep:
-                    with patch("fetch_filing.random.uniform", return_value=0.0):
+                with patch("filing_fetch._clock.time.sleep") as sleep:
+                    with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
                         with patch_filing_clock(side_effect=[100.0, 100.0, 105.0, 108.0]
                         ):
                             with self.assertRaises(FilingFetchError) as ctx:
@@ -2769,7 +2769,7 @@ class FilingFetchTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             root = self._wiki_root(Path(temporary), "company-wiki")
             with patch(
-                "fetch_filing._run_bounded_json",
+                "filing_fetch.adapters.transport._run_bounded_json",
                 side_effect=ChildTimeout("child exceeded the shared deadline"),
             ):
                 with self.assertRaises(FilingFetchError) as ctx:
@@ -2800,9 +2800,9 @@ class FilingFetchTests(unittest.TestCase):
                 paused,
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
-                with patch("fetch_filing.time.sleep") as sleep:
+                with patch("filing_fetch._clock.time.sleep") as sleep:
                     with self.assertRaises(FilingFetchError) as ctx:
                         resolve_filing(request=self._request(), company_wiki_root=root)
             self.assertEqual(ctx.exception.code, "worker_paused")
@@ -2833,7 +2833,7 @@ class FilingFetchTests(unittest.TestCase):
                 paused,
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
                 with self.assertRaises(FilingFetchError) as ctx:
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -2889,9 +2889,9 @@ class FilingFetchTests(unittest.TestCase):
             sys.stdout = _io.StringIO()
             try:
                 with patch(
-                    "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                    "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
                 ):
-                    with patch("fetch_filing.random.uniform", return_value=0.0):
+                    with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
                         exit_code = __import__("fetch_filing").main(["--config", str(config_path)])
                 output = sys.stdout.getvalue()
             finally:
@@ -2933,8 +2933,8 @@ class FilingFetchTests(unittest.TestCase):
             sys.stdin = _io.StringIO(request)
             sys.stdout = _io.StringIO()
             try:
-                with patch("fetch_filing._run_bounded_json", return_value=bounded_response(locked)):
-                    with patch("fetch_filing.random.uniform", return_value=0.0):
+                with patch("filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(locked)):
+                    with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
                         with patch_filing_clock(side_effect=[100.0, 100.0, 100.0, 105.0, 108.0],
                         ):
                             exit_code = __import__("fetch_filing").main(
@@ -2998,7 +2998,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
                 stderr="",
             )
-            with patch("fetch_filing._run_bounded_json", side_effect=bounded_side_effect([ok_identity, not_reusable])):
+            with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect([ok_identity, not_reusable])):
                 with self.assertRaises(FilingFetchError) as ctx:
                     resolve_filing(
                         request=self._request(),
@@ -3030,7 +3030,7 @@ class FilingFetchTests(unittest.TestCase):
             ok_source = subprocess.CompletedProcess(
                 args=[], returncode=0, stdout=json.dumps(response), stderr=""
             )
-            with patch("fetch_filing._run_bounded_json", side_effect=bounded_side_effect([ok_identity, ok_source])):
+            with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect([ok_identity, ok_source])):
                 with self.assertRaises(FilingFetchError) as ctx:
                     resolve_filing(
                         request=self._request(),
@@ -3073,7 +3073,7 @@ class FilingFetchTests(unittest.TestCase):
                     ),
                     stderr="",
                 )
-                with patch("fetch_filing._run_bounded_json", side_effect=bounded_side_effect([ok_identity, not_found])):
+                with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect([ok_identity, not_found])):
                     exit_code = __import__("fetch_filing").main(["--config", str(config_path)])
                 output = sys.stdout.getvalue()
             finally:
@@ -3108,7 +3108,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 result = resolve_filing(request=self._request(), company_wiki_root=root)
             self.assertEqual(result["published_date"], "2026-07-18")
@@ -3133,7 +3133,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 result = resolve_filing(request=self._request(), company_wiki_root=root)
             self.assertEqual(result["canonical_path"], "companies/report.pdf")
@@ -3159,7 +3159,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaisesRegex(FilingFetchError, "byte_size"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -3182,7 +3182,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaises(FilingFetchError) as ctx:
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -3208,7 +3208,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 with self.assertRaises(FilingFetchError) as ctx:
                     resolve_filing(request=self._request(), company_wiki_root=root)
@@ -3236,7 +3236,7 @@ class FilingFetchTests(unittest.TestCase):
                 ),
             ]
             with patch(
-                "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ):
                 result = resolve_filing(request=self._request(), company_wiki_root=root)
             self.assertEqual(result["future_field"], "future value")
@@ -3275,7 +3275,7 @@ class FilingFetchTests(unittest.TestCase):
             sys.stdout = _io.StringIO()
             try:
                 with patch(
-                    "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                    "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
                 ):
                     exit_code = __import__("fetch_filing").main(
                         ["--config", str(config_path), "--request-file", str(request_file)]
@@ -3351,7 +3351,7 @@ class FilingFetchTests(unittest.TestCase):
             sys.stdout = _io.StringIO()
             try:
                 with patch(
-                    "fetch_filing._run_bounded_json", side_effect=bounded_side_effect(completed)
+                    "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
                 ) as run:
                     exit_code = __import__("fetch_filing").main(
                         ["--config", str(config_path), "--allow-download"]

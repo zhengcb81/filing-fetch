@@ -13,6 +13,7 @@ import json
 import pytest
 
 import fetch_filing as ff
+from filing_fetch.cli import short_filing
 from filing_contracts import FilingFetchError
 from ff_job_contracts import FFJobError, build_job_view, error_view_from_exception
 from ff_v2_envelope import error_envelope
@@ -298,7 +299,7 @@ class TestC2V2ErrorEnvelope:
                 candidates=list(_IDENTITY_CANDIDATES),
             )
 
-        monkeypatch.setattr(ff, "resolve_filing", boom)
+        monkeypatch.setattr(short_filing, "resolve_filing", boom)
         monkeypatch.setattr(
             "sys.stdin", io.StringIO(json.dumps(_v2_cli_request())),
         )
@@ -316,7 +317,7 @@ class TestC2V2ErrorEnvelope:
                 candidates=[_candidate(1), _candidate(2)],
             )
 
-        monkeypatch.setattr(ff, "resolve_filing", boom)
+        monkeypatch.setattr(short_filing, "resolve_filing", boom)
         monkeypatch.setattr(
             "sys.stdin", io.StringIO(json.dumps(_v2_cli_request())),
         )
@@ -331,7 +332,7 @@ class TestC2V2ErrorEnvelope:
         def boom(**kwargs):
             raise FilingFetchError("company-wiki ensure not_found", code="not_found")
 
-        monkeypatch.setattr(ff, "resolve_filing", boom)
+        monkeypatch.setattr(short_filing, "resolve_filing", boom)
         monkeypatch.setattr(
             "sys.stdin", io.StringIO(json.dumps(_v2_cli_request())),
         )

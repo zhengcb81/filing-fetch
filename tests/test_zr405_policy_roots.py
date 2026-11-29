@@ -23,6 +23,7 @@ from fetch_filing import (  # noqa: E402
     _handle_from_resolution,
     resolve_filing,
 )
+from filing_fetch.adapters import transport as ff_transport  # noqa: E402
 
 
 def _policy(*, root_ids: tuple[str, ...], wiki_root: Path) -> dict:
@@ -373,8 +374,6 @@ class ResolveFilingPolicyWiringTests(unittest.TestCase):
         """resolve_filing forwards the response-embedded policy export: the
         final handle passes containment under a dropbox-only policy with NO
         extra subprocess call (the wiki response carries policy_export)."""
-        import fetch_filing
-
         policy = _policy(root_ids=("dropbox_stock",), wiki_root=self.wiki_root)
         handle = _handle(self.wiki_root, "Dropbox/Stock/2025.pdf")
         resolution = _resolution(
@@ -411,8 +410,8 @@ class ResolveFilingPolicyWiringTests(unittest.TestCase):
                 return resolution
             raise AssertionError(f"unexpected action {action}")
 
-        original = fetch_filing._run_company_wiki_json_retry
-        fetch_filing._run_company_wiki_json_retry = _fake_run
+        original = ff_transport._run_company_wiki_json_retry
+        ff_transport._run_company_wiki_json_retry = _fake_run
         try:
             result = resolve_filing(
                 request={
@@ -427,7 +426,7 @@ class ResolveFilingPolicyWiringTests(unittest.TestCase):
                 stats={},
             )
         finally:
-            fetch_filing._run_company_wiki_json_retry = original
+            ff_transport._run_company_wiki_json_retry = original
         self.assertEqual(calls, ["identify", "resolve"])
         self.assertEqual(result["canonical_path"], handle["canonical_path"])
         self.assertEqual(result["resolution_envelope"]["policy_hash"], policy["policy_hash"])
@@ -436,8 +435,6 @@ class ResolveFilingPolicyWiringTests(unittest.TestCase):
         """End-to-end fail closed: a response whose policy_export does NOT
         allow the handle's root is rejected — the legacy companies default
         never applies when the response carries the policy."""
-        import fetch_filing
-
         policy = _policy(root_ids=("dropbox_stock",), wiki_root=self.wiki_root)
         handle = _handle(self.wiki_root, "companies/Acme/raw/financial_reports/annual/2025.pdf")
         resolution = _resolution(
@@ -471,8 +468,8 @@ class ResolveFilingPolicyWiringTests(unittest.TestCase):
                 return resolution
             raise AssertionError(f"unexpected action {action}")
 
-        original = fetch_filing._run_company_wiki_json_retry
-        fetch_filing._run_company_wiki_json_retry = _fake_run
+        original = ff_transport._run_company_wiki_json_retry
+        ff_transport._run_company_wiki_json_retry = _fake_run
         try:
             with self.assertRaises(FilingFetchError) as ctx:
                 resolve_filing(
@@ -488,7 +485,7 @@ class ResolveFilingPolicyWiringTests(unittest.TestCase):
                     stats={},
                 )
         finally:
-            fetch_filing._run_company_wiki_json_retry = original
+            ff_transport._run_company_wiki_json_retry = original
         self.assertIn("outside the policy snapshot", str(ctx.exception))
 
 

@@ -6,15 +6,6 @@
     "scripts/et_v2_contract.py:_FMP_SUCCESS_KEYS": "1902e56814e49d59722ac164908010ec4459b337b86bc541e3aed1e4c15a38a6",
     "scripts/et_v2_contract.py:_NOT_FOUND_KEYS": "a6d63aaf5cabcd09ba9e47f09502792a23df6abe783de8a39f8f402f8064ed77",
     "scripts/et_v2_contract.py:_SHA256": "3bf51338077a849562afb4706960cadaab58f26e87e9c58c739db4cda0e0b45a",
-    "scripts/fetch_filing.py:_CATALOG_RETRY_CODES": "c95688f77d34f04e1ab3a37b18d7fffc331d7391c450307f50cc180d73b750dd",
-    "scripts/fetch_filing.py:_OPERATION_CANDIDATE_EXCLUSION_REASONS": "2435d067fb065eb4822c5bb8deb613cf639f0ce01f1844914eec72044f563297",
-    "scripts/fetch_filing.py:_OPERATION_CANDIDATE_PUBLICATION_STATUSES": "00c0e12975feb1efde7216c5d953a6eb36cd982993c84f1928006dd776221002",
-    "scripts/fetch_filing.py:_OPERATION_CANDIDATE_STATUSES": "710485e9bb8c49f552ece6f530fe497463d925e7323d85d548a61f49048a4958",
-    "scripts/fetch_filing.py:_OPERATION_REASON_RE": "7b9559ee7213a6080eba0a0455b10df8ff2bb08c8a145c5467ef4058bdea9608",
-    "scripts/fetch_filing.py:_QUERY_REQUEST_FIELDS": "020621871645231cf0b94a0a008c5d7500a49b026ccc6bca365d8be3b7e505b0",
-    "scripts/fetch_filing.py:_SOURCE_OPERATION_FIELDS": "0df8aa23489e3afd39ba769dc4887292c0d2df52c7b219fa7c0d73cdc3e7a66e",
-    "scripts/fetch_filing.py:_SOURCE_OPERATION_STATUSES": "2c9d357da2774905faa374139f981bec28b3fccc24007ee8747caecf41dd8b25",
-    "scripts/fetch_filing.py:_URN_RE": "d0ab2e136d766e3f88ecd7485688a250674dd22ef93d07341e38fe5eccc5a9f3",
     "scripts/ff_company_wiki_connection.py:OPERATIONS": "56544f5d20ba0f454e54c6161cf1b46470619764f3b259c7a26ba0b8c8eaf24e",
     "scripts/ff_company_wiki_connection.py:_CATALOG_REQUESTS": "9346ada95ff59a92a9599c4c52e8f51206c1db785c9e7541dc7afd99e1458585",
     "scripts/ff_company_wiki_connection.py:_MODULES": "325e11571f664668b7e441082ad7494ed39dc27f703704467f2c958ef5763f99",
@@ -126,6 +117,15 @@
     "scripts/filing_contracts.py:_AUTHORIZATION_REQUIRED_FIELDS": "8b7f0e27135e200441315534a68042aeaea2e19a412152d627beb24ede91a015",
     "scripts/filing_contracts.py:_HANDLE_REQUIRED_FIELDS": "2ce99ebaeef8e139cbf0bf087255a7c7693ce9b946d60ede24e2ed95732528d8",
     "scripts/filing_contracts.py:_REQUEST_SCHEMA_1_1_FIELDS": "e6c232a83c3a9376e3f00e3bce02d2559d0dbb9fd79906b441aa8dc0bd78044b",
+    "scripts/filing_fetch/adapters/transport.py:_CATALOG_RETRY_CODES": "c95688f77d34f04e1ab3a37b18d7fffc331d7391c450307f50cc180d73b750dd",
+    "scripts/filing_fetch/domain/operations.py:_OPERATION_CANDIDATE_EXCLUSION_REASONS": "2435d067fb065eb4822c5bb8deb613cf639f0ce01f1844914eec72044f563297",
+    "scripts/filing_fetch/domain/operations.py:_OPERATION_CANDIDATE_PUBLICATION_STATUSES": "00c0e12975feb1efde7216c5d953a6eb36cd982993c84f1928006dd776221002",
+    "scripts/filing_fetch/domain/operations.py:_OPERATION_CANDIDATE_STATUSES": "710485e9bb8c49f552ece6f530fe497463d925e7323d85d548a61f49048a4958",
+    "scripts/filing_fetch/domain/operations.py:_OPERATION_REASON_RE": "7b9559ee7213a6080eba0a0455b10df8ff2bb08c8a145c5467ef4058bdea9608",
+    "scripts/filing_fetch/domain/operations.py:_SOURCE_OPERATION_FIELDS": "0df8aa23489e3afd39ba769dc4887292c0d2df52c7b219fa7c0d73cdc3e7a66e",
+    "scripts/filing_fetch/domain/operations.py:_SOURCE_OPERATION_STATUSES": "2c9d357da2774905faa374139f981bec28b3fccc24007ee8747caecf41dd8b25",
+    "scripts/filing_fetch/domain/operations.py:_URN_RE": "d0ab2e136d766e3f88ecd7485688a250674dd22ef93d07341e38fe5eccc5a9f3",
+    "scripts/filing_fetch/domain/requests.py:_QUERY_REQUEST_FIELDS": "020621871645231cf0b94a0a008c5d7500a49b026ccc6bca365d8be3b7e505b0",
     "scripts/transcript_reuse_selection.py:LOCAL_BYTES_STATUSES": "4e3d6909c5908d7fb4538b4aa927b01e5512efd29b2d025ae1ea21bd186400f5",
     "scripts/transcript_reuse_selection.py:PUBLICATION_STATUSES": "ce2a0d667eb5023cc5e8179710ef9f17bef0dddf4ad3c2d262ee7bf8d16fb8ff",
     "scripts/transcript_reuse_selection.py:QUERY_STATUSES": "a0d548e30747fe5437cd70e0a3a21c9458f1293d0d1edce7b361fa39cf9bc2b6",
@@ -143,12 +143,6 @@
       "count": 1,
       "path": "scripts/fetch_filing.py",
       "rule": "AT-06",
-      "signal": "deferred-import:ff_local_source_prepare"
-    },
-    {
-      "count": 1,
-      "path": "scripts/fetch_filing.py",
-      "rule": "AT-06",
       "signal": "deferred-import:ff_run_input"
     },
     {
@@ -156,24 +150,6 @@
       "path": "scripts/fetch_filing.py",
       "rule": "AT-06",
       "signal": "deferred-import:ff_runtime_feedback"
-    },
-    {
-      "count": 3,
-      "path": "scripts/fetch_filing.py",
-      "rule": "AT-06",
-      "signal": "deferred-import:ff_v2_envelope"
-    },
-    {
-      "count": 1,
-      "path": "scripts/fetch_filing.py",
-      "rule": "AT-06",
-      "signal": "deferred-import:transcript_companion"
-    },
-    {
-      "count": 1,
-      "path": "scripts/fetch_filing.py",
-      "rule": "AT-06",
-      "signal": "deferred-import:transcript_tool_transport"
     },
     {
       "count": 1,
@@ -291,6 +267,36 @@
     },
     {
       "count": 1,
+      "path": "scripts/filing_fetch/adapters/catalog.py",
+      "rule": "AT-06",
+      "signal": "deferred-import:ff_local_source_prepare"
+    },
+    {
+      "count": 2,
+      "path": "scripts/filing_fetch/cli/short_filing.py",
+      "rule": "AT-06",
+      "signal": "deferred-import:ff_v2_envelope"
+    },
+    {
+      "count": 1,
+      "path": "scripts/filing_fetch/usecases/complete.py",
+      "rule": "AT-06",
+      "signal": "deferred-import:ff_v2_envelope"
+    },
+    {
+      "count": 1,
+      "path": "scripts/filing_fetch/usecases/complete.py",
+      "rule": "AT-06",
+      "signal": "deferred-import:transcript_companion"
+    },
+    {
+      "count": 1,
+      "path": "scripts/filing_fetch/usecases/complete.py",
+      "rule": "AT-06",
+      "signal": "deferred-import:transcript_tool_transport"
+    },
+    {
+      "count": 1,
       "path": "scripts/fetch_filing.py",
       "rule": "AT-11",
       "signal": "raise-without-explicit-cause"
@@ -382,6 +388,25 @@
     "scripts/ff_transcript_entrypoint.py",
     "scripts/ff_v2_envelope.py",
     "scripts/filing_contracts.py",
+    "scripts/filing_fetch/__init__.py",
+    "scripts/filing_fetch/__main__.py",
+    "scripts/filing_fetch/_clock.py",
+    "scripts/filing_fetch/_host.py",
+    "scripts/filing_fetch/adapters/__init__.py",
+    "scripts/filing_fetch/adapters/catalog.py",
+    "scripts/filing_fetch/adapters/transport.py",
+    "scripts/filing_fetch/cli/__init__.py",
+    "scripts/filing_fetch/cli/short_filing.py",
+    "scripts/filing_fetch/domain/__init__.py",
+    "scripts/filing_fetch/domain/deadlines.py",
+    "scripts/filing_fetch/domain/identity.py",
+    "scripts/filing_fetch/domain/operations.py",
+    "scripts/filing_fetch/domain/requests.py",
+    "scripts/filing_fetch/domain/resolutions.py",
+    "scripts/filing_fetch/domain/stats.py",
+    "scripts/filing_fetch/usecases/__init__.py",
+    "scripts/filing_fetch/usecases/complete.py",
+    "scripts/filing_fetch/usecases/resolve.py",
     "scripts/transcript_companion.py",
     "scripts/transcript_reuse_selection.py",
     "scripts/transcript_tool_transport.py",

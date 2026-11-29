@@ -25,6 +25,8 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 
 import fetch_filing  # noqa: E402
+from filing_fetch import _clock as filing_fetch_clock  # noqa: E402
+from filing_fetch.adapters import transport as ff_transport  # noqa: E402
 import ff_process_transport  # noqa: E402
 from filing_contracts import FilingFetchError  # noqa: E402
 from ff_company_wiki_connection import WikiConnection  # noqa: E402
@@ -303,7 +305,8 @@ def test_reuse_only_intent_never_emits_limit_argv() -> None:
 def test_shared_deadline_is_the_minimum_of_the_three_budgets(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(fetch_filing.time, "monotonic", lambda: 100.0)
+    # The filing clock seam; the adapter reads every monotonic sample through it.
+    monkeypatch.setattr(filing_fetch_clock.time, "monotonic", lambda: 100.0)
     request = _v2_request()
     # remaining global deadline (3600) > configured (900) > request (3)
     assert (
@@ -440,7 +443,7 @@ def test_legacy_scope_argv_carries_the_same_limits(tmp_path: Path, monkeypatch) 
         captured["scope"] = json.loads(scope_path.read_text(encoding="utf-8"))
         return {"status": "gap"}
 
-    monkeypatch.setattr(fetch_filing, "_run_company_wiki_json_retry", fake_run)
+    monkeypatch.setattr(ff_transport, "_run_company_wiki_json_retry", fake_run)
     request = _v2_request()
     normalized = dict(request, entity="Acme Inc.", market="US", security_id="ACME",
         authorization={"provider": "sec", "allowed_accessions": ["x"], "max_items": 1,

@@ -78,6 +78,7 @@ def test_real_ff_cli_preserves_bounded_local_failure_without_retry_or_provider(t
     launcher.write_text('''import json,sys
 sys.path.insert(0,sys.argv.pop(1))
 import fetch_filing as ff
+from filing_fetch.adapters import transport as ff_transport
 import ff_process_transport as transport
 payload_file=sys.argv.pop(1)
 real=transport.run_bounded_json
@@ -88,7 +89,8 @@ def routed(command,**kwargs):
     seen.append(name)
     code="import json,sys; print(json.dumps(json.load(open(sys.argv[1],encoding='utf-8'))[sys.argv[2]]))"
     return real([sys.executable,'-S','-c',code,payload_file,name],**kwargs)
-ff._run_bounded_json=routed
+# The package reads the bounded transport in its own adapter module.
+ff_transport._run_bounded_json=routed
 raise SystemExit(ff.main(sys.argv[1:]))
 ''',encoding='utf-8')
     result = subprocess.run([sys.executable, '-B', '-X', 'utf8', str(launcher),

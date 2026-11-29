@@ -40,6 +40,11 @@ def cli(tmp_path, name, args, **env):
     return native(tmp_path, [SCRIPTS / (name + ".py"), *args], **env)
 
 
+# The file that implements each CLI's argument parsing. fetch_filing's entry
+# moved into the filing_fetch package; scripts/fetch_filing.py only forwards.
+OWNER_ENTRY_FILE = {"fetch_filing": "short_filing.py"}
+
+
 def rows(root, name="runtime-errors.jsonl"):
     path = root / "logs" / name
     return [json.loads(line) for line in path.read_bytes().splitlines()]
@@ -67,7 +72,8 @@ def test_cli_argument_failure_is_a_single_safe_owner_occurrence(tmp_path, name, 
     assert record["code_version"] and len(record["input_ref"]) == 64
     assert any(check["actual"] == "argument_error" for check in record["checks"])
     assert record["diagnostic"]["causes"][0]["type"] == "SystemExit"
-    assert any(frame["file"] == name + ".py" for frame in record["diagnostic"]["causes"][0]["frames"])
+    entry_file = OWNER_ENTRY_FILE.get(name, name + ".py")
+    assert any(frame["file"] == entry_file for frame in record["diagnostic"]["causes"][0]["frames"])
     assert TOKEN not in repr(record)
     assert bool(list(root.glob("*.ready"))) is not local_only
 

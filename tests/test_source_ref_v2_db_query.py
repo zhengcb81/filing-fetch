@@ -125,7 +125,7 @@ def test_reuse_queries_db_only_without_resolve_or_source_bytes(tmp_path: Path) -
     root = _wiki(tmp_path)
     stats = {"calls": 0, "downloads": 0}
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(_identity()), _completed(_query())]),
     ) as run, patch.object(
         Path, "read_bytes", side_effect=AssertionError("FF opened source bytes")
@@ -181,7 +181,7 @@ def test_cross_market_request_keeps_listing_and_source_identity_separate(tmp_pat
         "issuer_link_id": "issuer-link-v1:" + "a" * 64,
     })
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([
             _completed(listing), _completed(source), _completed(_query(candidate=candidate)),
         ]),
@@ -218,7 +218,7 @@ def test_initial_identity_must_match_selected_listing_market_before_source_looku
     })
 
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(wrong_market_identity)]),
     ) as run:
         with pytest.raises(FilingFetchError) as error:
@@ -252,7 +252,7 @@ def test_cross_market_source_identity_must_link_to_selected_issuer(tmp_path: Pat
     })
 
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(listing), _completed(source)]),
     ) as run:
         with pytest.raises(FilingFetchError) as error:
@@ -291,7 +291,7 @@ def test_cross_market_identity_without_shared_link_is_not_proven(
         source["resolved"].pop("issuer_link_id")
 
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(listing), _completed(source)]),
     ) as run:
         with pytest.raises(FilingFetchError) as error:
@@ -315,7 +315,7 @@ def test_candidate_must_match_requested_source_market_and_period(
     candidate[field] = bad_value
     request = {**_request(), "form_type": "10-K", "fiscal_period": "FY"}
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([
             _completed(_identity()), _completed(_query(candidate=candidate)),
         ]),
@@ -336,7 +336,7 @@ def test_explicit_form_and_period_constraints_require_trimmed_text(
 ) -> None:
     request = _v2_request()
     request[field] = bad_value
-    with patch("fetch_filing._run_bounded_json") as run:
+    with patch("filing_fetch.adapters.transport._run_bounded_json") as run:
         with pytest.raises(FilingFetchError) as error:
             fetch_filing.resolve_filing(
                 request=request, company_wiki_root=_wiki(tmp_path), source_ref_v2=True,
@@ -366,7 +366,7 @@ def test_query_status_fails_closed_without_legacy_resolve(
             "document_kind": "annual_report", "fiscal_year": 2025, "as_of_date": "2026-07-18",
         })
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(_identity()), _completed(payload, rc)]),
     ) as run:
         with pytest.raises(FilingFetchError) as error:
@@ -392,7 +392,7 @@ def test_query_candidate_requires_identity_and_pathless_shape(
     else:
         candidate["canonical_path"] = str(tmp_path / "private" / "report.pdf")
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(_identity()), _completed(_query(candidate=candidate))]),
     ) as run:
         with pytest.raises(FilingFetchError) as error:
@@ -412,7 +412,7 @@ def test_review_state_is_diagnostic_for_unverified_v2_candidate(
     candidate["prompt_injection_status"] = review_status
     candidate["capture_ready"] = False
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(_identity()), _completed(_query(candidate=candidate))]),
     ) as run:
         handle = fetch_filing.resolve_filing(
@@ -444,7 +444,7 @@ def test_missing_capture_descriptors_and_source_url_do_not_block_v2_candidate(
     ):
         candidate.pop(field)
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(_identity()), _completed(_query(candidate=candidate))]),
     ):
         handle = fetch_filing.resolve_filing(
@@ -464,7 +464,7 @@ def test_candidate_without_explicit_title_does_not_guess_from_filename(
     candidate = _candidate()
     candidate["title"] = None
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(_identity()), _completed(_query(candidate=candidate))]),
     ):
         handle = fetch_filing.resolve_filing(
@@ -519,7 +519,7 @@ def test_pathless_reuse_accepts_unknown_capture_diagnostic(tmp_path, capture_rea
     }
     stats = {"calls": 0, "downloads": 0}
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(_identity()), _completed(payload)]),
     ):
         handle = fetch_filing.resolve_filing(
@@ -538,7 +538,7 @@ def test_pathless_reuse_accepts_unknown_capture_diagnostic(tmp_path, capture_rea
 def test_pathless_ensure_omits_additive_or_unknown_operation_metadata(tmp_path, extra, policy_hash):
     payload = {**_operation_v2(), **extra}
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(_identity()), _completed(payload)]),
     ):
         handle = fetch_filing.resolve_filing(
@@ -553,7 +553,7 @@ def test_pathless_ensure_omits_additive_or_unknown_operation_metadata(tmp_path, 
 def test_latest_as_of_uses_pathless_provider_ensure_without_download(tmp_path: Path) -> None:
     stats = {"calls": 0, "downloads": 0}
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(_identity()), _completed(_operation_v2())]),
     ) as run, patch.object(
         Path, "read_bytes", side_effect=AssertionError("FF opened source bytes")
@@ -595,7 +595,7 @@ def test_latest_as_of_pathless_provider_gap_stays_structured_without_download(
     operation["source_ref"] = None
     operation["candidate"] = None
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(_identity()), _completed(operation)]),
     ) as run:
         result = fetch_filing.resolve_filing(
@@ -616,7 +616,7 @@ def test_v2_explicit_bounded_intent_reaches_cwp_ensure(
     tmp_path: Path,
 ) -> None:
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(_identity()), _completed(_operation_v2())]),
     ) as run:
         result = fetch_filing.resolve_filing(
@@ -640,7 +640,7 @@ def test_v2_request_rejects_legacy_per_document_authorization(tmp_path: Path) ->
         "max_items": 1, "max_bytes": 5_000_000,
         "expires_at": "2099-01-01T00:00:00Z",
     }
-    with patch("fetch_filing._run_bounded_json") as run:
+    with patch("filing_fetch.adapters.transport._run_bounded_json") as run:
         with pytest.raises(FilingFetchError) as error:
             fetch_filing.resolve_filing(
                 request=request, company_wiki_root=_wiki(tmp_path),
@@ -666,7 +666,7 @@ def test_operation_v2_rejects_drift_and_path_leaks(
     else:
         payload["candidate"]["source_ref"]["content_sha256"] = "0" * 64
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect([_completed(_identity()), _completed(payload)]),
     ):
         with pytest.raises(FilingFetchError) as error:

@@ -127,7 +127,7 @@ def test_untrusted_cause_values_never_raise_typeerror(field):
 
 
 def test_arbitrary_oserror_after_start_never_claims_no_start_or_zero(tmp_path):
-    with patch("fetch_filing._run_bounded_json", side_effect=OSError("cleanup failed after execution")):
+    with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=OSError("cleanup failed after execution")):
         with pytest.raises(fetch_filing.FilingFetchError) as caught:
             fetch_filing._run_company_wiki_json(command=["fake"], root=tmp_path,
                                                timeout_seconds=3, action="ensure")
@@ -145,7 +145,7 @@ def test_actual_popen_failure_has_typed_pre_start_proof():
 
 
 def test_typed_start_failure_preserves_honest_no_provider_start(tmp_path):
-    with patch("fetch_filing._run_bounded_json", side_effect=transport.ChildStartFailed("could not start")):
+    with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=transport.ChildStartFailed("could not start")):
         with pytest.raises(fetch_filing.FilingFetchError) as caught:
             fetch_filing._run_company_wiki_json(command=["fake"], root=tmp_path,
                                                timeout_seconds=3, action="ensure")

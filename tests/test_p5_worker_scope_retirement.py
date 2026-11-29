@@ -21,6 +21,8 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 import fetch_filing  # noqa: E402
+from filing_fetch.adapters import transport as ff_transport  # noqa: E402
+from filing_fetch.adapters.catalog import WikiCatalogAdapter  # noqa: E402
 
 _PAUSE_REF = ".source_catalog/filing_fetch_pause.refcount"
 _PAUSE_OWNER = ".source_catalog/filing_fetch_pause.owner"
@@ -54,13 +56,13 @@ def _fake_inproc_mocks():
     """Patch the transport so no real subprocess runs during these tests."""
     return (
         mock.patch.object(
-            fetch_filing,
+            ff_transport,
             "_run_company_wiki_json_retry",
             side_effect=_fake_payload_reply,
         ),
         mock.patch.object(
-            fetch_filing,
-            "_run_source_query",
+            WikiCatalogAdapter,
+            "source_query",
             side_effect=_fake_query_reply,
         ),
     )

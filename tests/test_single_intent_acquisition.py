@@ -42,7 +42,7 @@ def test_legacy_scope_uses_one_ensure_and_cleans_scope_file(tmp_path, expiry, pr
             scopes.append((scope_path, json.loads(scope_path.read_text(encoding="utf-8"))))
         return bounded_side_effect([responses.pop(0)])[0]
 
-    with patch("fetch_filing._run_bounded_json", side_effect=run):
+    with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=run):
         result = resolve_filing(request=request, company_wiki_root=root, allow_download=True)
     assert len(commands) == 2
     assert "ensure" in commands[1] and "close-gap" not in commands[1]

@@ -536,6 +536,7 @@ def test_job_companion_runs_end_to_end(tmp_path):
 def test_job_engine_uses_one_connection_snapshot(tmp_path, monkeypatch):
     harness = Harness(tmp_path)
     import fetch_filing
+    from filing_fetch.adapters import catalog as catalog_adapter
     import ff_job_runner
 
     original = fetch_filing.load_connection_root
@@ -546,7 +547,8 @@ def test_job_engine_uses_one_connection_snapshot(tmp_path, monkeypatch):
         loaded.append(value)
         return value
 
-    monkeypatch.setattr(fetch_filing, "load_connection_root", counting)
+    # The adapter namespace is where the connection loader is read.
+    monkeypatch.setattr(catalog_adapter, "load_connection_root", counting)
     envelope, _ = ff_job_runner._run_filing_engine(
         _v2_request(companion=_companion()),
         config_path=harness.config,
@@ -560,6 +562,7 @@ def test_job_engine_uses_one_connection_snapshot(tmp_path, monkeypatch):
 def test_explicit_request_context_is_used_without_reloading(tmp_path, monkeypatch):
     harness = Harness(tmp_path)
     import fetch_filing
+    from filing_fetch.adapters import catalog as catalog_adapter
 
     context = fetch_filing.RequestContext(
         harness.config,
@@ -569,7 +572,9 @@ def test_explicit_request_context_is_used_without_reloading(tmp_path, monkeypatc
     def forbidden(**kwargs):
         raise AssertionError("explicit request_context must not reload config")
 
-    monkeypatch.setattr(fetch_filing, "load_company_wiki_root", forbidden)
+    # The compatibility entry and the adapter namespace that reads the loader.
+    for owner in (fetch_filing, catalog_adapter):
+        monkeypatch.setattr(owner, "load_company_wiki_root", forbidden)
     monkeypatch.setenv("MBFF_CALL_LOG", str(harness.log))
     monkeypatch.setenv("MBFF_EMPTY_CWD", str(harness.empty_cwd))
     handle = fetch_filing.resolve_filing(
@@ -683,6 +688,7 @@ def test_one_request_resolves_one_connection_snapshot(tmp_path, monkeypatch):
     request_file = harness.request_path(request)
 
     import fetch_filing
+    from filing_fetch.adapters import catalog as catalog_adapter
     import transcript_tool_transport
 
     assert Path(fetch_filing.__file__).resolve() == (SCRIPTS / "fetch_filing.py").resolve()
@@ -704,7 +710,8 @@ def test_one_request_resolves_one_connection_snapshot(tmp_path, monkeypatch):
             seen["wiki_root"] = kwargs.get("wiki_root")
             super().__init__(**kwargs)
 
-    monkeypatch.setattr(fetch_filing, "load_connection_root", counting)
+    # The adapter namespace is where the connection loader is read.
+    monkeypatch.setattr(catalog_adapter, "load_connection_root", counting)
     monkeypatch.setattr(
         transcript_tool_transport, "EarningsTranscriptsTransport", CapturingTransport
     )
@@ -787,7 +794,12 @@ def test_scripts_never_import_a_sibling_implementation():
         "urllib.request",
     }
     violations: list[str] = []
-    for path in sorted(SCRIPTS.glob("*.py")):
+    sources = sorted(SCRIPTS.glob("*.py"))
+    # The layered short-filing use case lives in the filing_fetch package under
+    # scripts/; the same boundary rule guards the package, which is the entry's
+    # real code.
+    sources += sorted((SCRIPTS / "filing_fetch").rglob("*.py"))
+    for path in sources:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             names: list[str] = []

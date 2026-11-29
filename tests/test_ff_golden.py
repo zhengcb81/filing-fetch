@@ -12,6 +12,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import fetch_filing
+from filing_fetch.cli import short_filing
+from filing_fetch.usecases import complete as ff_complete
 from filing_contracts import FilingFetchError
 
 
@@ -127,11 +129,11 @@ def _render(request: dict, outcome: dict | FilingFetchError) -> dict:
         sys.stdin, sys.stdout = stdin, stdout
         with (
             patch.object(
-                fetch_filing, "resolve_filing",
+                short_filing, "resolve_filing",
                 side_effect=outcome if isinstance(outcome, FilingFetchError) else None,
                 return_value=outcome if isinstance(outcome, dict) else None,
             ),
-            patch.object(fetch_filing, "_resolve_v2_companion", side_effect=_companion_result),
+            patch.object(ff_complete, "_resolve_v2_companion", side_effect=_companion_result),
         ):
             exit_code = fetch_filing.main([])
     finally:

@@ -29,7 +29,7 @@ def test_invalid_calendar_request_is_rejected_before_any_transport(tmp_path, dat
     request = {**_request(), "schema_version": schema, "as_of_date": date}
     if schema == "2.0":
         request["filing_intent"] = "reuse_only"
-    with patch("fetch_filing._run_bounded_json") as transport:
+    with patch("filing_fetch.adapters.transport._run_bounded_json") as transport:
         with pytest.raises(FilingFetchError) as caught:
             fetch_filing.resolve_filing(
                 request=request, company_wiki_root=_wiki(tmp_path), source_ref_v2=schema == "2.0"
@@ -79,7 +79,7 @@ def test_nested_physical_candidate_fields_never_escape(tmp_path, route):
         payload["candidate"] = candidate
     request = _request() if route == "query" else _v2_request()
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect(
             [
                 _completed(_identity()),
@@ -103,7 +103,7 @@ def test_business_path_label_is_not_a_storage_location(tmp_path, route):
         payload["candidate"] = candidate
     request = _request() if route == "query" else _v2_request()
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect(
             [
                 _completed(_identity()),
@@ -128,7 +128,7 @@ def test_candidate_projection_discards_unknown_metadata_consistently(tmp_path, r
         payload["candidate"] = candidate
     request = _request() if route == "query" else _v2_request()
     with patch(
-        "fetch_filing._run_bounded_json",
+        "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=bounded_side_effect(
             [
                 _completed(_identity()),

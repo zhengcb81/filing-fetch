@@ -31,7 +31,7 @@ def _prepared(status="ready", **changes):
 def test_reuse_only_missing_index_prepares_local_then_queries_same_request(tmp_path):
     stats = {"calls": 0, "downloads": 0}
     responses = [_identity(), _query("not_found"), _prepared(), _query()]
-    with patch("fetch_filing._run_bounded_json",
+    with patch("filing_fetch.adapters.transport._run_bounded_json",
                side_effect=bounded_side_effect([_completed(r) for r in responses])) as run:
         result = fetch_filing.resolve_filing(
             request=_reuse_request(), company_wiki_root=_wiki(tmp_path),
@@ -55,7 +55,7 @@ def test_reuse_only_missing_index_prepares_local_then_queries_same_request(tmp_p
 
 
 def test_active_reuse_only_hit_has_no_extra_local_preparation(tmp_path):
-    with patch("fetch_filing._run_bounded_json", side_effect=bounded_side_effect([
+    with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect([
         _completed(_identity()), _completed(_query()),
     ])) as run:
         fetch_filing.resolve_filing(request=_reuse_request(),
@@ -68,7 +68,7 @@ def test_local_prepare_reuses_exact_source_query_contract_and_public_reason(tmp_
     identity = _identity()
     if with_issuer:
         identity["resolved"]["issuer_link_id"] = "issuer-link-v1:" + "a" * 64
-    with patch("fetch_filing._run_bounded_json", side_effect=bounded_side_effect([
+    with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect([
         _completed(identity), _completed(_query("not_found")),
         _completed(_prepared("not_found", reason="no_matching_local_period")),
     ])) as run, pytest.raises(FilingFetchError) as caught:
@@ -90,7 +90,7 @@ def test_local_prepare_reuses_exact_source_query_contract_and_public_reason(tmp_
     ("unavailable", "upstream_error"), ("ambiguous", "ambiguous"),
 ])
 def test_local_gap_does_not_download_or_repeat_query(tmp_path, status, code):
-    with patch("fetch_filing._run_bounded_json", side_effect=bounded_side_effect([
+    with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect([
         _completed(_identity()), _completed(_query("not_found")), _completed(_prepared(status)),
     ])) as run:
         with pytest.raises(FilingFetchError) as caught:
@@ -106,7 +106,7 @@ def test_local_gap_does_not_download_or_repeat_query(tmp_path, status, code):
     {"source_ref": {"schema_version": "2.0", "content_sha256": "bad"}},
 ])
 def test_invalid_prepare_receipt_does_not_become_a_candidate(tmp_path, change):
-    with patch("fetch_filing._run_bounded_json", side_effect=bounded_side_effect([
+    with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect([
         _completed(_identity()), _completed(_query("not_found")), _completed(_prepared(**change)),
     ])) as run:
         with pytest.raises(FilingFetchError) as caught:
