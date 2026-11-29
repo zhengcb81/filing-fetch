@@ -119,3 +119,9 @@ PLAN_ID=s6-p3-07-filing-usecase · PWF_PLAN_ROOT=docs/plans
 干净 Python 进程先禁止加载配置、子进程传输、CLI、SQLite 和实际供应商模块。原根包导入就触发 ff_process_transport，语义 CatalogPort 无法独立运行。将根包收敛为合同和协议导入，既有文件门面直接引用各真实 owner，七个 console 命令及历史文件/Python 模块入口保留。配置函数直接使用配置/组合入口，旧临时根包的运行式再导出不再使用。
 
 Windows 135 项和 38 个子例通过，包括真实空目录 wheel，首组一项中文入口用例因缺已知 CWP 夹具失败。用 CI 钉定的 1a62edf1d 夹具复跑时中文入口、同一连接与纯应用测试共 6 项通过。B01 子进程以最小只读端口运行真实 resolve。运行恢复职责拆分和同版正式双平台待验。
+
+## 作业运行与只读恢复
+
+Windows 冷进程先禁止加载整个 JobStore、配置、供应入口和 SQLite。新增恢复用例只需要三种本仓只读功能，由真实查询端口执行。作业运行仍保留原锁和单次执行，通过组合 adapter 注入目录、三表和原语言通话查询；恢复继续使用原作业 ID、期次、未知费用，保留现有 retry/reconcile 的行为。新运行的源码身份包括实际分拆的决策和传输文件，已留存记录不改。
+
+首次定向发现测试仍断言旧配置入参外形，现继续断言同一配置、超时、原请求与原号，经显式恢复才允许调用。最终 Windows 85 项、8 子例、1 个原平台跳过。真实离线 wheel 七公开命令、进程强停按原号冷读、跨进程同键幂等三项通过。更宽初始本机组合超时，不计作通过。见 C:/Temp/s6a/ff-recovery-held-green.xml 和 C:/Temp/s6a/ff-recovery-final-public-selected.xml。同版正式 CI 与独审待办。

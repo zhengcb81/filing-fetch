@@ -499,7 +499,7 @@ def parked(*args, **kwargs):
     atomic_write_text(marker, "1")
     sys.stdin.buffer.read(1)
     raise RuntimeError("test process should have terminated first")
-ff_job_runner._run_filing_engine = parked
+ff_job_runner.ff_job_engines.run_filing = parked
 raise SystemExit(ff_job.main())
 """
     env = {k: v for k, v in os.environ.items() if not k.startswith("RESEARCH_FEEDBACK_")}

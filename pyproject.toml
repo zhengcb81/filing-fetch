@@ -41,6 +41,8 @@ py-modules = [
     "ff_job_contracts",
     "ff_job_feedback",
     "ff_job_observation",
+    "ff_job_engines",
+    "ff_job_recovery",
     "ff_job_runner",
     "ff_job_store",
     "ff_local_preparation_observation",

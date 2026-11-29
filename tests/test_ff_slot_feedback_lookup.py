@@ -399,7 +399,7 @@ def test_ff_job_reference_keeps_its_established_lookup_beside_slot_records(tmp_p
     envelope = {"status": "source_candidate", "source_ref": _CANDIDATE_HANDLE["source_ref"],
                 "acquisition_observation": _observation(provider_started=True, usage_complete=True,
                                                         cost_usd="0.35")}
-    with patch("ff_job_runner._run_filing_engine", return_value=(envelope, {"calls": 2, "downloads": 1})):
+    with patch("ff_job_engines.run_filing", return_value=(envelope, {"calls": 2, "downloads": 1})):
         landed, executed = run_job(store, job["owner_job_id"], config_path=None, timeout_seconds=120)
     assert executed and landed["status"] == "succeeded"
     observation = json.loads(sidecar.read_text(encoding="utf-8").splitlines()[-1])

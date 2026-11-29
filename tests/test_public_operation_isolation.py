@@ -549,7 +549,7 @@ def test_job_engine_uses_one_connection_snapshot(tmp_path, monkeypatch):
 
     # The adapter namespace is where the connection loader is read.
     monkeypatch.setattr(catalog_adapter, "load_connection_root", counting)
-    envelope, _ = ff_job_runner._run_filing_engine(
+    envelope, _ = ff_job_runner.ff_job_engines.run_filing(
         _v2_request(companion=_companion()),
         config_path=harness.config,
         timeout_seconds=30,

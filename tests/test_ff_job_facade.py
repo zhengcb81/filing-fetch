@@ -550,7 +550,7 @@ class RunTests(unittest.TestCase):
 
 def test_job_and_v2_cli_share_one_effective_deadline(tmp_path, capsys) -> None:
     import fetch_filing
-    from ff_job_runner import _run_filing_engine
+    from ff_job_engines import run_filing
 
     request = dict(
         _FETCH_REQUEST, acquisition_limits=dict(_FETCH_REQUEST["acquisition_limits"], timeout_seconds=5),
@@ -567,7 +567,7 @@ def test_job_and_v2_cli_share_one_effective_deadline(tmp_path, capsys) -> None:
             patch("filing_fetch.usecases.complete._resolve_v2_companion",
                   return_value={"status": "not_requested", "retryable": False}) as companion, \
             patch_filing_clock(return_value=100.0):
-        _run_filing_engine(request, config_path=None, timeout_seconds=60,
+        run_filing(request, config_path=None, timeout_seconds=60,
                            stats={"calls": 0, "downloads": 0})
         assert fetch_filing.main(["--request-file", str(payload), "--timeout-seconds", "60"]) == 0
     assert json.loads(capsys.readouterr().out)["schema_version"] == "2.0"
@@ -702,7 +702,7 @@ class UnknownReconcileTests(unittest.TestCase):
             row, _ = _submit(self.store, kind="filing.acquire", request=_FETCH_REQUEST, key=key)
             envelope = {"status": "source_candidate", "acquisition_observation": _OBS_ZERO}
             with patch.dict(os.environ, {"RESEARCH_FEEDBACK_OUT": str(sidecar)}), patch(
-                "ff_job_runner._run_filing_engine",
+                "ff_job_engines.run_filing",
                 return_value=(envelope, {"calls": 2, "downloads": 0}),
             ):
                 final, executed = run_job(self.store, row["owner_job_id"], config_path=None, timeout_seconds=30)
@@ -824,7 +824,7 @@ class UnknownReconcileTests(unittest.TestCase):
         request = dict(_FETCH_REQUEST, mode="latest_as_of", filing_intent="reuse_only")
         del request["fiscal_year"]
         record, _ = _submit(self.store, kind="filing.acquire", request=request, key="latest-no-start")
-        with patch("ff_job_runner._run_filing_engine", side_effect=_local_missing()):
+        with patch("ff_job_engines.run_filing", side_effect=_local_missing()):
             record, _ = run_job(self.store, record["owner_job_id"], config_path=None, timeout_seconds=30)
         self.assertEqual(record["status"], "failed")
         self.assertEqual(record["cost_state"], "known")
@@ -836,7 +836,7 @@ class UnknownReconcileTests(unittest.TestCase):
         record, _ = _submit(self.store, kind="filing.acquire", request=request, key="latest")
         observation = _observation(provider_started=True, cost_usd="0.15", outcome="reused_before_download")
         envelope = {"status": "source_candidate", "acquisition_observation": observation}
-        with patch("ff_job_runner._run_filing_engine",
+        with patch("ff_job_engines.run_filing",
                    return_value=(envelope, {"calls": 2, "downloads": 0})):
             final, _ = run_job(self.store, record["owner_job_id"], config_path=None, timeout_seconds=30)
         self.assertEqual(final["cost_state"], "known")

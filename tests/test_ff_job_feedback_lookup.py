@@ -328,7 +328,7 @@ def test_native_result_and_original_usage_are_read_without_configuration(tmp_pat
         "source_ref": _CANDIDATE_HANDLE["source_ref"],
         "acquisition_observation": _observation(provider_started=True, usage_complete=True, cost_usd=provider_fee),
     }
-    with patch("ff_job_runner._run_filing_engine", return_value=(envelope, {"calls": 2, "downloads": 1})):
+    with patch("ff_job_engines.run_filing", return_value=(envelope, {"calls": 2, "downloads": 1})):
         landed, executed = run_job(store, job["owner_job_id"], config_path=None, timeout_seconds=120)
     assert executed and landed["status"] == "succeeded"
     observation = json.loads(sidecar.read_text(encoding="utf-8").splitlines()[-1])
@@ -380,6 +380,7 @@ def test_missing_job_and_attempt_mismatch_never_start_recovery(tmp_path):
 
 
 def test_configured_lookup_is_pure_before_explicit_read_only_reconciliation(tmp_path):
+    from ff_job_engines import OwnerRecoverySources
     from ff_job_runner import reconcile
 
     jobs = tmp_path / "jobs"
@@ -399,7 +400,7 @@ def test_configured_lookup_is_pure_before_explicit_read_only_reconciliation(tmp_
     readonly = Namespace(jobs_dir=jobs, config=None, timeout_seconds=10.0)
     configured = Namespace(jobs_dir=jobs, config=tmp_path / "lookup-only.json", timeout_seconds=10.0)
     before = _snapshot(jobs)
-    with patch("ff_job_runner._reconcile_query", return_value=("succeeded", None, {})) as query:
+    with patch("ff_job_recovery.query_recovery", return_value=("succeeded", None, {})) as query:
         assert _lookup_job(readonly, request) == {"state": "unknown"}
         assert _lookup_job(configured, request) == {"state": "unknown"}
         query.assert_not_called()
@@ -409,8 +410,8 @@ def test_configured_lookup_is_pure_before_explicit_read_only_reconciliation(tmp_
         first = _lookup_job(configured, request)
         assert first == _lookup_job(configured, request)
         query.assert_called_once_with(
-            "filing.acquire", job["request"], owner_job_id=job_id, config_path=configured.config,
-            timeout_seconds=10.0,
+            "filing.acquire", job["request"], owner_job_id=job_id,
+            sources=OwnerRecoverySources(configured.config, 10.0),
         )
     result = first["result"]
     assert result["job_status"] == "succeeded" and result["cost_state"] == "unknown"

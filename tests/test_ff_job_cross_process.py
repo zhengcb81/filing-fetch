@@ -255,7 +255,7 @@ else:
     import ff_job_runner
     def engine(*args, **kwargs):
         raise FFJobError("test engine was invoked", code="upstream_error")
-    ff_job_runner._run_filing_engine = engine
+    ff_job_runner.ff_job_engines.run_filing = engine
 raise SystemExit(ff_job.main())
 """
         with tempfile.TemporaryDirectory() as tmp:

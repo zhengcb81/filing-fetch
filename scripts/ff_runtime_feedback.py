@@ -79,9 +79,13 @@ class CliDiagnostics:
             self.described_error = id(error)
 
 
-def implementation_version(source: str, fallback: str) -> str:
+def implementation_version(source: str, fallback: str, *, related: tuple[str, ...] = ()) -> str:
     try:
-        return hashlib.sha256(Path(source).read_bytes()).hexdigest()
+        digest = hashlib.sha256(Path(source).read_bytes())
+        for filename in related:
+            part = Path(filename)
+            digest.update(part.name.encode("utf-8") + b"\0" + hashlib.sha256(part.read_bytes()).digest())
+        return digest.hexdigest()
     except OSError:
         return fallback
 

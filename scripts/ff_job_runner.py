@@ -1,24 +1,7 @@
-"""Durable job execution and actions for the ff-job/1 façade.
+"""Persist durable job transitions while holding the per-job lock.
 
-The runner owns every state transition a queued job can take. It calls the
-*existing* short-request engine (``fetch_filing.resolve_filing`` for
-filing.acquire, ``ff_financial_statements.fetch_statements`` for
-statements.acquire) through their public library entry points.
-
-Declared execution semantics:
-
-- ``run_job`` executes exactly one queued job under the per-job lock, bounded
-  by ``--timeout-seconds``. A second ``run`` on the same job is a no-op (the
-  terminal record is returned untouched) — this is the "same idempotency_key
-  never acquires twice" guarantee at execution level (G-m8-FF-03).
-- ``cancel`` is queued-only. The engine is one bounded subprocess call with
-  no interruption point; a running job advertises no actions and completes
-  or times out under its own budget.
-- ``retry`` resets a failed/cancelled job to queued only when the recorded
-  spend evidence proves a re-run cannot double-spend.
-- ``reconcile`` (G-m8-FF-04) serves unknown jobs only: it re-checks the
-  owner's actual state through the read-only reuse path of the same engine
-  and then lands a terminal state. It never dispatches a download.
+Execution calls the configured source engines. An unknown job can use the
+read-only recovery policy without re-dispatching or changing its recorded cost.
 """
 
 from __future__ import annotations
@@ -28,8 +11,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-import ff_financial_statements
-import ff_v2_envelope
+import ff_job_engines
+import ff_job_recovery
 from ff_errors import FilingFetchError
 from ff_job_contracts import (
     FILING_SPEND_CONTRACT,
@@ -50,11 +33,10 @@ from ff_runtime_feedback import ATTEMPT_ENV, RUN_ENV, cause_details, implementat
 from ff_runtime_log import redact_text, safe_identity
 from ff_statement_feedback import statement_snapshot
 from ff_transcript_entrypoint import fetch_standalone_transcript
-from filing_fetch import composition
-from filing_fetch.domain.deadlines import filing_operation_deadline
-from filing_fetch.usecases.complete import complete_filing_v2
 
-_RUNNER_VERSION = implementation_version(__file__, "ff-job/1")
+_RUNNER_VERSION = implementation_version(
+    __file__, "ff-job/1", related=(ff_job_engines.__file__, ff_job_recovery.__file__),
+)
 _MAX_ACTIONS = 50
 _MAX_EVENTS = 50
 _NO_PROVIDER = {"provider_started": False, "usage_complete": True}
@@ -179,12 +161,12 @@ def _execute(
     kind = record["kind"]
     try:
         if kind == "filing.acquire":
-            envelope, stats = _run_filing_engine(
+            envelope, stats = ff_job_engines.run_filing(
                 record["request"], config_path=config_path,
                 timeout_seconds=timeout_seconds, stats=stats,
             )
         elif kind == "statements.acquire":
-            envelope, stats = _run_statements_engine(
+            envelope, stats = ff_job_engines.run_statements(
                 record["request"], config_path=config_path, timeout_seconds=timeout_seconds,
             )
         else:
@@ -229,49 +211,6 @@ def _execute(
         observation=_envelope_observation(kind, record["request"], envelope),
         error=error, result=result, envelope=envelope,
     )
-
-
-def _run_filing_engine(
-    request: dict[str, Any],
-    *,
-    config_path: Path | None,
-    timeout_seconds: float,
-    stats: dict[str, int],
-) -> tuple[dict[str, Any], dict[str, int]]:
-    """One bounded v2 filing resolution through the unchanged public engine."""
-    deadline = filing_operation_deadline(request, timeout_seconds=timeout_seconds)
-    resolved_context: dict = {}
-    handle = composition.resolve_filing(
-        request=request,
-        config_path=config_path,
-        context_out=resolved_context,
-        timeout_seconds=timeout_seconds,
-        stats=stats,
-        source_ref_v2=True,
-        deadline=deadline,
-    )
-    envelope = complete_filing_v2(
-        request=request, handle=handle, config_path=config_path, deadline=deadline, stats=stats,
-        request_context=resolved_context.get("context"),
-    )
-    stats["downloads"] = envelope.get("downloads", stats["downloads"])
-    return envelope, stats
-
-
-def _run_statements_engine(
-    request: dict[str, Any],
-    *,
-    config_path: Path | None,
-    timeout_seconds: float,
-) -> tuple[dict[str, Any], dict[str, int]]:
-    """One bounded financial-statements request through the unchanged engine."""
-    envelope = ff_financial_statements.fetch_statements(
-        config_path=config_path, request=request, timeout_seconds=timeout_seconds,
-    )
-    # One bounded company-wiki child per request; the provider's own traffic
-    # is accounted inside the envelope's usage block, not here.
-    stats = {"calls": 1, "downloads": 0}
-    return envelope, stats
 
 
 def _envelope_observation(
@@ -528,9 +467,9 @@ def reconcile(
         for entry in current.get("actions", []):
             if entry.get("action") == "reconcile" and entry.get("idempotency_key") == idempotency_key:
                 return current, True
-        status, error, result = _reconcile_query(
+        status, error, result = ff_job_recovery.query_recovery(
             current["kind"], current["request"], owner_job_id=owner_job_id,
-            config_path=config_path, timeout_seconds=timeout_seconds,
+            sources=ff_job_engines.OwnerRecoverySources(config_path, timeout_seconds),
         )
         current["status"] = status
         current["status_known"] = True
@@ -546,98 +485,6 @@ def reconcile(
         return _persist_transition(store, current, {"event": "reconciled", "landed_status": status}), False
     finally:
         lock.release()
-
-
-def _reconcile_query(
-    kind: str,
-    request: dict[str, Any],
-    *,
-    owner_job_id: str,
-    config_path: Path | None,
-    timeout_seconds: float,
-) -> tuple[str, dict[str, Any] | None, dict[str, Any]]:
-    """One read-only owner query; returns (status, error, result)."""
-    stats: dict[str, int] = {"calls": 0, "downloads": 0}
-    try:
-        if kind == "filing.acquire":
-            envelope, stats = _reconcile_filing(request, config_path=config_path,
-                                                timeout_seconds=timeout_seconds, stats=stats)
-            status = "succeeded" if envelope.get("status") == "source_candidate" else "failed"
-            code = "not_found" if envelope.get("status") == "gap" else "upstream_error"
-            reason = (envelope.get("filing") or {}).get("reason") or envelope.get("status")
-        elif kind == "statements.acquire":
-            envelope, stats = _reconcile_statements(request, config_path=config_path,
-                                                    timeout_seconds=timeout_seconds)
-            landed = envelope.get("status")
-            status = "succeeded" if landed in {"complete", "partial"} else "failed"
-            code = "not_found" if landed == "not_found" else "upstream_error"
-            reason = landed
-        else:
-            read_only = {key: value for key, value in request.items() if key != "acquisition_limits"}
-            read_only["intent"] = "reuse_only"
-            envelope = fetch_standalone_transcript(
-                read_only, config_path=config_path, timeout_seconds=timeout_seconds, stats=stats,
-            )
-            landed = envelope.get("status")
-            status = "succeeded" if landed == "reused" else "failed"
-            code = "not_found" if landed == "not_found" else "upstream_error"
-            reason = envelope.get("reason") or landed
-    except FilingFetchError as exc:
-        # Even the read-only check failed: the job stays unknown, fail closed.
-        raise FFJobError(f"reconcile query failed: {exc}", code=exc.code) from exc
-    error = None
-    if status == "failed":
-        error = {
-            "code": code,
-            "message": f"reconcile read-only query confirms absence: {reason}",
-            "owner": "filing-fetch",
-            "retryable": code == "upstream_error",
-            "next_actions": (["correct_scope_and_resubmit"] if code == "not_found"
-                             else ["retry_then_reconcile"]),
-            "correlation_id": owner_job_id,
-        }
-    result = build_result_view(kind, envelope, stats)
-    return status, error, result
-
-
-def _reconcile_filing(
-    request: dict[str, Any],
-    *,
-    config_path: Path | None,
-    timeout_seconds: float,
-    stats: dict[str, int],
-) -> tuple[dict[str, Any], dict[str, int]]:
-    try:
-        handle = composition.resolve_filing(
-            request=request, config_path=config_path, timeout_seconds=timeout_seconds,
-            stats=stats, source_ref_v2=True, catalog_only=True,
-        )
-    except FilingFetchError as exc:
-        if exc.code != "not_found" or (exc.upstream_cause or {}).get("operation") != "query":
-            raise
-        # This proves absence from the local catalog, not absence at the
-        # provider. A missing candidate does not authorize another run.
-        return {"status": "gap", "filing": {"status": "gap", "reason": "local_catalog_not_found"}}, stats
-    envelope = ff_v2_envelope.success_envelope(
-        request, handle, {"status": "not_requested", "retryable": False}, stats,
-    )
-    return envelope, stats
-
-
-def _reconcile_statements(
-    request: dict[str, Any],
-    *,
-    config_path: Path | None,
-    timeout_seconds: float,
-) -> tuple[dict[str, Any], dict[str, int]]:
-    read_only = {key: value for key, value in request.items()
-                 if key not in {"acquisition_limits", "continuation"}}
-    read_only["intent"] = "reuse_only"
-    envelope = ff_financial_statements.fetch_statements(
-        config_path=config_path, request=read_only, timeout_seconds=timeout_seconds,
-    )
-    stats = {"calls": 1, "downloads": 0}
-    return envelope, stats
 
 
 __all__ = ["act", "reconcile", "run_job"]
