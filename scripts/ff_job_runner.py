@@ -35,7 +35,12 @@ from ff_statement_feedback import statement_snapshot
 from ff_transcript_entrypoint import fetch_standalone_transcript
 
 _RUNNER_VERSION = implementation_version(
-    __file__, "ff-job/1", related=(ff_job_engines.__file__, ff_job_recovery.__file__),
+    __file__, "ff-job/1",
+    related=(
+        ff_job_engines.__file__, ff_job_recovery.__file__,
+        "ff_transcript_entrypoint.py", "transcript_companion.py", "transcript_tool_transport.py",
+        "ff_et_process.py", "ff_et_configuration.py", "ff_deployment_files.py",
+    ),
 )
 _MAX_ACTIONS = 50
 _MAX_EVENTS = 50

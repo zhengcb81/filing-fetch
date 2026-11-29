@@ -564,3 +564,72 @@ def test_malformed_stdout_preserves_independently_verified_usage(
     assert public["retryable"] is False
     assert "source_ref" not in public
     assert len(calls) == 1
+
+
+def test_native_transcript_acquisition_has_no_company_wiki_import(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    import sys
+
+    child = tmp_path / "native_transcript.py"
+    child.write_text(
+        "import json, sys\n"
+        "request = json.load(sys.stdin)\n"
+        "assert request['ticker'] == 'OTHER' and request['exchange'] == 'nasdaq'\n"
+        "assert request['max_response_bytes'] == 7000\n"
+        "assert request['timeout_seconds'] == 5\n"
+        "print(json.dumps({'schema_version': 'earnings-transcript-result/2', "
+        "'status': 'not_found', 'request_id': request['request_id'], "
+        "'provider': 'fmp', 'fiscal_period': '2025-Q3', 'candidate_count': 0}))\n"
+        "print(json.dumps({'schema_version': 'earnings-retrieval-usage/1', "
+        "'request_id': request['request_id'], 'usage_complete': True, "
+        "'usage': {'requests_used': 1, 'response_bytes_used': 17}}), file=sys.stderr)\n",
+        encoding="utf-8",
+    )
+    script = r"""
+from importlib.abc import MetaPathFinder
+import os
+from pathlib import Path
+import sys
+
+blocked = {"ff_company_wiki_connection", "company_wiki", "ff_job_runner"}
+class Boundary(MetaPathFinder):
+    def find_spec(self, name, *args):
+        if name.split('.')[0] in blocked:
+            raise AssertionError("CWP_OR_RUNNER_IMPORTED:" + name)
+        return None
+sys.meta_path.insert(0, Boundary())
+try:
+    import ff_company_wiki_connection
+except AssertionError as exc:
+    assert str(exc) == "CWP_OR_RUNNER_IMPORTED:ff_company_wiki_connection"
+else:
+    raise AssertionError("The import blocker did not execute")
+
+from ff_et_process import TranscriptProcess
+
+process = TranscriptProcess(
+    tool_location=(Path(sys.argv[1]), "transcript_tool_unavailable"),
+    remaining=lambda: 60.0, environment=lambda: (dict(os.environ), None),
+)
+value = process.fetch(
+    request={"request_id": "native-et-port", "security_id": "OTHER", "exchange": "NASDAQ",
+             "fiscal_year": 2025, "fiscal_quarter": 3, "as_of_date": "2025-12-01"},
+    limits={"max_bytes": 7000, "timeout_seconds": 5, "max_cost_usd": "0.00"},
+)
+assert value["status"] == "not_found"
+assert value["provider_requests"] == 1 and value["provider_response_bytes"] == 17
+assert process.usage["provider_usage_complete"] is True
+assert not blocked.intersection(sys.modules)
+"""
+    monkeypatch.delenv("FMP_API_KEY", raising=False)
+    monkeypatch.delenv("FMP_API_KEY_FILE", raising=False)
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "scripts")
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", script, str(child)],
+        cwd=tmp_path, env=environment, stdin=subprocess.DEVNULL, capture_output=True,
+        text=True, encoding="utf-8", timeout=20,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False,
+    )
+    assert result.returncode == 0, result.stderr

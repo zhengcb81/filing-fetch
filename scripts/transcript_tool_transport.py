@@ -2,20 +2,16 @@
 
 from __future__ import annotations
 
-import base64
-import binascii
 import hashlib
 import json
-import math
 import os
 from pathlib import Path
 import subprocess
-import sys
 import time
 from typing import Any
 
-from et_v2_contract import ET_NOT_FOUND_DIAGNOSTICS
 from ff_et_configuration import TranscriptToolSettings
+from ff_et_process import TranscriptProcess, parse_provider_usage as _provider_usage
 from ff_company_wiki_connection import WikiEndpoint, command_for, connection_cwd, connection_environment
 from ff_errors import FilingFetchError
 from filing_contracts import CWP_TRANSCRIPT_DOCUMENT_KIND, validate_iso_date
@@ -38,109 +34,6 @@ from ff_process_transport import (  # noqa: E402
     TransportError,
     run_bounded_json as _run_bounded_json,
 )
-
-# The ET CLI supervises a worker whose own deadline is ``timeout_seconds``.
-# FF must leave time for ET to terminate/reap that worker and remove its result
-# directory before the outer subprocess timeout expires.
-_ET_CLEANUP_GRACE_SECONDS = 3.0
-# ET owns actual raw-response/body accounting. Forward the explicit FF
-# allocation; no separate protocol-size or timeout permission is imposed here.
-_KNOWN_ET_ERRORS = frozenset({
-    "provider_credentials_missing", "provider_credentials_rejected",
-    "provider_credentials_file_unavailable", "provider_credentials_file_empty",
-    "provider_credentials_file_invalid", "provider_credentials_leaked",
-    "provider_entitlement_required", "provider_entitlement_denied",
-    "provider_disabled", "provider_cost_unknown", "provider_cost_budget_exceeded",
-    "candidate_discovery_unavailable", "candidate_fetch_unavailable",
-    "unsupported_market", "unsupported_exchange", "provider_unavailable",
-    "provider_deadline", "byte_limit", "provider_response", "unexpected_provider_failure",
-    "retrieval_worker_failure", "request_schema", "invalid_json", "request_too_large",
-    "source_payload_flag", "source_payload_not_valid_for_discovery",
-    "candidate_request_schema_or_identity", "candidate_effective_url_or_mime",
-    "provider_identity_or_host",
-}) | frozenset(f"provider_http_{code}" for code in range(100, 600))
-
-
-class _CredentialExposed(ValueError):
-    pass
-
-
-def _decoded_string_exposed(value: Any, credential: str) -> bool:
-    pending = [value]
-    while pending:
-        item = pending.pop()
-        if isinstance(item, str) and credential in item:
-            return True
-        if isinstance(item, (list, tuple)):
-            pending.extend(item)
-    return False
-
-
-def _stream_credential_exposed(raw: bytes, credential: str | None) -> bool:
-    if not credential:
-        return False
-    if credential.encode("utf-8") in raw:
-        return True
-    def checked_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        for name, value in pairs:
-            if credential in name or _decoded_string_exposed(value, credential):
-                raise _CredentialExposed
-        return dict(pairs)
-    try:
-        decoded = json.loads(raw, object_pairs_hook=checked_pairs)
-        return _decoded_string_exposed(decoded, credential)
-    except _CredentialExposed:
-        return True
-    except (ValueError, UnicodeError, RecursionError):
-        return False
-
-
-def _usage_counters(usage: object) -> tuple[int, int] | None:
-    """Validate the two measured counters independently from receipt identity."""
-    if not isinstance(usage, dict):
-        return None
-    count, size = usage.get("requests_used"), usage.get("response_bytes_used")
-    if type(count) is not int or count < 0 or type(size) is not int or size < 0:
-        return None
-    return count, size
-
-
-def _provider_usage(raw: bytes, request_id: str, credential: str | None = None) -> dict[str, Any]:
-    """Read one final supervisor receipt; absent/partial usage stays unknown."""
-    unknown = {"provider_requests": None, "provider_response_bytes": None, "provider_usage_complete": False}
-    if _stream_credential_exposed(raw, credential):
-        return unknown
-    try:
-        receipt = json.loads(raw.decode("utf-8", errors="strict"))
-    except (UnicodeError, ValueError, RecursionError):
-        return unknown
-    if not isinstance(receipt, dict) or set(receipt) != {"schema_version", "request_id", "usage_complete", "usage"} or receipt.get("schema_version") != "earnings-retrieval-usage/1":
-        return unknown
-    if receipt.get("request_id") != request_id or receipt.get("usage_complete") is not True:
-        return unknown
-    counters = _usage_counters(receipt.get("usage"))
-    if counters is None:
-        return unknown
-    count, size = counters
-    return {"provider_requests": count, "provider_response_bytes": size, "provider_usage_complete": True}
-
-
-def _credential_exposed(stdout: bytes, stderr: bytes, credential: str | None) -> bool:
-    """Check wire semantics and unchanged decoded original, not one byte encoding."""
-    if not credential:
-        return False
-    if _stream_credential_exposed(stdout, credential) or _stream_credential_exposed(stderr, credential):
-        return True
-    try:
-        result = json.loads(stdout)
-        encoded = result.get("provider_payload_base64") if isinstance(result, dict) else None
-        if not isinstance(encoded, str):
-            return False
-        payload = base64.b64decode(encoded, validate=True)
-        return _stream_credential_exposed(payload, credential)
-    except (ValueError, binascii.Error, UnicodeError, RecursionError):
-        return False
-
 
 class EarningsTranscriptsTransport:
     """Call the configured ET tool, then let CWP own and verify original bytes."""
@@ -228,19 +121,6 @@ class EarningsTranscriptsTransport:
 
     def _et_environment(self) -> tuple[dict[str, str], str | None]:
         return self._tool_settings.environment()
-
-
-    @staticmethod
-    def _provider_started(usage: dict[str, Any]) -> bool | None:
-        count = usage.get("provider_requests")
-        return count > 0 if type(count) is int else None
-
-    @staticmethod
-    def _local_unavailable(reason: str) -> dict[str, Any]:
-        return {"status": "provider_unavailable", "reason": reason, "retryable": False,
-                "provider_calls": 0, "provider_started": False,
-                "provider_requests": 0, "provider_response_bytes": 0,
-                "provider_usage_complete": True}
 
 
     @staticmethod
@@ -602,166 +482,18 @@ class EarningsTranscriptsTransport:
         )
 
     def _et_result(
-        self,
-        *,
-        request: dict[str, Any],
-        limits: dict[str, Any],
+        self, *, request: dict[str, Any], limits: dict[str, Any],
     ) -> dict[str, Any]:
-        tool, reason = self._tool_settings.location
-        if tool is None:
-            return self._local_unavailable(reason)
-        if not tool.is_file():
-            return self._local_unavailable("transcript_tool_unavailable")
-        remaining = self._remaining()
-        # The provider deadline is a cap; reserve bounded time for the ET
-        # process to start, enforce its worker deadline and clean up. If the
-        # enclosing FF request is already too close to its deadline, do not
-        # start a child that FF would have to kill before ET can reap it.
-        provider_budget = min(
-            float(limits["timeout_seconds"]),
-            remaining - _ET_CLEANUP_GRACE_SECONDS,
+        process = TranscriptProcess(
+            tool_location=self._tool_settings.location,
+            remaining=self._remaining,
+            environment=self._et_environment,
+            execute=_run_bounded_json,
         )
-        timeout_seconds = int(math.floor(provider_budget))
-        if timeout_seconds < 1:
-            return {
-                "status": "provider_unavailable",
-                "reason": "provider_deadline",
-                "retryable": True,
-                "provider_calls": 0,
-            }
-        et_request = {
-            "schema_version": "earnings-transcript-request/1",
-            "request_id": request["request_id"],
-            "ticker": request["security_id"],
-            # FF's canonical identity uses uppercase exchange names while
-            # ET's public CLI contract uses lowercase exchange slugs.
-            "exchange": (
-                request["exchange"].strip().lower()
-                if isinstance(request.get("exchange"), str)
-                else request.get("exchange")
-            ),
-            "fiscal_year": request["fiscal_year"],
-            "fiscal_quarter": request["fiscal_quarter"],
-            "as_of_date": request["as_of_date"],
-            "provider": "fmp",
-            "download_authorized": True,
-            "timeout_seconds": timeout_seconds,
-            "max_body_bytes": limits["max_bytes"],
-            "max_response_bytes": limits["max_bytes"],
-            "max_cost_usd": limits["max_cost_usd"],
-        }
         try:
-            et_env, credential = self._et_environment()
-        except (ValueError, OSError) as exc:
-            safe = str(exc) if isinstance(exc, ValueError) else "provider_credentials_config_invalid"
-            return self._local_unavailable(safe)
-        command = [
-            sys.executable,
-            str(tool),
-            "--request-stdin",
-            "--include-source-payload",
-            "--report-usage",
-        ]
-        try:
-            stdout, usage_stderr, code = _run_bounded_json(
-                command,
-                timeout_seconds=min(
-                    float(timeout_seconds) + _ET_CLEANUP_GRACE_SECONDS,
-                    self._remaining(),
-                ),
-                input_bytes=json.dumps(
-                    et_request, ensure_ascii=False, separators=(",", ":")
-                ).encode("utf-8"),
-                # Exact source payload plus extracted text/title can expand
-                # through JSON escaping (6x) and base64. Derive the allocation
-                # from the actual operation quota, not the generic32MiB default.
-                stdout_cap_bytes=18 * limits["max_bytes"] + 2 * 1024 * 1024,
-                allow_nonzero_exit=True,
-                cwd=str(tool.parent),
-                env=et_env,
-            )
-        except (TransportError, ValueError):
-            return {
-                "status": "provider_unavailable",
-                "reason": "provider_result_oversized",
-                "retryable": False,
-                "provider_calls": 1,
-                **_provider_usage(b"", request["request_id"]),
-            }
-        # Transport usage is independent of whether stdout is a valid document.
-        # Parse the bounded, request-bound receipt once and preserve that snapshot
-        # in all later failure projections, including malformed JSON/type errors.
-        provider_usage = _provider_usage(usage_stderr, request["request_id"], credential)
-        self._last_provider_usage = provider_usage
-
-        def unavailable(
-            reason: str, *, calls: int = 1, retryable: bool = False,
-        ) -> dict[str, Any]:
-            return {
-                "status": "provider_unavailable",
-                "reason": reason,
-                "retryable": retryable,
-                "provider_calls": calls,
-                "provider_started": self._provider_started(provider_usage),
-                **provider_usage,
-            }
-
-        if _credential_exposed(stdout, usage_stderr, credential):
-            return unavailable("provider_credentials_leaked")
-        try:
-            result = json.loads(stdout.decode("utf-8", errors="strict"))
-        except (UnicodeError, json.JSONDecodeError):
-            return unavailable("provider_result_invalid")
-        if not isinstance(result, dict):
-            return unavailable("provider_result_invalid")
-        if result.get("status") == "not_found":
-            # Bind this one process receipt to the current request. This is not
-            # another company-identity lookup or a source-byte validation.
-            invalid = (
-                result.get("schema_version") not in (
-                    "earnings-transcript-result/1", "earnings-transcript-result/2",
-                )
-                or result.get("request_id") != et_request["request_id"]
-                or result.get("provider") != et_request["provider"]
-                or result.get("fiscal_period")
-                != f"{et_request['fiscal_year']}-Q{et_request['fiscal_quarter']}"
-                or type(result.get("candidate_count")) is not int
-                or result["candidate_count"] != 0
-            )
-            if code != 0 or invalid:
-                return unavailable(
-                    "provider_tool_failed" if code != 0 else "provider_result_invalid",
-                )
-            # A completed lookup with no eligible transcript is not a provider
-            # outage. Only a producer-declared finite date diagnostic can name
-            # a cutoff; neither zero candidates nor child free text proves one.
-            diagnostic = result.get("error_code")
-            reason = (diagnostic if isinstance(diagnostic, str)
-                      and diagnostic in ET_NOT_FOUND_DIAGNOSTICS else "exact_transcript_missing")
-            return {
-                "status": "not_found",
-                "reason": reason,
-                "retryable": False,
-                "provider_calls": 1,
-                "provider_started": self._provider_started(provider_usage),
-                **provider_usage,
-            }
-        if result.get("status") != "fetched":
-            error_code = result.get("error_code")
-            safe_code = (
-                error_code
-                if isinstance(error_code, str) and error_code in _KNOWN_ET_ERRORS
-                else "provider_unavailable"
-            )
-            calls = 0 if safe_code in {"provider_credentials_missing", "provider_disabled", "provider_cost_unknown", "provider_cost_budget_exceeded", "candidate_discovery_unavailable", "candidate_fetch_unavailable", "unsupported_market", "unsupported_exchange", "provider_credentials_file_unavailable", "provider_credentials_file_empty", "provider_credentials_file_invalid"} else 1
-            return unavailable(
-                safe_code, calls=calls,
-                retryable=provider_usage["provider_usage_complete"] and result.get("status")
-                in ("rate_limited", "provider_error"),
-            )
-        if code != 0:
-            return unavailable("provider_tool_failed")
-        return result
+            return process.fetch(request=request, limits=limits)
+        finally:
+            self._last_provider_usage = process.usage
 
     def _candidate(
         self, result: dict[str, Any], request: dict[str, Any], company_identity: dict[str, Any]

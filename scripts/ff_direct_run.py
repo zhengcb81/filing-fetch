@@ -60,7 +60,11 @@ STATEMENTS = Surface("ff-statement-run/1/", "statements", "execution-outcome", (
 ))
 SHORT = Surface(
     "ff-short/1/", "short-filing", "request-outcome",
-    ("ff_short_feedback.py", "ff_runtime_feedback.py"),
+    (
+        "ff_short_feedback.py", "ff_runtime_feedback.py", "transcript_companion.py",
+        "transcript_tool_transport.py", "ff_et_process.py", "ff_et_configuration.py",
+        "ff_deployment_files.py",
+    ),
     packages=("filing_fetch",),
 )
 _SURFACES = (STATEMENTS, SHORT)

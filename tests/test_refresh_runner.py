@@ -547,3 +547,25 @@ assert not blocked.intersection(sys.modules)
         timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False,
     )
     assert done.returncode == 0, done.stderr
+
+
+def test_native_slot_diagnostic_hashes_owner_code_from_empty_cwd(tmp_path, monkeypatch):
+    import hashlib
+    from pathlib import Path
+
+    import ff_refresh_store
+    from ff_runtime_feedback import implementation_version
+
+    source = Path(ff_refresh_store.__file__)
+    names = (
+        "ff_scheduled_refresh.py", "ff_refresh_contracts.py", "ff_refresh_deployment.py",
+        "ff_refresh_feedback.py", "ff_refresh_owners.py", "ff_refresh_policy.py",
+        "ff_refresh_runner.py",
+    )
+    expected = hashlib.sha256(source.read_bytes())
+    for name in names:
+        expected.update(name.encode("utf-8") + b"\0" + hashlib.sha256(source.with_name(name).read_bytes()).digest())
+    monkeypatch.chdir(tmp_path)
+
+    assert implementation_version(str(source), "ff-scheduled-refresh/1", related=names) == expected.hexdigest()
+    assert ff_refresh_store._RUNNER_VERSION == expected.hexdigest()

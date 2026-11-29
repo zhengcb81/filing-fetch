@@ -7,7 +7,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any
 
-from ff_configuration import expand_config_path, read_json_object
+from ff_deployment_files import expand_config_path, read_json_object
 from ff_errors import FilingFetchError
 from ff_owner_paths import config_owner_base
 from ff_runtime_feedback import owner_child_environment

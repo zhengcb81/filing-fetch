@@ -10,7 +10,8 @@ from urllib.parse import urlencode, urlsplit
 
 from ff_company_wiki_connection import command_for, connection_cwd, connection_environment
 from ff_owner_paths import config_owner_base
-from ff_configuration import load_connection_root, read_json_object
+from ff_configuration import load_connection_root
+from ff_deployment_files import read_json_object
 from ff_job_contracts import FF_JOB_SCHEMA_VERSION, allowed_actions_for, validate_submit_body
 from ff_job_runner import act, run_job
 from ff_job_observation import load_observed_job

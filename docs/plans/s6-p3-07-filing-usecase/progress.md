@@ -145,3 +145,8 @@ On the exact isolated candidate the four public operation, transcript launch, tr
 ### 定时运行边界候选
 
 真实冷进程 RED 已留档。定时运行和 F4 原时槽合计 33 项通过。Windows 使用隐藏原生控制台单跑旧预览通过。首组 CLI 并发曾返回 schedule_state_unavailable，原生定向在指定隔离回告目录后通过。首次故障缺可绑定堆栈，保留记录。当前仍待独审、wheel 和正式 CI。
+
+
+### ET 进程职责分层
+
+定时端口 90708d8 已发布到远端 main，同版七项、独审和空目录命令通过。下一片将 ET 的受限子进程、凭据检测及标准用量输出和 CWP 查询入库分开。原公开组合 136 项通过，指纹修订和定时复验 53 项通过。旧时槽记录仍按原号恢复，新时槽的真实源码哈希已经从空目录验证。当前候选待独审和精确 CI。

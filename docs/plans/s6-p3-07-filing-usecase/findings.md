@@ -168,3 +168,8 @@ A nonexistent explicit ET tool caused the initial check to reject before CWP had
 ### 定时编排被无关依赖拖入执行宿主
 
 普通工作槽编排曾经载入作业总 CLI。新冷进程测试阻断七个执行模块，实际运行持久化时槽两次只查一次。
+
+
+### 采集被目录配置拖入和诊断受 CWD 影响
+
+之前 ET 的配置文件读取与 CWP 连接构造同模块，采集进程加载了无关的目录 owner。另一次检查发现调度代码身份按运行工作目录寻找子模块，找不到时只写入通用版本。回归分别固定真实 ET 子进程和空目录中的源码 SHA。

@@ -84,9 +84,10 @@ class CliDiagnostics:
 
 def implementation_version(source: str, fallback: str, *, related: tuple[str, ...] = ()) -> str:
     try:
-        digest = hashlib.sha256(Path(source).read_bytes())
+        owner_source = Path(source)
+        digest = hashlib.sha256(owner_source.read_bytes())
         for filename in related:
-            part = Path(filename)
+            part = owner_source.parent / filename
             digest.update(part.name.encode("utf-8") + b"\0" + hashlib.sha256(part.read_bytes()).digest())
         return digest.hexdigest()
     except OSError:

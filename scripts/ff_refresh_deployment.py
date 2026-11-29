@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 from urllib.parse import urlsplit
 
-from ff_configuration import expand_config_path, read_json_object
+from ff_deployment_files import expand_config_path, read_json_object
 from ff_errors import FilingFetchError
 from ff_owner_paths import config_owner_base
 from ff_refresh_contracts import Deployment, IdentityDeployment
