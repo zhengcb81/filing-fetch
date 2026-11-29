@@ -10,13 +10,15 @@ requires-python = ">=3.12"
 
 [project.scripts]
 filing-fetch = "filing_fetch.cli:console_main"
+ff-statements = "fetch_statements:console_main"
+ff-job = "ff_job:console_main"
+ff-job-feedback = "ff_job_feedback:console_main"
+ff-scheduled-refresh = "ff_scheduled_refresh:console_main"
+ff-scheduled-windows = "ff_scheduled_windows:console_main"
+ff-t3-receipt = "ff_t3_receipt:console_main"
 
 [tool.setuptools]
-# The short-filing use case: the filing_fetch package plus the flat host
-# modules it imports, all from the repository's scripts/ import root (the
-# same root the published file CLI and the tests use). Every entry is the
-# runtime of the published short-filing command and nothing else; the other
-# commands keep their file entries and are not declared here.
+# One installed copy of the existing owner runtime and file entry modules.
 package-dir = {"" = "scripts"}
 packages = [
     "filing_fetch",
@@ -27,10 +29,19 @@ packages = [
 ]
 py-modules = [
     "et_v2_contract",
+    "fetch_filing",
+    "fetch_statements",
     "ff_company_wiki_connection",
     "ff_configuration",
     "ff_direct_run",
     "ff_errors",
+    "ff_financial_statements",
+    "ff_job",
+    "ff_job_contracts",
+    "ff_job_feedback",
+    "ff_job_observation",
+    "ff_job_runner",
+    "ff_job_store",
     "ff_local_preparation_observation",
     "ff_local_source_prepare",
     "ff_pathless_payload",
@@ -38,14 +49,25 @@ py-modules = [
     "ff_process_transport",
     "ff_process_tree",
     "ff_provider_cause",
+    "ff_refresh_owners",
+    "ff_refresh_policy",
+    "ff_refresh_runner",
+    "ff_refresh_store",
     "ff_request_context",
     "ff_run_input",
     "ff_runtime_feedback",
     "ff_runtime_log",
+    "ff_scheduled_refresh",
+    "ff_scheduled_windows",
     "ff_short_feedback",
     "ff_source_candidate",
     "ff_source_failure",
     "ff_source_ref",
+    "ff_statement_feedback",
+    "ff_t3_native",
+    "ff_t3_receipt",
+    "ff_t3_workspace",
+    "ff_transcript_entrypoint",
     "ff_v2_envelope",
     "filing_contracts",
     "transcript_companion",

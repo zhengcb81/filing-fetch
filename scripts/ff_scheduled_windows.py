@@ -23,7 +23,7 @@ from ff_runtime_feedback import OwnerArgumentParser, cli_exit, cli_failure, obse
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ENTRY = ROOT / "scripts/ff_scheduled_refresh.py"
+ENTRY = Path(__file__).with_name("ff_scheduled_refresh.py")
 NAMESPACE = "http://schemas.microsoft.com/windows/2004/02/mit/task"
 DESCRIPTION = "Filing-fetch scheduled document refresh"
 DEFAULT_TICK_TIMEOUT_SECONDS = 600
@@ -231,5 +231,9 @@ def _run_action(parser, args, *, diagnostics=None):
     return 0
 
 
+def console_main() -> int:
+    return cli_exit(run)
+
+
 if __name__ == "__main__":
-    raise SystemExit(cli_exit(run))
+    raise SystemExit(console_main())

@@ -133,5 +133,9 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
     return code
 
 
+def console_main() -> int:
+    return cli_exit(main)
+
+
 if __name__ == "__main__":
-    raise SystemExit(cli_exit(main))
+    raise SystemExit(console_main())

@@ -102,6 +102,10 @@ def observed_cli(surface, *, local_only=False, version: Callable[[], str] | None
 def cli_exit(entry) -> int:
     """Render the final CLI-only traceback without exception text or machine inputs."""
     try:
+        for stream in (sys.stdout, sys.stderr):
+            reconfigure = getattr(stream, "reconfigure", None)
+            if reconfigure is not None:
+                reconfigure(encoding="utf-8", errors="backslashreplace")
         return entry()
     except Exception as error:
         if sys.stderr is not None:
