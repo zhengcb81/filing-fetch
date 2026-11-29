@@ -11,6 +11,7 @@ import tempfile
 
 from ff_job_observation import publish_job_observation as publish_job_observation
 from ff_persistence import owner_io_path, read_regular_bytes
+from ff_owner_paths import require_owner_path
 from ff_runtime_log import caller_coordinates, safe_identity
 from ff_runtime_feedback import (
     DEFAULT_JOBS_DIR, OUT_ENV, RULE_CODES, FeedbackRouting, OwnerArgumentParser, observation_directories,
@@ -432,7 +433,7 @@ def _lookup(args: argparse.Namespace, request: dict) -> dict:
 
 def _owner_roots(values):
     roots = [values] if isinstance(values, Path) else values or [DEFAULT_JOBS_DIR]
-    return list(dict.fromkeys(root.expanduser().resolve() for root in roots))
+    return list(dict.fromkeys(root.expanduser().resolve() for root in roots if root is not None))
 
 
 def _triage_original(args: argparse.Namespace, observation: dict) -> dict | None:
@@ -541,6 +542,8 @@ def _flush_observations(roots, observations_dir=None):
     primary = (FeedbackRouting.from_process() if observations_dir is None
                else FeedbackRouting(observations_dir.expanduser().resolve()))
     native = FeedbackRouting()
+    if not roots:
+        direct.extend(flush_direct_observations(None, routing=primary))
     for position, root in enumerate(roots):
         routing = primary if position == 0 else native
         jobs.extend(flush_job_observations(JobStore(root, initialize=False), routing=routing))
@@ -597,6 +600,7 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         print(json.dumps(reply, ensure_ascii=True))
         return int(reply["status"] != "ok")
     if args.command == "reoffer-job":
+        args.jobs_dir = require_owner_path(parser, args.jobs_dir, "--jobs-dir")
         from ff_job_contracts import FFJobError, validate_owner_job_id
         from ff_job_observation import load_observed_job
         from ff_job_store import JobStore

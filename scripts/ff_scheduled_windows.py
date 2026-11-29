@@ -16,13 +16,13 @@ import tempfile
 from xml.etree import ElementTree as xml
 from xml.parsers.expat import errors as xml_errors
 
+from ff_owner_paths import DEFAULT_CONFIG, DEFAULT_JOBS_DIR, OWNER_ENV, OWNER_ROOT, require_owner_path
 from ff_process_transport import ChildFailed, ChildTimeout, run_bounded
 from ff_refresh_policy import utc_text
 from ff_refresh_store import RefreshStore
 from ff_runtime_feedback import OwnerArgumentParser, cli_exit, cli_failure, observed_cli
 
 
-ROOT = Path(__file__).resolve().parents[1]
 ENTRY = Path(__file__).with_name("ff_scheduled_refresh.py")
 NAMESPACE = "http://schemas.microsoft.com/windows/2004/02/mit/task"
 DESCRIPTION = "Filing-fetch scheduled document refresh"
@@ -49,7 +49,7 @@ def _identity() -> tuple[str, str]:
     return name, sid
 
 
-def task_definition(*, sid: str, task_name: str, launcher: Path, arguments: list[str]) -> str:
+def task_definition(*, sid: str, task_name: str, launcher: Path, arguments: list[str], work_dir: Path | None = OWNER_ROOT) -> str:
     task = xml.Element(f"{{{NAMESPACE}}}Task", {"version": "1.3"})
     registration = _node(task, "RegistrationInfo")
     _node(registration, "Description", DESCRIPTION)
@@ -74,7 +74,8 @@ def task_definition(*, sid: str, task_name: str, launcher: Path, arguments: list
     execution = _node(_node(task, "Actions", Context="Author"), "Exec")
     _node(execution, "Command", str(launcher))
     _node(execution, "Arguments", subprocess.list2cmdline(arguments))
-    _node(execution, "WorkingDirectory", str(ROOT))
+    if work_dir is not None:
+        _node(execution, "WorkingDirectory", str(work_dir))
     return xml.tostring(task, encoding="unicode")
 
 
@@ -121,9 +122,13 @@ def _action_args(args: argparse.Namespace) -> list[str]:
 
 
 def _normalized(args: argparse.Namespace) -> argparse.Namespace:
+    args.owner_root = args.owner_root or OWNER_ROOT
+    if args.owner_root is not None:
+        args.owner_root = args.owner_root.resolve()
     args.python = args.python.resolve()
-    args.config = args.config.resolve()
-    args.refresh_config = (args.refresh_config or args.config.with_name("scheduled_refresh.json")).resolve()
+    if args.config is not None:
+        args.config = args.config.resolve()
+        args.refresh_config = (args.refresh_config or args.config.with_name("scheduled_refresh.json")).resolve()
     args.jobs_dir = args.jobs_dir.resolve()
     return args
 
@@ -139,16 +144,21 @@ def _positive_seconds(value: str) -> float:
 def run(argv=None, *, diagnostics) -> int:
     parser = OwnerArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("preview", "install", "remove", "run"), default="preview", nargs="?")
-    parser.add_argument("--config", type=Path, default=ROOT / "config/company_wiki.json")
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--refresh-config", type=Path)
-    parser.add_argument("--jobs-dir", type=Path, default=ROOT / ".ff_jobs")
+    parser.add_argument("--jobs-dir", type=Path, default=DEFAULT_JOBS_DIR)
     parser.add_argument("--python", type=Path, default=Path(sys.executable))
     parser.add_argument("--task-name")
+    parser.add_argument("--owner-root", type=Path, help=argparse.SUPPRESS)
     parser.add_argument(
         "--tick-timeout-seconds", type=_positive_seconds, default=DEFAULT_TICK_TIMEOUT_SECONDS,
         help="Windows watchdog deadline for the complete tick process (default: %(default)s)",
     )
-    args = _normalized(parser.parse_args(argv))
+    args = parser.parse_args(argv)
+    if args.action != "remove":
+        args.config = require_owner_path(parser, args.config, "--config")
+    args.jobs_dir = require_owner_path(parser, args.jobs_dir, "--jobs-dir")
+    args = _normalized(args)
     try:
         return _run_action(parser, args, diagnostics=diagnostics)
     except SystemExit as exc:
@@ -160,17 +170,41 @@ def run(argv=None, *, diagnostics) -> int:
         raise
 
 
+def _task_xml(parser, args, sid, task_name):
+    work_dir = args.owner_root or args.config.parent
+    launcher = args.python.with_name("pythonw.exe")
+    if not launcher.is_file():
+        candidate = shutil.which("pythonw.exe")
+        if candidate is None:
+            parser.error("Windows scheduled refresh requires an installed pythonw.exe")
+        launcher = Path(candidate)
+    arguments = [
+        "-B", str(Path(__file__).resolve()), "run", "--python", str(args.python),
+        "--tick-timeout-seconds", str(args.tick_timeout_seconds), *_action_args(args),
+    ]
+    if args.owner_root is not None:
+        arguments.extend(("--owner-root", str(args.owner_root)))
+    return task_definition(
+        sid=sid, task_name=task_name, launcher=launcher, arguments=arguments, work_dir=work_dir,
+    )
+
+
 def _run_action(parser, args, *, diagnostics=None):
     if os.name != "nt":
         parser.error("Windows Task Scheduler requires Windows")
     if args.action == "run":
+        work_dir = args.owner_root or args.config.parent
         if not args.python.is_file():
             raise FileNotFoundError("configured tick interpreter is not a file")
         # Use the shared process owner so a timed-out launcher also reaps descendants.
         command = [str(args.python), "-B", str(ENTRY), *_action_args(args), "tick"]
+        environment = dict(os.environ)
+        if args.owner_root is not None:
+            environment[OWNER_ENV] = str(args.owner_root)
         try:
             run_bounded(
-                command, timeout_seconds=args.tick_timeout_seconds, cwd=str(ROOT), discard_stdout=True,
+                command, timeout_seconds=args.tick_timeout_seconds, cwd=str(work_dir),
+                env=environment, discard_stdout=True,
             )
         except ChildTimeout as exc:
             cli_failure("windows-tick", "tick_timeout", exc, jobs_dir=args.jobs_dir, diagnostics=diagnostics)
@@ -183,18 +217,8 @@ def _run_action(parser, args, *, diagnostics=None):
     task_name = args.task_name or f"FilingFetch-ScheduledRefresh-{sid}"
     if any(char in "\\/" or ord(char) < 32 for char in task_name):
         parser.error("task name must be a single Windows task name")
-    launcher = args.python.with_name("pythonw.exe")
-    if not launcher.is_file():
-        candidate = shutil.which("pythonw.exe")
-        if candidate is None:
-            parser.error("Windows scheduled refresh requires an installed pythonw.exe")
-        launcher = Path(candidate)
-    arguments = [
-        "-B", str(Path(__file__).resolve()), "run", "--python", str(args.python),
-        "--tick-timeout-seconds", str(args.tick_timeout_seconds), *_action_args(args),
-    ]
-    definition = task_definition(sid=sid, task_name=task_name, launcher=launcher, arguments=arguments)
     if args.action == "preview":
+        definition = _task_xml(parser, args, sid, task_name)
         print(json.dumps({"action": "preview", "task_name": task_name, "definition": definition}))
         return 0
     existing = _query_task(task_name)
@@ -205,6 +229,7 @@ def _run_action(parser, args, *, diagnostics=None):
             parser.error("scheduled task state could not be confirmed; no registration receipt changed")
         _change_task(parser, ["/Delete", "/TN", task_name, "/F"], timeout=15)
     else:
+        definition = _task_xml(parser, args, sid, task_name)
         target = xml.fromstring(definition)
         action = "t:Actions/t:Exec/"
         differs = existing is None or any(

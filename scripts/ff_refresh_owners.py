@@ -13,6 +13,7 @@ import time
 from urllib.parse import urlencode, urlsplit
 
 from ff_company_wiki_connection import command_for, connection_cwd, connection_environment
+from ff_owner_paths import config_owner_base
 from ff_configuration import expand_config_path, load_connection_root, read_json_object
 from ff_job_contracts import FF_JOB_SCHEMA_VERSION, allowed_actions_for, validate_submit_body
 from ff_job_runner import act, run_job
@@ -115,7 +116,7 @@ def load_deployment(path: Path) -> Deployment:
         raise ValueError("schedule deployment limits must be an object")
     def location(value, label):
         try:
-            return expand_config_path(value, field=label, skill_root=Path(__file__).resolve().parents[1],
+            return expand_config_path(value, field=label, skill_root=config_owner_base(path),
                                       config_path=path)
         except FilingFetchError as exc:
             raise ValueError(f"invalid schedule location: {label}") from exc
@@ -315,7 +316,7 @@ class OwnerPorts:
 
     def _cwp(self, operation: str, schema: str, request: dict, timeout: float) -> dict:
         try:
-            endpoint = load_connection_root(self.config_path, skill_root=Path(__file__).resolve().parents[1])
+            endpoint = load_connection_root(self.config_path, skill_root=config_owner_base(self.config_path))
             stdout, stderr, code = run_bounded_json(
                 command_for(endpoint, operation), timeout_seconds=timeout, cwd=str(connection_cwd(endpoint)),
                 input_bytes=json.dumps(request, ensure_ascii=False).encode("utf-8"),

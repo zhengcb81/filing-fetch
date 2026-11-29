@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 from ff_financial_statements import fetch_statements
+from ff_owner_paths import DEFAULT_JOBS_DIR, require_jobs_for_dispatch
 from ff_run_input import read_request_bytes, replay_input
 from ff_runtime_feedback import OwnerArgumentParser, cli_exit, observed_cli
 from ff_runtime_log import redact_text
@@ -48,6 +49,8 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         help="overall deadline for the entire request (default: 300)",
     )
     parser.add_argument("--pretty", action="store_true", help="indent the output")
+    parser.add_argument("--jobs-dir", type=Path, default=DEFAULT_JOBS_DIR,
+                        help="owner directory for this request and retained receipts")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -56,7 +59,7 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
             publish_statement_response(begin_statement_run(diagnostics=diagnostics), "argument_error", exc.code, error=exc)
         raise
 
-    run = begin_statement_run(diagnostics=diagnostics)
+    run = begin_statement_run(jobs_dir=args.jobs_dir, diagnostics=diagnostics)
     if args.timeout_seconds <= 0 or not math.isfinite(args.timeout_seconds):
         publish_statement_response(run, "invalid_timeout", 2)
         print("error: timeout-seconds must be positive and finite", file=sys.stderr)
@@ -90,6 +93,8 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         sys.stdout.write("\n")
         return 2
     try:
+        if isinstance(request, dict) and request.get("intent") != "reuse_only":
+            require_jobs_for_dispatch(args.jobs_dir)
         envelope = fetch_statements(
             config_path=args.config,
             request=request,

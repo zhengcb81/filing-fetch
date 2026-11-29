@@ -31,7 +31,7 @@ from ff_pathless_payload import contains_physical_field as _contains_physical_fi
 from ff_provider_cause import condition_cause, source_condition
 from ff_source_failure import validate_query_failure
 from filing_fetch import _clock
-from filing_fetch._host import DEFAULT_COMPANY_WIKI_CONFIG, SKILL_ROOT
+from ff_owner_paths import config_owner_base, configured_wiki_path
 from filing_fetch.adapters import transport
 from filing_fetch.adapters.legacy_resolution import _handle_from_resolution
 from filing_fetch.usecases.catalog_port import CatalogPort as CatalogPort
@@ -52,7 +52,8 @@ def load_company_wiki_root(*, config_path: Path | None = None) -> WikiEndpoint:
     """Load the persistent connection using the shared bounded config parser."""
     if config_path is not None and not isinstance(config_path, Path):
         raise TypeError("config_path must be pathlib.Path or None")
-    return load_connection_root(config_path or DEFAULT_COMPANY_WIKI_CONFIG, skill_root=SKILL_ROOT)
+    selected = configured_wiki_path(config_path)
+    return load_connection_root(selected, skill_root=config_owner_base(selected))
 
 
 class WikiCatalogAdapter:

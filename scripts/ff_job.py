@@ -42,10 +42,9 @@ from ff_job_contracts import (
 )
 from ff_job_runner import act, run_job
 from ff_job_store import JobStore
+from ff_owner_paths import require_owner_path
 from ff_runtime_feedback import DEFAULT_JOBS_DIR, OwnerArgumentParser, cli_exit, cli_failure, observed_cli
 from ff_runtime_log import redact_text
-
-SKILL_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _store(args: argparse.Namespace, *, initialize=True) -> JobStore:
@@ -208,7 +207,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
-        "--jobs-dir", default=str(DEFAULT_JOBS_DIR),
+        "--jobs-dir", type=Path, default=DEFAULT_JOBS_DIR,
         help="durable job store directory (default: <skill_root>/.ff_jobs)",
     )
     parser.add_argument("--pretty", action="store_true", help="indent the JSON response")
@@ -292,6 +291,7 @@ def _add_list_parser(subparsers) -> None:
 def main(argv: list[str] | None = None, *, diagnostics) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    args.jobs_dir = require_owner_path(parser, args.jobs_dir, "--jobs-dir")
     if getattr(args, "timeout_seconds", None) is not None:
         if args.timeout_seconds <= 0 or not math.isfinite(args.timeout_seconds):
             cli_failure(args.command, "invalid_timeout", jobs_dir=args.jobs_dir, no_dispatch=True, diagnostics=diagnostics)

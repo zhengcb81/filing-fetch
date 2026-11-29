@@ -17,6 +17,7 @@ from typing import Any
 
 from et_v2_contract import ET_NOT_FOUND_DIAGNOSTICS
 from ff_configuration import expand_config_path, read_json_object
+from ff_owner_paths import config_owner_base
 from ff_company_wiki_connection import WikiEndpoint, command_for, connection_cwd, connection_environment
 from ff_errors import FilingFetchError
 from filing_contracts import CWP_TRANSCRIPT_DOCUMENT_KIND, validate_iso_date
@@ -243,7 +244,7 @@ class EarningsTranscriptsTransport:
     def _launch_path(self, value: object) -> Path:
         try:
             return expand_config_path(value, field="ET launch path",
-                skill_root=Path(__file__).resolve().parents[1], config_path=self.config_path)
+                skill_root=config_owner_base(self.config_path), config_path=self.config_path)
         except (FilingFetchError, OSError, ValueError) as error:
             raise ValueError("provider_credentials_config_invalid") from error
 

@@ -24,6 +24,7 @@ from ff_process_transport import (
     run_bounded_json as _run_bounded_json,
 )
 from ff_errors import FilingFetchError
+from ff_owner_paths import config_owner_base, configured_wiki_path
 
 STATEMENTS_REQUEST_SCHEMA_VERSION = "financial-statements-request/1"
 STATEMENTS_RESPONSE_SCHEMA_VERSION = "financial-statements-response/1"
@@ -160,10 +161,8 @@ def fetch_statements(
 ) -> dict[str, Any]:
     """Run the bounded CWP child and return one validated response envelope."""
     validate_request(request)
-    skill_root = Path(__file__).resolve().parents[1]
-    if config_path is None:
-        config_path = skill_root / "config" / "company_wiki.json"
-    root = load_connection_root(Path(config_path), skill_root=skill_root)
+    config_path = configured_wiki_path(config_path)
+    root = load_connection_root(config_path, skill_root=config_owner_base(config_path))
     command = build_cwp_command(root)
     environment = connection_environment(root)
     # Serialize before announcing dispatch. Invalid bytes cannot start a child.

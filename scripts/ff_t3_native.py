@@ -9,6 +9,7 @@ import re
 import sys
 from tempfile import TemporaryDirectory
 
+from ff_owner_paths import config_owner_base
 from ff_process_transport import run_bounded_json
 from ff_runtime_feedback import cause_details, owner_child_environment
 from ff_t3_workspace import Workspace, WorkspaceClient, WorkspaceUnavailable
@@ -124,7 +125,7 @@ def probe_case(client: WorkspaceClient, run_id: str, case: str) -> None:
 def run_cases(report: Callable[[str, str, str | None, dict | None], None], *,
               config: Path, run_id: str) -> None:
     try:
-        client = WorkspaceClient(config, skill_root=FF_CLI.parent.parent)
+        client = WorkspaceClient(config, skill_root=config_owner_base(config))
     except WorkspaceUnavailable as error:
         reason = "workspace_not_configured"
         detail = cause_details(error, reason=reason)

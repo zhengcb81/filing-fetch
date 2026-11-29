@@ -27,7 +27,7 @@ Run directly:
 
 from __future__ import annotations
 
-from pathlib import Path
+from filing_fetch._host import SKILL_ROOT as SKILL_ROOT
 
 from filing_contracts import (  # noqa: F401
     FILING_RESPONSE_SCHEMA_VERSION,
@@ -143,7 +143,7 @@ from filing_fetch.domain.operations import (  # noqa: F401
     _URN_RE,
 )
 
-SKILL_ROOT = Path(__file__).resolve().parents[1]
+
 
 __all__ = [
     "COMPANY_WIKI_CONFIG_SCHEMA_VERSION",

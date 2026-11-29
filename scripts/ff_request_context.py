@@ -18,7 +18,7 @@ from ff_company_wiki_connection import WikiEndpoint
 class RequestContext:
     """The config path and connection resolved for exactly one request."""
 
-    config_path: Path
+    config_path: Path | None
     connection: WikiEndpoint
 
 

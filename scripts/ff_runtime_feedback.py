@@ -15,6 +15,7 @@ import sys
 from typing import Any
 import uuid
 
+from ff_owner_paths import DEFAULT_JOBS_DIR as DEFAULT_JOBS_DIR
 from ff_persistence import (
     LockBusy, acquire_file_lock, atomic_write_json, atomic_write_text, owner_io_path, separate_partial_line,
 )
@@ -23,7 +24,6 @@ from ff_runtime_log import (
     append_runtime_issue, caller_coordinates, child_failure_details, redact_diagnostic, redact_text, safe_identity,
 )
 
-DEFAULT_JOBS_DIR = Path(__file__).resolve().parents[1] / ".ff_jobs"
 OUT_ENV = "RESEARCH_FEEDBACK_OUT"
 DIR_ENV = "RESEARCH_FEEDBACK_DIR"
 RUN_ENV = "RESEARCH_FEEDBACK_RUN_ID"
@@ -263,13 +263,18 @@ class FeedbackRouting:
         override = os.environ.get(DIR_ENV)
         return cls(Path(override) if override else None)
 
-    def targets(self, native: Path) -> list[Path]:
-        return list(dict.fromkeys([self.override, native])) if self.override else [native]
+    def targets(self, native: Path | None) -> list[Path]:
+        return list(dict.fromkeys(path for path in (self.override, native) if path is not None))
+
+
+def _job_directory(jobs_dir) -> Path | None:
+    return Path(jobs_dir) if jobs_dir else DEFAULT_JOBS_DIR
 
 
 def observation_directories(jobs_dir=None, *, routing: FeedbackRouting | None = None):
     targets = routing if routing is not None else FeedbackRouting.from_process()
-    return targets.targets(Path(jobs_dir or DEFAULT_JOBS_DIR) / "observations")
+    native = _job_directory(jobs_dir)
+    return targets.targets(native / "observations" if native is not None else None)
 
 
 def record_runtime_failure(
@@ -288,7 +293,7 @@ def record_runtime_failure(
         notice = _SinkNotice(base, diagnostics)
         targets = routing if routing is not None else FeedbackRouting.from_process()
         _write_runtime_issue(
-            targets.targets(Path(jobs_dir or DEFAULT_JOBS_DIR)), [row], detail or cause_details(error, reason=reason),
+            targets.targets(_job_directory(jobs_dir)), [row], detail or cause_details(error, reason=reason),
             execution=diagnostics.execution() if diagnostics else execution, notice=notice,
         )
         notice.emit()
@@ -770,7 +775,7 @@ def publish(
             groups.setdefault(tuple(row[k] for k in _HEADER), []).append(row)
         route = routing if routing is not None else FeedbackRouting.from_process()
         directories = observation_directories(jobs_dir, routing=route)
-        runtime_roots = route.targets(Path(jobs_dir or DEFAULT_JOBS_DIR))
+        runtime_roots = route.targets(_job_directory(jobs_dir))
         for original_key, original_group in groups.items():
             local_detail = detail is not None and tuple(rows[0][key] for key in _HEADER) == original_key
             only_start = all(row["check_id"] == "action-started" for row in original_group)

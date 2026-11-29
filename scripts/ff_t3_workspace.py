@@ -32,7 +32,7 @@ class WorkspaceProtocolError(RuntimeError):
 
 
 class WorkspaceClient:
-    def __init__(self, config: Path, *, skill_root: Path):
+    def __init__(self, config: Path, *, skill_root: Path | None):
         try:
             endpoint = load_connection_root(config, skill_root=skill_root)
             if not isinstance(endpoint, WikiConnection):

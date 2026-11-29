@@ -16,6 +16,7 @@ import subprocess
 from typing import Any, Protocol
 import warnings
 
+from ff_owner_paths import DEFAULT_CONFIG, DEFAULT_T3_DIR, SOURCE_ROOT, require_owner_path
 from ff_persistence import acquire_file_lock, atomic_write_json, owner_io_path
 from ff_process_tree import pid_is_alive
 from ff_runtime_feedback import (
@@ -25,9 +26,7 @@ from ff_t3_native import T3_CASES, run_cases
 from ff_runtime_log import diagnostic_fields as _diagnostic_fields, diagnostic_view as _diagnostic_view
 
 SCHEMA = "ff-t3-assurance/1"
-PROJECT = Path(__file__).resolve().parents[1]
-DEFAULT_ROOT = PROJECT / ".ff_t3_assurance"
-DEFAULT_CONFIG = PROJECT / "config/company_wiki.json"
+DEFAULT_ROOT = DEFAULT_T3_DIR
 _CASE_RESULTS = ("passed", "failed", "blocked")
 _CASE_REASONS = {"assertion_failed", "test_error", "test_skipped", "unexpected_success", "workspace_not_configured"}
 _RUN_REASONS = {
@@ -68,9 +67,11 @@ def _now() -> str:
 
 
 def _owner_revision() -> str:
+    if SOURCE_ROOT is None or not (SOURCE_ROOT / ".git").exists():
+        return "unknown"
     try:
         result = subprocess.run(
-            ["git", "-C", str(PROJECT), "rev-parse", "HEAD"],
+            ["git", "-C", str(SOURCE_ROOT), "rev-parse", "HEAD"],
             capture_output=True, text=True, timeout=5, check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
@@ -340,6 +341,9 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
     live.add_argument("--run-id", required=True)
     live.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     args = parser.parse_args(argv)
+    args.receipts_dir = require_owner_path(parser, args.receipts_dir, "--receipts-dir")
+    if args.command == "run-live":
+        args.config = require_owner_path(parser, args.config, "--config")
     error_exit = None
     try:
         if args.command == "get":

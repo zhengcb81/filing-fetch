@@ -15,6 +15,7 @@ import sys
 from typing import Any
 
 from ff_direct_run import SHORT
+from ff_owner_paths import require_jobs_for_dispatch
 from ff_errors import FilingFetchError
 from ff_provider_cause import validated_request_diagnostic
 from ff_request_context import RequestContext
@@ -155,6 +156,8 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         # One derivation point: v2 declares the intent in the request itself
         # (the --allow-download flag only ever applies to v1 requests).
         allow_download = _download_intent(request, None if v2_response else args.allow_download)
+        if allow_download:
+            require_jobs_for_dispatch(args.jobs_dir)
         resolved_context: dict[str, RequestContext] = {}
         if observation is not None:
             observation.dispatching()

@@ -36,7 +36,7 @@ class Surface:
     def fingerprint(self) -> str:
         """Fingerprint the installed implementation that produced a new receipt."""
         digest = hashlib.sha256()
-        shared = ("ff_direct_run.py", "ff_run_input.py", "ff_process_transport.py",
+        shared = ("ff_direct_run.py", "ff_run_input.py", "ff_process_transport.py", "ff_owner_paths.py",
                   "ff_company_wiki_connection.py")
         try:
             for name in (*self.sources, *shared):
@@ -271,7 +271,7 @@ def reconcile_direct_run(reference: str, directories: list[Path], observation: d
     }}
 
 
-def flush_direct_observations(jobs_dir: Path, *, routing: FeedbackRouting | None = None) -> list[bool]:
+def flush_direct_observations(jobs_dir: Path | None, *, routing: FeedbackRouting | None = None) -> list[bool]:
     """Publish only recorded owner starts and outcomes. This module has no acquisition port."""
     results = []
     for record in _durable_runs(observation_directories(jobs_dir, routing=routing)).values():
@@ -289,7 +289,7 @@ def flush_direct_observations(jobs_dir: Path, *, routing: FeedbackRouting | None
     return results
 
 
-def _reoffer(record: dict, jobs_dir: Path, *, routing: FeedbackRouting | None = None) -> bool | None:
+def _reoffer(record: dict, jobs_dir: Path | None, *, routing: FeedbackRouting | None = None) -> bool | None:
     delivery = record["delivery"]
     detail = record["outcome"].get("diagnostic")
     scopes: dict[str, dict] = {}

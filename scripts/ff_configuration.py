@@ -47,7 +47,7 @@ def expand_config_path(
     value: object,
     *,
     field: str,
-    skill_root: Path,
+    skill_root: Path | None,
     config_path: Path | None = None,
     absolute: bool = False,
 ) -> Path:
@@ -56,7 +56,7 @@ def expand_config_path(
         raise FilingFetchError(f"{field} must be non-empty trimmed text", code="config_error")
     def replace(match: re.Match[str]) -> str:
         token = match.group(1)
-        if token == "SKILL_ROOT":
+        if token == "SKILL_ROOT" and skill_root is not None:
             return str(skill_root)
         if token == "USER_PROFILE":
             try:
@@ -94,7 +94,7 @@ def validate_company_wiki_root(root: Path) -> Path:
     return resolved
 
 
-def load_connection_root(config_path: Path, *, skill_root: Path) -> WikiEndpoint:
+def load_connection_root(config_path: Path, *, skill_root: Path | None) -> WikiEndpoint:
     payload = read_json_object(config_path)
     for field in {"fmp_api_key_file", "earnings_transcripts_tool"} & set(payload):
         value = payload[field]

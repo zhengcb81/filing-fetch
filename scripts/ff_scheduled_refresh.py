@@ -8,20 +8,19 @@ import json
 from pathlib import Path
 import sys
 
+from ff_errors import FilingFetchError
 from ff_job_feedback import redeliver_refresh
+from ff_owner_paths import DEFAULT_CONFIG, configured_wiki_path, require_owner_path
 from ff_persistence import LockBusy
 from ff_runtime_feedback import DEFAULT_JOBS_DIR, OwnerArgumentParser, cli_exit, cli_failure, observed_cli
 from ff_refresh_policy import RUNS_SCHEMA, STATUS_SCHEMA, due_slot, parse_config_request, slot_consumed, utc_text
 from ff_refresh_store import ConfigConflict, RefreshStateError, RefreshStore, summarize_run
 
 
-SKILL_ROOT = Path(__file__).resolve().parents[1]
-
-
-def _status(store: RefreshStore, deployment_path: Path, now: datetime) -> dict:
+def _status(store: RefreshStore, deployment_path: Path | None, now: datetime) -> dict:
     state = store.load()
     settings = state["settings"]
-    configured = deployment_path.is_file()
+    configured = deployment_path is not None and deployment_path.is_file()
     enabled = settings["enabled"]
     host_state = "disabled" if not enabled else "not_configured"
     reasons = []
@@ -35,7 +34,7 @@ def _status(store: RefreshStore, deployment_path: Path, now: datetime) -> dict:
         next_due = utc_text(slot.next_at if slot_consumed(last, slot, settings) else slot.due_at)
         if not configured:
             reasons.append("schedule_deployment_missing")
-    if configured:
+    if configured and deployment_path is not None:
         from ff_refresh_owners import load_deployment
 
         try:
@@ -56,7 +55,7 @@ def _status(store: RefreshStore, deployment_path: Path, now: datetime) -> dict:
 
 def _parser() -> argparse.ArgumentParser:
     parser = OwnerArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=SKILL_ROOT / "config/company_wiki.json")
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--refresh-config", type=Path, help="default: scheduled_refresh.json next to --config")
     parser.add_argument("--jobs-dir", type=Path, default=DEFAULT_JOBS_DIR)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -72,8 +71,12 @@ def _parser() -> argparse.ArgumentParser:
 
 def run_command(args: argparse.Namespace, *, diagnostics=None) -> dict:
     store = RefreshStore(args.jobs_dir.resolve())
-    config_path = args.config.resolve()
-    deployment = (args.refresh_config or config_path.with_name("scheduled_refresh.json")).resolve()
+    config_path = args.config.resolve() if args.config is not None else None
+    deployment = args.refresh_config
+    if deployment is None and config_path is not None:
+        deployment = config_path.with_name("scheduled_refresh.json")
+    if deployment is not None:
+        deployment = deployment.resolve()
     clock = datetime.now(timezone.utc)
     if args.command == "runs":
         if args.limit < 1:
@@ -85,10 +88,12 @@ def run_command(args: argparse.Namespace, *, diagnostics=None) -> dict:
         store.configure(settings, revision)
     if args.command == "tick":
         redeliver_refresh(store)
-    if args.command == "tick" and store.load()["settings"]["enabled"] and deployment.is_file():
+    if (args.command == "tick" and store.load()["settings"]["enabled"]
+            and deployment is not None and deployment.is_file()):
         from ff_refresh_owners import OwnerPorts, load_deployment
         from ff_refresh_runner import run_tick
 
+        config_path = configured_wiki_path(config_path)
         options = load_deployment(deployment)
         try:
             run_tick(store, OwnerPorts(config_path, args.jobs_dir.resolve(), options), options, now=clock)
@@ -106,7 +111,9 @@ def run_command(args: argparse.Namespace, *, diagnostics=None) -> dict:
 
 @observed_cli("scheduled-refresh")
 def main(argv: list[str] | None = None, *, diagnostics) -> int:
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args = parser.parse_args(argv)
+    args.jobs_dir = require_owner_path(parser, args.jobs_dir, "--jobs-dir")
     if hasattr(sys.stdin, "reconfigure"):
         sys.stdin.reconfigure(encoding="utf-8")
     if hasattr(sys.stdout, "reconfigure"):
@@ -114,8 +121,10 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
     code = 0
     try:
         result = run_command(args, diagnostics=diagnostics)
-    except (ValueError, LockBusy, RefreshStateError, OSError) as exc:
-        if isinstance(exc, ConfigConflict):
+    except (FilingFetchError, ValueError, LockBusy, RefreshStateError, OSError) as exc:
+        if isinstance(exc, FilingFetchError):
+            reason = exc.code
+        elif isinstance(exc, ConfigConflict):
             reason = "config_conflict"
         elif isinstance(exc, LockBusy):
             reason = "schedule_state_busy"
