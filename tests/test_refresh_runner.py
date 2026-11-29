@@ -479,3 +479,71 @@ def test_empty_backlog_preserves_native_coverage(tmp_path, coverage, expected):
 
     run_tick(store, ReadingOwners(), Deployment(), now=TIME)
     assert store.load()["last_run"]["state"] == expected
+
+
+def test_scheduler_can_run_durable_tick_without_transport_or_job_runtime(tmp_path):
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    script = r"""
+from importlib.abc import MetaPathFinder
+from datetime import datetime, timezone
+from pathlib import Path
+import sys
+
+blocked = {
+    "ff_refresh_owners", "ff_job_feedback", "ff_job_store", "ff_job_runner",
+    "ff_job_engines", "ff_transcript_entrypoint", "ff_company_wiki_connection",
+}
+class Isolate(MetaPathFinder):
+    def find_spec(self, name, *args):
+        if name in blocked:
+            raise AssertionError("RUNTIME_IMPORTED:" + name)
+        return None
+sys.meta_path.insert(0, Isolate())
+try:
+    import ff_job_runner
+except AssertionError as exc:
+    assert str(exc) == "RUNTIME_IMPORTED:ff_job_runner"
+else:
+    raise AssertionError("Job runtime blocker is ineffective")
+
+from ff_refresh_runner import run_tick
+from ff_refresh_contracts import Deployment
+from ff_refresh_policy import default_settings, validate_settings
+from ff_refresh_store import RefreshStore
+
+class Roster:
+    requests = 0
+    def roster(self, scope, cursor, snapshot, *, timeout):
+        assert scope["universe_id"] == "isolated-universe" and timeout > 0
+        self.requests += 1
+        return {"snapshot_id": "fixed-snapshot", "items": [], "next_cursor": None, "reason_codes": []}
+    def backlog(self, request, *, timeout):
+        raise AssertionError("disabled backlog unexpectedly invoked")
+
+store = RefreshStore(Path(sys.argv[1]) / "state")
+settings = default_settings()
+settings.update(enabled=True, reading_level="off", backlog_enabled=False)
+settings["roster"] = {"mode": "universe", "universe_id": "isolated-universe"}
+store.configure(validate_settings(settings), None)
+now = datetime(2026, 11, 23, 12, tzinfo=timezone.utc)
+roster = Roster()
+run_tick(store, roster, Deployment(), now=now)
+saved = store.load()["last_run"]
+assert saved["state"] == "completed" and saved["run_id"].startswith("sr-")
+run_tick(store, roster, Deployment(), now=now)
+assert store.load()["last_run"] == saved and roster.requests == 1
+assert not blocked.intersection(sys.modules)
+"""
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(root / "scripts")
+    done = subprocess.run(
+        [sys.executable, "-B", "-c", script, str(tmp_path)],
+        cwd=tmp_path, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False,
+    )
+    assert done.returncode == 0, done.stderr

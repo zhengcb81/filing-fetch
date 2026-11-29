@@ -163,3 +163,8 @@ mypy 汇总的"N source files"只数命令行文件；用临时样例实验证�
 ### ET tool configuration crossed the catalog boundary
 
 A nonexistent explicit ET tool caused the initial check to reject before CWP had completed its local lookup. This applied even to reuse-only. One public CLI test replays both intents with a missing optional tool and verifies the exact catalog commands. The same configured key source and write-free transport remained under native regression.
+
+
+### 定时编排被无关依赖拖入执行宿主
+
+普通工作槽编排曾经载入作业总 CLI。新冷进程测试阻断七个执行模块，实际运行持久化时槽两次只查一次。

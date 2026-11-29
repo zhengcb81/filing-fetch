@@ -23,6 +23,12 @@ from ff_runtime_log import caller_coordinates, redact_diagnostic
 FEEDBACK_FIELDS = ("owner", "run_id", "attempt_id", "step_id")
 
 
+def feedback_value_digest(value: object) -> str:
+    """Hash a deterministic native feedback request or operation coordinate."""
+    raw = json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(raw.encode("ascii")).hexdigest()
+
+
 def feedback_wire(row):
     """Project safe coordinates for newly emitted evidence or a public diagnostic reply."""
     run_id, attempt_id = caller_coordinates(row["run_id"], row["attempt_id"])

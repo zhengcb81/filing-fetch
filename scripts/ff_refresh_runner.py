@@ -7,8 +7,8 @@ from decimal import Decimal, InvalidOperation
 import time
 from typing import Any, Protocol
 
-from ff_job_feedback import publish_refresh_failure, redeliver_refresh
-from ff_refresh_owners import Deployment, OwnerUnavailable, stable_key
+from ff_refresh_feedback import publish_refresh_failure, redeliver_refresh
+from ff_refresh_contracts import Deployment, OwnerUnavailable, stable_key
 from ff_refresh_policy import due_slot, slot_consumed, utc_text, work_scope
 from ff_refresh_store import RefreshStore
 from ff_source_ref import validate_source_ref

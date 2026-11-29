@@ -1,7 +1,6 @@
 """Optional feedback from the owner of a durable FF attempt."""
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -10,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 import ff_job_observation
+from ff_feedback_packets import feedback_value_digest
 from ff_direct_run import (
     STATEMENTS,
     flush_direct_observations,
@@ -23,120 +23,22 @@ from ff_job_observation import publish_job_observation as publish_job_observatio
 from ff_job_store import JobStore
 from ff_owner_paths import require_owner_path
 from ff_persistence import owner_io_path, read_regular_bytes
+from ff_refresh_feedback import publish_refresh_failure as publish_refresh_failure
+from ff_refresh_feedback import redeliver_refresh, refresh_feedback_identity
 from ff_refresh_store import COUNTS, RefreshStateError, RefreshStore
 from ff_runtime_feedback import (
     DEFAULT_JOBS_DIR,
-    OUT_ENV,
-    RULE_CODES,
     FeedbackRouting,
     OwnerArgumentParser,
-    cause_details,
     cli_exit,
     feedback_wire,
     observation_directories,
     observed_cli,
-    publish,
     read_cli_failure,
     read_native_diagnostic,
     record_runtime_failure,
-    retained_identity,
-    start_was_offered,
-    terminal_was_offered,
 )
 from ff_runtime_log import caller_coordinates, safe_identity
-
-
-def _refresh_identity(run, step):
-    rid = run["run_id"]
-    return retained_identity(rid, "scheduled", step, f"ff-scheduled-refresh/1/{rid}", "ff-scheduled-refresh/1",
-                             stored=run.get("feedback_identity"))
-
-
-def _refresh_summary(run, jobs_dir, file, *, routing: FeedbackRouting | None = None):
-    rid = run["run_id"]
-    base = _refresh_identity(run, rid)
-    outcome = run["state"]
-    rows = [dict(base, check_id="refresh-outcome", expected="completed", actual=outcome,
-                 disposition="deviation" if outcome == "partial" else "expected")]
-    if terminal_was_offered(rows[0], jobs_dir, routing=routing):
-        return True
-    usage = run.get("usage", {})
-    snapshots = [value for key in ("reading_runs", "acquisition_jobs")
-                 for value in usage.get(key, {}).values()]
-    if snapshots or outcome == "partial":
-        known = (snapshots and all(item.get("cost_state") in {"settled", "known", "not_applicable"}
-                                   for item in snapshots) and not usage.get("metadata_usage_incomplete"))
-        rows.append(dict(base, check_id="refresh-usage", expected="accounted", actual="known" if known else "unknown",
-                         disposition="expected" if known else "unknown"))
-    return publish(rows, jobs_dir=jobs_dir, file=file, recoverable=True, context=[_refresh_start_row(base)],
-                   execution=run.get("diagnostic_execution"), routing=routing)
-
-
-def _refresh_start_row(base):
-    return dict(base, check_id="action-started", expected="started", actual="started",
-                disposition="expected", terminal_check_id="refresh-outcome")
-
-
-def _refresh_item(run, key, failure, jobs_dir, file, *, routing: FeedbackRouting | None = None):
-    base = _refresh_identity(run, f"{run['run_id']}/{key}")
-    detail = {"schema_version": "ff-failure-detail/1", **failure}
-    reason = failure["reason"]
-    row = dict(base, check_id="refresh-item-outcome", expected="completed", actual=reason,
-               issue_key=reason, disposition="deviation")
-    if reason in RULE_CODES:
-        row.update(disposition="expected", refusal_code=reason)
-    if terminal_was_offered(row, jobs_dir, detail=detail, routing=routing):
-        return True
-    return publish([row], jobs_dir=jobs_dir, file=file, detail=detail, recoverable=True,
-                   execution=run.get("diagnostic_execution"), routing=routing)
-
-
-def publish_refresh_failure(run, *, jobs_dir, reason, reference, stage, error=None):
-    reason = reason if isinstance(reason, str) and re.fullmatch(r"[a-z][a-z0-9_.-]*", reason) else "owner_failure"
-    key = _digest([stage, reference, reason])
-    failures = run.setdefault("failures", {})
-    if key in failures:
-        return
-    failures[key] = {**cause_details(error, reason=reason), "stage": stage, "reference_hash": _digest(reference)}
-    _refresh_item(run, key, failures[key], jobs_dir, os.environ.get(OUT_ENV))
-
-
-def redeliver_refresh(
-    store, visible=(), *, active_run=None, include_retained=False, routing: FeedbackRouting | None = None,
-):
-    """Offer original native receipts; this path has no acquisition or reading port."""
-    try:
-        waiting, runs = store.feedback_receipts(visible, include_retained=include_retained)
-        offered = set()
-        successful = True
-        for rid, run in runs.items():
-            file = os.environ.get(OUT_ENV) if rid == active_run else None
-            delivered = [_refresh_item(run, key, failure, store.root.parent, file, routing=routing)
-                         for key, failure in (run.get("failures") or {}).items()]
-            if run.get("state") in {"partial", "completed", "superseded"}:
-                delivered.append(_refresh_summary(run, store.root.parent, file, routing=routing))
-                if all(delivered) and rid in waiting:
-                    offered.add(rid)
-            elif include_retained:
-                base = _refresh_identity(run, rid)
-                start = _refresh_start_row(base)
-                if not start_was_offered(start, store.root.parent, routing=routing):
-                    delivered.append(publish([start], jobs_dir=store.root.parent,
-                                             recoverable=True, routing=routing))
-            successful &= all(delivered)
-        if offered:
-            store.acknowledge_feedback(offered)
-        return successful
-    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
-        # Directory repair and later cold reads can resume. Diagnostics cannot change the slot.
-        record_runtime_failure("feedback-flush-refresh", "schedule_receipt_unreadable", error,
-                               jobs_dir=store.root.parent, routing=routing)
-        return False
-
-
-def _digest(value) -> str:
-    raw = json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    return hashlib.sha256(raw.encode("ascii")).hexdigest()
 
 
 def _write_receipt_once(path: Path, data: bytes) -> bool:
@@ -172,7 +74,7 @@ def _record_report(root: Path, request: dict) -> dict:
             or any(not isinstance(payload.get(name), str) or not payload[name].strip() for name in names)):
         raise ValueError("not a bound consumer replay result")
     scope = [payload["occurrence_id"], "filing-fetch", payload["issue_ref"], payload["fixed_version"], payload["verdict"]]
-    if key != _digest(["report", "filing-fetch", *scope]) or request.get("request_digest") != _digest(
+    if key != feedback_value_digest(["report", "filing-fetch", *scope]) or request.get("request_digest") != feedback_value_digest(
         ["filing-fetch", "report", key, payload],
     ):
         raise ValueError("report identity mismatch")
@@ -198,8 +100,8 @@ def _job_observation(request: dict, *, kind="reconcile", method="lookup") -> dic
     identity = [observation.get("owner"), origin, *scope]
     key, occurrence = request.get("action_id"), payload.get("occurrence_id")
     if (origin != owner or not all(isinstance(part, str) and part.strip() for part in identity)
-            or occurrence != _digest(identity) or key != _digest([kind, owner, occurrence])
-            or request.get("request_digest") != _digest([owner, kind, key, payload])):
+            or occurrence != feedback_value_digest(identity) or key != feedback_value_digest([kind, owner, occurrence])
+            or request.get("request_digest") != feedback_value_digest([owner, kind, key, payload])):
         raise ValueError("job observation identity mismatch")
     return observation
 
@@ -259,7 +161,7 @@ _ACCOUNTED = {"settled", "known", "not_applicable"}
 
 def _slot_binding(run: dict, observation: dict) -> str | None:
     """Return "" for the slot, a recorded failure key for one sub-item, or None for any other original."""
-    original = _refresh_identity(run, run["run_id"])
+    original = refresh_feedback_identity(run, run["run_id"])
     if caller_coordinates(observation["run_id"], observation["attempt_id"]) != caller_coordinates(
         original["run_id"], original["attempt_id"],
     ):

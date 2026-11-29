@@ -1,0 +1,55 @@
+"""Public capability values for one scheduled filing refresh."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import hashlib
+import json
+from pathlib import Path
+
+
+class OwnerUnavailable(RuntimeError):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class IdentityDeployment:
+    root: Path
+    workspace: Path
+    python: str
+
+
+@dataclass(frozen=True)
+class Deployment:
+    universe_origin: str | None = None
+    pinned_rosters: Path | None = None
+    identity: IdentityDeployment | None = None
+    tick_seconds: float = 240
+    metadata_pages: int = 64
+    acquisitions: int = 8
+    reading_documents: int = 6
+    lookback_days: int = 30
+    overlap_days: int = 7
+    discovery: dict = field(default_factory=lambda: {
+        "max_bytes": 8 * 1024 * 1024, "timeout_seconds": 45, "max_cost_usd": "0.00",
+        "max_requests": 6,
+    })
+    acquisition: dict = field(default_factory=lambda: {
+        "max_bytes": 64 * 1024 * 1024, "timeout_seconds": 120, "max_cost_usd": "0.00",
+    })
+    reading: dict = field(default_factory=lambda: {"timeout_seconds": 120})
+
+    def status_limits(self) -> dict:
+        return {
+            "tick_seconds": self.tick_seconds, "metadata_pages": self.metadata_pages,
+            "acquisitions": self.acquisitions, "reading_documents": self.reading_documents,
+            "discovery": self.discovery, "acquisition": self.acquisition, "reading": self.reading,
+        }
+
+
+def stable_key(value: object) -> str:
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"),
+    ).hexdigest()

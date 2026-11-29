@@ -140,3 +140,8 @@ Windows 冷进程先禁止加载整个 JobStore、配置、供应入口和 SQLit
 ### Local catalog before optional ET launch
 
 On the exact isolated candidate the four public operation, transcript launch, transport and budget suites passed 129/129 on Windows, including two new real subprocess cases. Existing mutable configuration fields retain their original owner and continue to reach only the launched ET child. No provider or network was invoked outside offline fixtures. Native feedback packet storage is separately isolated in c94a5f9. Both slices still require exact independent scope review and hosted release checks.
+
+
+### 定时运行边界候选
+
+真实冷进程 RED 已留档。定时运行和 F4 原时槽合计 33 项通过。Windows 使用隐藏原生控制台单跑旧预览通过。首组 CLI 并发曾返回 schedule_state_unavailable，原生定向在指定隔离回告目录后通过。首次故障缺可绑定堆栈，保留记录。当前仍待独审、wheel 和正式 CI。

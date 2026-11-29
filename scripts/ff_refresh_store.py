@@ -26,7 +26,15 @@ class RefreshStateError(RuntimeError):
     """The owner cannot safely read or update the original refresh state."""
 
 
-_RUNNER_VERSION = implementation_version(__file__, "ff-scheduled-refresh/1")
+_RUNNER_VERSION = implementation_version(
+    __file__,
+    "ff-scheduled-refresh/1",
+    related=(
+        "ff_scheduled_refresh.py", "ff_refresh_contracts.py", "ff_refresh_deployment.py",
+        "ff_refresh_feedback.py", "ff_refresh_owners.py", "ff_refresh_policy.py",
+        "ff_refresh_runner.py",
+    ),
+)
 COUNTS = ("candidates", "reused", "downloaded", "read", "summarized", "skipped", "pending", "failed")
 
 

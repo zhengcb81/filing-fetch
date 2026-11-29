@@ -117,7 +117,7 @@ def _ledger(root, runs, jobs=(), *, current=None, last=None, corrupt=()):
 
 def _offered(run, root, tmp_path, monkeypatch, check_id):
     """One row the native publisher already offered for this slot, read from an isolated outbox."""
-    from ff_job_feedback import _refresh_item, _refresh_summary
+    from ff_refresh_feedback import _refresh_item, _refresh_summary
 
     out = tmp_path / "outbox"
     monkeypatch.setenv("RESEARCH_FEEDBACK_DIR", str(out))

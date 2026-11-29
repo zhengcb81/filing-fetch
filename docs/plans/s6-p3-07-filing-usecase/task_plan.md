@@ -110,3 +110,8 @@ P3-07A 已验收并入 main。下一步继续其余入口打包、生产 T3 与�
 ### Earnings-transcript acquisition configuration
 
 The CWP query must complete from the configured catalog even when the optional ET executable is missing. ET tool and scoped credential configuration are resolved at the acquisition boundary, using the existing selected configuration and current public launch precedence. Keep measured pre-HTTP zero, known/unknown provider receipts, identity, amount and timeout unchanged when the operation really reaches acquisition.
+
+
+### 定时任务纯能力和回告归属
+
+拆分调度合同、部署配置、执行适配器、原生回告。验证定时编排只持声明端口，不导入采集运行或回告 CLI。旧时槽继续按保存的身份和费用恢复。新时槽的代码版本按实际调度 owner 文件计算。
