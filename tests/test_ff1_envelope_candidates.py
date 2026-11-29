@@ -514,7 +514,7 @@ class TestC3JobErrorView:
             },
             command_id="cmd-1",
         )
-        with patch("fetch_filing.resolve_filing") as engine:
+        with patch("filing_fetch.composition.resolve_filing") as engine:
             engine.side_effect = FilingFetchError(
                 "company-wiki ensure ambiguous: multiple_candidates",
                 code="ambiguous", candidates=[_candidate(1), _candidate(2)],

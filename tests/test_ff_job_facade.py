@@ -213,7 +213,7 @@ class CostProjectionTests(unittest.TestCase):
         record = self._enqueue()
         envelope = {"schema_version": "2.0", "status": "source_candidate",
                     "source_ref": _CANDIDATE_HANDLE["source_ref"], "calls": 1, "downloads": 0}
-        with patch("fetch_filing.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), \
+        with patch("filing_fetch.composition.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), \
                 patch("ff_v2_envelope.success_envelope", return_value=envelope):
             run_job(self.store, record["owner_job_id"], config_path=None, timeout_seconds=60)
             final, executed = run_job(self.store, record["owner_job_id"], config_path=None,
@@ -223,7 +223,7 @@ class CostProjectionTests(unittest.TestCase):
 
     def test_engine_failure_lands_failed_with_zero_cost_evidence(self) -> None:
         record = self._enqueue(request=dict(_FETCH_REQUEST))
-        with patch("fetch_filing.resolve_filing") as engine, patch(
+        with patch("filing_fetch.composition.resolve_filing") as engine, patch(
             "ff_v2_envelope.success_envelope", return_value={},
         ):
             engine.side_effect = _local_missing()
@@ -242,7 +242,7 @@ class CostProjectionTests(unittest.TestCase):
             with self.subTest(reason=reason):
                 record = self._enqueue(request=dict(_FETCH_REQUEST), key=reason)
                 code, cause = condition_cause("ensure", reason)
-                with patch("fetch_filing.resolve_filing", side_effect=FilingFetchError(
+                with patch("filing_fetch.composition.resolve_filing", side_effect=FilingFetchError(
                     "interrupted ensure", code=code, upstream_cause=cause,
                 )) as engine:
                     final, _ = run_job(
@@ -261,7 +261,7 @@ class CostProjectionTests(unittest.TestCase):
 
     def test_provider_started_without_fee_evidence_is_unknown(self) -> None:
         record = self._enqueue(request=dict(_FETCH_REQUEST))
-        with patch("fetch_filing.resolve_filing") as engine, patch(
+        with patch("filing_fetch.composition.resolve_filing") as engine, patch(
             "ff_v2_envelope.success_envelope", return_value={},
         ):
             engine.side_effect = FilingFetchError(
@@ -277,7 +277,7 @@ class CostProjectionTests(unittest.TestCase):
     def test_provider_reported_cost_is_known(self) -> None:
         record = self._enqueue(request=dict(_FETCH_REQUEST))
         observation = _observation(provider_started=True, usage_complete=True, cost_usd="0.35")
-        with patch("fetch_filing.resolve_filing") as engine, patch(
+        with patch("filing_fetch.composition.resolve_filing") as engine, patch(
             "ff_v2_envelope.success_envelope", return_value={},
         ):
             engine.side_effect = FilingFetchError(
@@ -300,7 +300,7 @@ class CostProjectionTests(unittest.TestCase):
                     "acquisition_limits": _FETCH_REQUEST["acquisition_limits"],
                 })
                 record = self._enqueue(request=request, key=observed["status"])
-                with patch("fetch_filing.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), \
+                with patch("filing_fetch.composition.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), \
                         patch("filing_fetch.usecases.complete._resolve_v2_companion", return_value=observed):
                     final, _ = run_job(
                         self.store, record["owner_job_id"], config_path=None, timeout_seconds=60,
@@ -519,7 +519,7 @@ class RunTests(unittest.TestCase):
             "downloads": 0,
             "acquisition_observation": _observation(),
         }
-        with patch("fetch_filing.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), \
+        with patch("filing_fetch.composition.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), \
                 patch("ff_v2_envelope.success_envelope", return_value=envelope):
             final, executed = run_job(self.store, record["owner_job_id"], config_path=None,
                                       timeout_seconds=60)
@@ -537,7 +537,7 @@ class RunTests(unittest.TestCase):
 
     def test_running_job_reports_no_actions(self) -> None:
         record = self._enqueue()
-        with patch("fetch_filing.resolve_filing") as engine:
+        with patch("filing_fetch.composition.resolve_filing") as engine:
             engine.side_effect = lambda **kwargs: self._probe_actions(record["owner_job_id"])
             run_job(self.store, record["owner_job_id"], config_path=None, timeout_seconds=60)
 
@@ -558,10 +558,10 @@ def test_job_and_v2_cli_share_one_effective_deadline(tmp_path, capsys) -> None:
     )
     payload = tmp_path / "request.json"
     payload.write_text(json.dumps(request), encoding="utf-8")
-    # The engine imports resolve_filing from the compatibility entry at call
-    # time; the v2 CLI composition resolves its own name. Both real entries
+    # The engine calls the composition owner. The v2 CLI resolves its
+    # imported name. Both real entries
     # are bound to one stub so the shared-deadline rule is checked on each.
-    with patch("fetch_filing.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)) as filing, \
+    with patch("filing_fetch.composition.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)) as filing, \
             patch("filing_fetch.cli.short_filing.resolve_filing",
                   new=lambda **kwargs: filing(**kwargs)), \
             patch("filing_fetch.usecases.complete._resolve_v2_companion",
@@ -609,7 +609,7 @@ class ActionTests(unittest.TestCase):
 
     def test_retry_after_zero_spend_failure_then_run(self) -> None:
         record, _ = _submit(self.store, kind="filing.acquire", request=dict(_FETCH_REQUEST))
-        with patch("fetch_filing.resolve_filing") as engine, patch(
+        with patch("filing_fetch.composition.resolve_filing") as engine, patch(
             "ff_v2_envelope.success_envelope", return_value={},
         ):
             engine.side_effect = _local_missing()
@@ -621,7 +621,7 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(allowed_actions_for(final), ["cancel"])
         envelope = {"schema_version": "2.0", "status": "source_candidate",
                     "source_ref": _CANDIDATE_HANDLE["source_ref"], "calls": 1, "downloads": 0}
-        with patch("fetch_filing.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), \
+        with patch("filing_fetch.composition.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), \
                 patch("ff_v2_envelope.success_envelope", return_value=envelope):
             final, _ = run_job(self.store, record["owner_job_id"], config_path=None,
                                timeout_seconds=60)
@@ -630,7 +630,7 @@ class ActionTests(unittest.TestCase):
 
     def test_retry_refused_without_zero_spend_evidence(self) -> None:
         record, _ = _submit(self.store, kind="filing.acquire", request=dict(_FETCH_REQUEST))
-        with patch("fetch_filing.resolve_filing") as engine, patch(
+        with patch("filing_fetch.composition.resolve_filing") as engine, patch(
             "ff_v2_envelope.success_envelope", return_value={},
         ):
             engine.side_effect = FilingFetchError(
@@ -653,7 +653,7 @@ class UnknownReconcileTests(unittest.TestCase):
 
     def _crashed_fetch_job(self) -> dict:
         record, _ = _submit(self.store, kind="filing.acquire", request=dict(_FETCH_REQUEST))
-        with patch("fetch_filing.resolve_filing") as engine:
+        with patch("filing_fetch.composition.resolve_filing") as engine:
             # Simulate the run process dying mid-engine: the running record is
             # written, then the process vanishes (dead pid) with no receipt.
             def die(**kwargs):
@@ -730,7 +730,7 @@ class UnknownReconcileTests(unittest.TestCase):
             seen["catalog_only"] = kwargs["catalog_only"]
             return dict(_CANDIDATE_HANDLE)
 
-        with patch("fetch_filing.resolve_filing", side_effect=engine), patch(
+        with patch("filing_fetch.composition.resolve_filing", side_effect=engine), patch(
             "ff_v2_envelope.success_envelope", return_value=envelope,
         ):
             final, replayed = reconcile(self.store, record["owner_job_id"],
@@ -750,7 +750,7 @@ class UnknownReconcileTests(unittest.TestCase):
     def test_reconcile_with_wrong_attempt_does_not_query_or_mutate(self) -> None:
         job = self._crashed_fetch_job()
         store_id = job["owner_job_id"]
-        with patch("fetch_filing.resolve_filing") as query:
+        with patch("filing_fetch.composition.resolve_filing") as query:
             with self.assertRaisesRegex(FFJobError, "attempt changed"):
                 act(self.store, store_id, action="reconcile", idempotency_key="rec",
                     expected_attempt=2)
@@ -761,7 +761,7 @@ class UnknownReconcileTests(unittest.TestCase):
         record = self._crashed_fetch_job()
         envelope = {"schema_version": "2.0", "status": "source_candidate",
                     "source_ref": _CANDIDATE_HANDLE["source_ref"], "calls": 1, "downloads": 0}
-        with patch("fetch_filing.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), patch(
+        with patch("filing_fetch.composition.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), patch(
             "ff_v2_envelope.success_envelope", return_value=envelope,
         ):
             first, _ = reconcile(self.store, record["owner_job_id"], idempotency_key="rec-1",
@@ -780,7 +780,7 @@ class UnknownReconcileTests(unittest.TestCase):
                                                                  "reason": "metadata_only"},
             "download_events": 0, "calls": 2, "downloads": 0,
         }
-        with patch("fetch_filing.resolve_filing", return_value={}), patch(
+        with patch("filing_fetch.composition.resolve_filing", return_value={}), patch(
             "ff_v2_envelope.success_envelope", return_value=envelope,
         ):
             final, _ = reconcile(self.store, record["owner_job_id"], idempotency_key="rec-2",

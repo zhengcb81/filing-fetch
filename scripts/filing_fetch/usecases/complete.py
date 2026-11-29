@@ -10,10 +10,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import ff_v2_envelope
+import transcript_tool_transport
 from ff_request_context import RequestContext
-from ff_v2_envelope import success_envelope
 from transcript_companion import resolve_companion_transcript
-from transcript_tool_transport import EarningsTranscriptsTransport
 
 from filing_fetch._host import DEFAULT_COMPANY_WIKI_CONFIG
 from filing_fetch.adapters import catalog
@@ -51,7 +51,7 @@ def _resolve_v2_companion(
         else:
             wiki_root = catalog.load_company_wiki_root(config_path=config_path)
             launch_config = config_path or DEFAULT_COMPANY_WIKI_CONFIG
-        transport = EarningsTranscriptsTransport(
+        transport = transcript_tool_transport.EarningsTranscriptsTransport(
             wiki_root=wiki_root,
             config_path=launch_config,
             deadline=deadline,
@@ -85,4 +85,4 @@ def complete_filing_v2(
         request=request, handle=handle, config_path=config_path, deadline=deadline,
         stats=stats, request_context=request_context,
     )
-    return success_envelope(request, handle, transcript, stats)
+    return ff_v2_envelope.success_envelope(request, handle, transcript, stats)

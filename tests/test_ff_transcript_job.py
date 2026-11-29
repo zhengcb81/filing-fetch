@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import pytest
 
-import fetch_filing
 from ff_job_contracts import FFJobError, validate_submit_body
 from ff_job_runner import act, run_job
 from ff_job_store import JobStore
+from filing_fetch import composition
+from filing_fetch.adapters import catalog
 import transcript_tool_transport
 
 
@@ -28,8 +29,8 @@ def body():
 
 
 def fake_transport(monkeypatch, root, *, lose_reply=False):
-    monkeypatch.setattr(fetch_filing, "load_company_wiki_root", lambda **_: root)
-    monkeypatch.setattr(fetch_filing, "identify_company", lambda **_: {
+    monkeypatch.setattr(catalog, "load_company_wiki_root", lambda **_: root)
+    monkeypatch.setattr(composition, "identify_company", lambda **_: {
         "market": "US", "ticker": "SYN", "verified": True, "active": True,
         "security_id": "SYN:US",
     })

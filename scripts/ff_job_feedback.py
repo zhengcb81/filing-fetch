@@ -9,6 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+import ff_job_observation
 from ff_direct_run import (
     STATEMENTS,
     flush_direct_observations,
@@ -17,7 +18,7 @@ from ff_direct_run import (
     supports_reference,
 )
 from ff_job_contracts import FFJobError, project_job_cost, validate_owner_job_id
-from ff_job_observation import flush_job_observations, load_observed_job
+from ff_job_observation import load_observed_job
 from ff_job_observation import publish_job_observation as publish_job_observation
 from ff_job_store import JobStore
 from ff_owner_paths import require_owner_path
@@ -550,7 +551,7 @@ def _flush_observations(roots, observations_dir=None):
         direct.extend(flush_direct_observations(None, routing=primary))
     for position, root in enumerate(roots):
         routing = primary if position == 0 else native
-        jobs.extend(flush_job_observations(JobStore(root, initialize=False), routing=routing))
+        jobs.extend(ff_job_observation.flush_job_observations(JobStore(root, initialize=False), routing=routing))
         direct.extend(flush_direct_observations(root, routing=routing))
         slots.append(redeliver_refresh(RefreshStore(root), include_retained=True, routing=routing))
     deferred = jobs.count(False) + direct.count(False) + slots.count(False)

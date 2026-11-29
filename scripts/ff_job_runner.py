@@ -28,8 +28,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+import ff_financial_statements
+import ff_v2_envelope
 from ff_errors import FilingFetchError
-from ff_financial_statements import fetch_statements
 from ff_job_contracts import (
     FILING_SPEND_CONTRACT,
     FFJobError,
@@ -49,8 +50,7 @@ from ff_runtime_feedback import ATTEMPT_ENV, RUN_ENV, cause_details, implementat
 from ff_runtime_log import redact_text, safe_identity
 from ff_statement_feedback import statement_snapshot
 from ff_transcript_entrypoint import fetch_standalone_transcript
-from ff_v2_envelope import success_envelope
-from filing_fetch.composition import resolve_filing
+from filing_fetch import composition
 from filing_fetch.domain.deadlines import filing_operation_deadline
 from filing_fetch.usecases.complete import complete_filing_v2
 
@@ -241,7 +241,7 @@ def _run_filing_engine(
     """One bounded v2 filing resolution through the unchanged public engine."""
     deadline = filing_operation_deadline(request, timeout_seconds=timeout_seconds)
     resolved_context: dict = {}
-    handle = resolve_filing(
+    handle = composition.resolve_filing(
         request=request,
         config_path=config_path,
         context_out=resolved_context,
@@ -265,7 +265,7 @@ def _run_statements_engine(
     timeout_seconds: float,
 ) -> tuple[dict[str, Any], dict[str, int]]:
     """One bounded financial-statements request through the unchanged engine."""
-    envelope = fetch_statements(
+    envelope = ff_financial_statements.fetch_statements(
         config_path=config_path, request=request, timeout_seconds=timeout_seconds,
     )
     # One bounded company-wiki child per request; the provider's own traffic
@@ -608,7 +608,7 @@ def _reconcile_filing(
     stats: dict[str, int],
 ) -> tuple[dict[str, Any], dict[str, int]]:
     try:
-        handle = resolve_filing(
+        handle = composition.resolve_filing(
             request=request, config_path=config_path, timeout_seconds=timeout_seconds,
             stats=stats, source_ref_v2=True, catalog_only=True,
         )
@@ -618,7 +618,7 @@ def _reconcile_filing(
         # This proves absence from the local catalog, not absence at the
         # provider. A missing candidate does not authorize another run.
         return {"status": "gap", "filing": {"status": "gap", "reason": "local_catalog_not_found"}}, stats
-    envelope = success_envelope(
+    envelope = ff_v2_envelope.success_envelope(
         request, handle, {"status": "not_requested", "retryable": False}, stats,
     )
     return envelope, stats
@@ -633,7 +633,7 @@ def _reconcile_statements(
     read_only = {key: value for key, value in request.items()
                  if key not in {"acquisition_limits", "continuation"}}
     read_only["intent"] = "reuse_only"
-    envelope = fetch_statements(
+    envelope = ff_financial_statements.fetch_statements(
         config_path=config_path, request=read_only, timeout_seconds=timeout_seconds,
     )
     stats = {"calls": 1, "downloads": 0}
