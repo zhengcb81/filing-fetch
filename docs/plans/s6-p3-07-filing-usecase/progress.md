@@ -1,0 +1,69 @@
+# Progress: s6-p3-07-filing-usecase (P3-07A filing-fetch 财报查找与缺失处理分层)
+
+PLAN_ID=s6-p3-07-filing-usecase · PWF_PLAN_ROOT=docs/plans
+工区 `C:/Temp/s6a/ff37` · 分支 `codex/s6-p3-07-filing-usecase` · 基线 `a2c2fc5cb70d40f95cbd563f57efe74521d6bf50`
+
+所有数字都是本机实测；测试命令统一前缀：
+`COMPANY_WIKI_REPO=C:/Temp/s6a/ff37-cwp PYTHONPYCACHEPREFIX=C:/Temp/s6a/ff37-pyc PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider`
+
+## 2026-11-29
+
+### Phase 1 依赖链与基线测试 — 完成
+- `git rev-parse HEAD` = a2c2fc5…，`git rev-parse origin/main` = a2c2fc5…（发布线未前进），`git status --porcelain` 为空。
+- 基线 `python -m pytest tests/test_fetch_filing.py -q`：**117 passed, 38 subtests passed**（41.04s）。
+  首跑 1 failed 是缺 `COMPANY_WIKI_REPO`（需钉定 1a62edf1d 的 CWP checkout），在 `C:/Temp/s6a/ff37-cwp`
+  建独立 worktree 后重跑即绿，非代码失败。
+
+### Phase 2 合同冻结与无宿主隔离证明 — 完成
+- `python -I docs/plans/s6-p3-07-filing-usecase/evidence/capture_entry_contracts.py`：
+  11 个场景（v1/v2 的 reuse / miss / error）冻结到 `evidence/entry-contracts/`，含退出码与归因。
+- `python -I .../evidence/hostless_isolation.py --output .../hostless-isolation-pre.json`：PASS
+  （旧单体无宿主不可导入；无部署配置时在配置加载处失败，零子进程）。
+
+### Phase 3 分层实现与 seam 迁移 — 完成
+- 新增 `src/filing_fetch/` 19 个文件；`scripts/fetch_filing.py` 变为静态转发器（101 个名字全部可解析）；
+  `pyproject.toml` 增加 PEP 621 构建声明、`pythonpath`/`mypy_path`/coverage 的 `src`。
+- CI 式导入 `python -c "import sys; sys.path.insert(0,'scripts'); import fetch_filing, filing_contracts"` 通过。
+- 迁移后 `python -m pytest tests/test_fetch_filing.py -q`：**117 passed, 38 subtests passed**（与基线一致）。
+- 受影响测试文件分三批（不并发）：**591 passed**（当时 11 failed，均为尚未迁移的补丁点与安装器项）、
+  重跑原批次 **390 passed, 8 subtests**、新迁移批次 **315 passed** + 修夹具后 **46 passed**。
+
+### Phase 4 wheel 与本机回环验证 — 完成
+- `python -m build --wheel --no-isolation` → `filing_fetch-1.2.0-py3-none-any.whl`；44 个代码文件与工区逐字节一致。
+- 装入全新 venv，空目录、最小环境：控制台命令与 `python -I -m filing_fetch` 均可启动；无生产配置 → `config_error`（退出 2）。
+- `python -I .../evidence/verify_wheel.py`：**7 场景全部 ok**；wheel 控制台命令 == wheel 模块入口 == 仓库旧文件入口（EQUAL）。
+- 真实钉定 CWP 夹具重跑冻结契约：旧文件入口 `--post` **11/11 EQUAL**（`--compare-only` PASS）；
+  wheel 控制台 / 模块入口（可运行 company-wiki 的 venv）各 **11/11 EQUAL**。
+  干净 venv 下 9/11 DIFF，原因是路径式部署用 FF 自身解释器启动 CWP（见 findings"wheel 部署约束"），
+  失败样本保留在 `evidence/entry-contracts-wheel-console-bare-venv/`。
+- 分层后无宿主证明：仓库内形态（`--package-path src --package-path scripts`）与已安装 wheel 均 PASS，
+  探针在禁止子进程与套接字的约束下运行纯规则。
+
+### Phase 5 卡片点名测试与 CI 门禁 — 完成
+- `python -m pytest tests/test_ff_job_cross_process.py tests/test_du11_transcript_reuse_e2e.py -q`：**19 passed**（216.55s）。
+- `tests/test_p5_process_transport.py` 在 16 文件批次中通过（该批 315 passed）。
+- CI 门禁（ruff 0.15.18 / mypy 1.19.0，与 CI 同版）：`ruff check scripts tests tools e2e` 通过、`ruff check src` 通过、
+  `compileall -q scripts tests tools e2e src` 通过、测试符号唯一 ok、
+  `mypy scripts/filing_contracts.py scripts/fetch_filing.py` 无问题（显式加入包文件时 21 个源文件无问题）。
+- 全量离线套件 `python tools/ci_tests.py --shard {0,1,2}/3`：待记录。
+
+### Phase 5b src 布局全量套件暴露的问题与包位置调整 — 完成
+- src 布局全量套件（3 分片）：1953 passed / 4 failed。AT-08 `path-injection-shim`（转发器的 `sys.path.insert`）、
+  安装器端到端与 T3 原生短探针（scripts/ 被单独拷贝/安装）、可观测性入口文件名断言。详见 findings.md。
+- 包移到 `scripts/filing_fetch/`：转发器去垫片、pyproject 回到 scripts 单根、基线三方对照最小迁移、
+  `cli/__init__` 修掉函数内导入。`_host.py` 的 parents 一度少一层导致默认配置指向 scripts/config，
+  定向批次抓住后修正（parents[2]）。
+- 迁移后定向批次：**237 passed + 2 passed**；CI 门禁全过（ruff/compileall/导入/唯一符号/complexity/mypy/计划声明）。
+- 迁移后布局全量套件（3 分片，`/c/Temp/s6a/ff37-full-suite-2.log`）：**1957 passed / 0 failed**（674+653+630）。
+  分片 0 的运行器退出码 1 是收尾清理的 `WinError 145`（长路径+非 ASCII 用户名），在基线提交
+  a2c2fc5 的干净 worktree 上复现同路径同报错（`/c/Temp/s6a/ff37-base-shard0.log`）——既有现象。
+
+### Phase 6 最终 wheel 与证据链刷新、候选冻结 — 完成
+- 修正 `_host` 后源码冻结，重建 wheel（sha256 `26dffcc5…`）：`evidence/wheel_inputs.py` 确认 44 个代码条目
+  与暂存 blob 逐字节一致（该脚本初版把 wheel 条目名与带 scripts/ 前缀的输入名直接比，簿记错误导致假 FAIL，
+  修正映射后 0 差异）；`evidence/installed_digest.py` 确认两个 venv 的已安装包与候选源码一致（包摘要 `07a945e4…`）。
+- 最终 wheel 上重跑：回环夹具 7 场景 ok + 三入口 EQUAL；真实 CWP 契约 file/wheel-console/wheel-module 各 11/11 EQUAL；
+  干净 venv 失败样本刷新保留；无宿主证明两种形态 PASS。
+- `git commit` 被 Mimosa 门禁拦截（9 个既有 high：ff_job_feedback ×7、scheduled_refresh e2e ×2，
+  均非本卡引入，归并行 lane）。**候选以 tree `fb5d640ea7afa4253306df9160e127b087e984b2` 冻结**（暂存区可重放）。
+- handoff.md 完成：偏离决定、基线/tree、改动路径、基线迁移、合同、证据索引、重放命令、副作用、剩余范围。

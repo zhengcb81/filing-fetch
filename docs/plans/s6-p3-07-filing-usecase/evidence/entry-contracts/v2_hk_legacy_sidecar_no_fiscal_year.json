@@ -1,0 +1,38 @@
+{
+  "scenario": "v2_hk_legacy_sidecar_no_fiscal_year",
+  "request": {
+    "schema_version": "2.0",
+    "company_query": "腾讯",
+    "market": "HK",
+    "document_kind": "annual_report",
+    "mode": "exact",
+    "fiscal_year": 2024,
+    "as_of_date": "2026-07-31",
+    "filing_intent": "reuse_only"
+  },
+  "extra_args": [],
+  "timeout": 60.0,
+  "exit_code": 2,
+  "stdout": {
+    "schema_version": "2.0",
+    "status": "upstream_error",
+    "request_period": {
+      "mode": "exact",
+      "fiscal_year": 2024,
+      "fiscal_period": null,
+      "as_of_date": "2026-07-31"
+    },
+    "filing": {
+      "status": "upstream_error",
+      "reason": "company-wiki source query fiscal_year mismatch",
+      "retryable": true
+    },
+    "transcript": {
+      "status": "not_requested",
+      "retryable": false
+    },
+    "calls": 2,
+    "downloads": 0
+  },
+  "stderr": ""
+}

@@ -1,0 +1,87 @@
+{
+  "scenario": "v2_fatal_missing_security_master",
+  "request": {
+    "schema_version": "2.0",
+    "company_query": "Apple",
+    "market": "US",
+    "document_kind": "annual_report",
+    "mode": "exact",
+    "fiscal_year": 2024,
+    "as_of_date": "2026-07-31",
+    "filing_intent": "reuse_only"
+  },
+  "extra_args": [],
+  "timeout": 60.0,
+  "exit_code": 2,
+  "stdout": {
+    "schema_version": "2.0",
+    "status": "not_found",
+    "request_period": {
+      "mode": "exact",
+      "fiscal_year": 2024,
+      "fiscal_period": null,
+      "as_of_date": "2026-07-31"
+    },
+    "filing": {
+      "status": "not_found",
+      "reason": "local source preparation not_found: no_registered_local_source",
+      "retryable": false,
+      "producer_exit_code": 0,
+      "upstream_cause": {
+        "schema_version": "filing-upstream-cause/1",
+        "operation": "local_prepare",
+        "code": "no_registered_local_source",
+        "provider_started": false,
+        "usage_complete": true,
+        "retry_scope": "none"
+      },
+      "stage": "local_prepare"
+    },
+    "transcript": {
+      "status": "not_requested",
+      "retryable": false
+    },
+    "calls": 3,
+    "downloads": 0,
+    "local_preparation_observation": {
+      "schema_version": "filing-local-preparation-observation/1",
+      "usage_scope": "local_original_verification",
+      "status": "not_found",
+      "reason": "no_registered_local_source",
+      "blocks_download": false,
+      "operations": [
+        {
+          "schema_version": "local-read-budget/1",
+          "operation": "local_read_budget",
+          "usage_scope": "local_original_verification",
+          "phase": "preparation",
+          "reason": "no_registered_local_source",
+          "limits": {
+            "max_candidates": 64,
+            "max_bytes": 134217728,
+            "timeout_seconds": 54.648014200000034,
+            "max_discovery_groups": 256,
+            "max_discovery_entries": 4096
+          },
+          "consumed": {
+            "candidates": 0,
+            "charged_read_bytes": 0,
+            "observed_charge_bytes": 0,
+            "discovery_groups": 0,
+            "discovery_entries": 0,
+            "elapsed_seconds": 0.02826
+          },
+          "triggered_bound": null
+        }
+      ],
+      "diagnostics": [],
+      "local_read_limits": {
+        "max_candidates": 64,
+        "max_bytes": 134217728,
+        "timeout_seconds": 54.648014200000034
+      },
+      "local_io_usage": null
+    }
+  },
+  "stderr": ""
+}

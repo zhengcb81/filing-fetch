@@ -1,0 +1,3125 @@
+{
+  "runners": {
+    "wheel-console": [
+      "C:\\Temp\\s6a\\ff37-venv\\Scripts\\filing-fetch.exe"
+    ],
+    "wheel-module": [
+      "C:\\Temp\\s6a\\ff37-venv\\Scripts\\python.exe",
+      "-I",
+      "-m",
+      "filing_fetch"
+    ],
+    "checkout-entry": [
+      "C:\\Miniconda\\python.exe",
+      "-B",
+      "C:\\Temp\\s6a\\ff37\\scripts\\fetch_filing.py"
+    ],
+    "wheel-console (fixture)": "C:\\Temp\\s6a\\ff-verify-wheel-console-7p5u6amk",
+    "wheel-module (fixture)": "C:\\Temp\\s6a\\ff-verify-wheel-module-vwcs54en",
+    "checkout-entry (fixture)": "C:\\Temp\\s6a\\ff-verify-checkout-entry-xrkdxt3s"
+  },
+  "scenarios": {
+    "s1_reuse_only_is_zero_download": {
+      "ok": true,
+      "failures": []
+    },
+    "s3_explicit_miss_downloads_once_then_reuses": {
+      "ok": true,
+      "failures": []
+    },
+    "s4_wrong_period_identity_and_ambiguity_reuse_nothing": {
+      "ok": true,
+      "failures": []
+    },
+    "s5_truncation_is_an_explainable_machine_error": {
+      "ok": true,
+      "failures": []
+    },
+    "s6_over_limit_deadline_and_request_limits": {
+      "ok": true,
+      "failures": []
+    },
+    "s7_local_prepare_budget_is_visible_and_blocks_download": {
+      "ok": true,
+      "failures": []
+    },
+    "s8_transcript_chain_keeps_bounded_request_and_original_sha": {
+      "ok": true,
+      "failures": []
+    }
+  },
+  "comparisons": {
+    "wheel-console == wheel-module": "EQUAL",
+    "wheel-console == checkout-entry": "EQUAL"
+  },
+  "failures": [],
+  "ok": true,
+  "wire": {
+    "wheel-console": {
+      "s1_reuse_only_is_zero_download": {
+        "result": {
+          "exit": 0,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_candidate",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_candidate",
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "source_id": "urn:company-wiki:source:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "content_sha256": "8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "byte_size": 29,
+                "mime_type": "application/pdf"
+              },
+              "byte_verification": "pending_verified_open",
+              "document_kind": "annual_report",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "resolution_outcome": "reused_existing",
+              "download_events": 0
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 2,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "25d314b32543dfb0534d8d3ae35ceb03e98bd2f239bf0360d24128839a86ab4d",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        }
+      },
+      "s3_explicit_miss_downloads_once_then_reuses": {
+        "first": {
+          "exit": 0,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_candidate",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_candidate",
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "source_id": "urn:company-wiki:source:sha256:21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "content_sha256": "21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "byte_size": 25,
+                "mime_type": "application/pdf"
+              },
+              "byte_verification": "pending_verified_open",
+              "document_kind": "quarterly_report",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "resolution_outcome": "downloaded_new",
+              "download_events": 1
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 2,
+            "downloads": 1
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "catalog:ensure"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [
+                "ensure",
+                "--entity",
+                "Advanced Micro Devices, Inc.",
+                "--document-kind",
+                "quarterly_report",
+                "--as-of-date",
+                "2026-07-18",
+                "--market",
+                "US",
+                "--security-id",
+                "AMD",
+                "--fiscal-year",
+                "2025",
+                "--mode",
+                "exact",
+                "--max-download-bytes",
+                "5000000",
+                "--max-download-seconds",
+                "30",
+                "--max-download-cost-usd",
+                "1.00",
+                "--source-ref-v2",
+                "--allow-download"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "ensure"
+            }
+          ],
+          "producer_downloads": 1
+        },
+        "second": {
+          "exit": 0,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_candidate",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_candidate",
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "source_id": "urn:company-wiki:source:sha256:21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "content_sha256": "21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "byte_size": 25,
+                "mime_type": "application/pdf"
+              },
+              "byte_verification": "pending_verified_open",
+              "document_kind": "quarterly_report",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "resolution_outcome": "reused_existing",
+              "download_events": 0
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 2,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "quarterly_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "6bb283a6f467cca799e1ef2b6398d81880240256079647eaeae775f65c37087b",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 1
+        }
+      },
+      "s4_wrong_period_identity_and_ambiguity_reuse_nothing": {
+        "wrong_period": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_blocked",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 1999,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_blocked",
+              "reason": "local source preparation blocked: local_metadata_gap",
+              "retryable": false,
+              "producer_exit_code": 0,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "local_prepare",
+                "code": "local_metadata_gap",
+                "provider_started": false,
+                "usage_complete": true,
+                "retry_scope": "none"
+              },
+              "stage": "local_prepare"
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 3,
+            "downloads": 0,
+            "local_preparation_observation": {
+              "schema_version": "filing-local-preparation-observation/1",
+              "usage_scope": "local_original_verification",
+              "status": "blocked",
+              "reason": "local_metadata_gap",
+              "blocks_download": true,
+              "operations": [],
+              "diagnostics": [],
+              "local_read_limits": {
+                "max_candidates": 64,
+                "max_bytes": 134217728,
+                "timeout_seconds": "<remaining>"
+              },
+              "local_io_usage": null
+            }
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query",
+            "local_prepare"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 1999,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "c67ab95bf71b3fd82d250b4bed5a12e03b46716396ef7dc591c3e3d9013cd1ce",
+              "subcommand": null
+            },
+            {
+              "argv": [
+                "--request",
+                "-"
+              ],
+              "operation": "local_prepare",
+              "stdin": {
+                "limits": {
+                  "max_bytes": 134217728,
+                  "max_candidates": 64,
+                  "timeout_seconds": "<remaining>"
+                },
+                "schema_version": "local-source-prepare-request/1",
+                "source_request": {
+                  "allow_download": false,
+                  "as_of_date": "2026-07-18",
+                  "document_kind": "annual_report",
+                  "entity": "Advanced Micro Devices, Inc.",
+                  "fiscal_year": 1999,
+                  "market": "US",
+                  "mode": "exact",
+                  "schema_version": "1.0",
+                  "security_id": "AMD"
+                }
+              },
+              "stdin_sha256": "normalised:b8426b4afc6d3f84244b6cafc10ed3098737a9bc42dd1af569f4502e8b2c6272",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        },
+        "ambiguous": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "identity_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "identity_error",
+              "reason": "company identity is not uniquely resolved: ambiguous / multiple_verified_exact_identities",
+              "retryable": false,
+              "stage": "identify",
+              "candidates": [
+                {
+                  "canonical_name": "Advanced Micro Devices, Inc.",
+                  "market": "US",
+                  "exchange": "NASDAQ",
+                  "ticker": "AMD",
+                  "security_id": "AMD",
+                  "match_basis": "ticker",
+                  "matched_value": "AMD",
+                  "source_name": "SEC",
+                  "source_url": "https://www.sec.gov/files/company_tickers.json",
+                  "source_record_id": "urn:company-wiki:security:US:AMD",
+                  "verified": true,
+                  "active": true
+                },
+                {
+                  "canonical_name": "Advanced Micro Devices Holdings, Inc.",
+                  "market": "US",
+                  "exchange": "NASDAQ",
+                  "ticker": "AMDH",
+                  "security_id": "AMDH",
+                  "match_basis": "ticker",
+                  "matched_value": "AMDB",
+                  "source_name": "SEC",
+                  "source_url": "https://www.sec.gov/files/company_tickers.json",
+                  "source_record_id": "urn:company-wiki:security:US:AMDH",
+                  "verified": true,
+                  "active": true
+                }
+              ],
+              "hint": "identity is ambiguous; disambiguate by adding market/exchange or by using a specific ticker in company_query"
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 1,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            }
+          ],
+          "producer_downloads": 0
+        }
+      },
+      "s5_truncation_is_an_explainable_machine_error": {
+        "over_cap": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "upstream_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "upstream_error",
+              "reason": "company-wiki identify exceeded the output byte cap",
+              "retryable": true,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "identify",
+                "code": "producer_output_exceeded",
+                "provider_started": null,
+                "usage_complete": null,
+                "retry_scope": "caller_decision"
+              },
+              "stage": "identify",
+              "attempts": 1
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 1,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            }
+          ],
+          "producer_downloads": 0
+        },
+        "truncated_json": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "fatal",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "fatal",
+              "reason": "company-wiki identify stdout is not JSON",
+              "retryable": false,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "identify",
+                "code": "invalid_producer_schema",
+                "provider_started": null,
+                "usage_complete": null,
+                "retry_scope": "none"
+              },
+              "stage": "identify"
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 1,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            }
+          ],
+          "producer_downloads": 0
+        }
+      },
+      "s6_over_limit_deadline_and_request_limits": {
+        "deadline": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "upstream_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "upstream_error",
+              "reason": "company-wiki source query exceeded its deadline budget",
+              "retryable": true,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "query",
+                "code": "producer_deadline_exceeded",
+                "provider_started": null,
+                "usage_complete": null,
+                "retry_scope": "caller_decision"
+              }
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 2,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "25d314b32543dfb0534d8d3ae35ceb03e98bd2f239bf0360d24128839a86ab4d",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        },
+        "invalid_limits": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "request_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "request_error",
+              "reason": "invalid acquisition_limits.max_bytes",
+              "retryable": false,
+              "request_diagnostic": {
+                "schema_version": "filing-request-diagnostic/1",
+                "reason": "acquisition_limits_invalid",
+                "field_path": "acquisition_limits.max_bytes"
+              }
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 0,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [],
+          "calls": [],
+          "producer_downloads": 0
+        }
+      },
+      "s7_local_prepare_budget_is_visible_and_blocks_download": {
+        "result": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "upstream_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "upstream_error",
+              "reason": "local source preparation unavailable: budget_exceeded",
+              "retryable": true,
+              "producer_exit_code": 1,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "local_prepare",
+                "code": "budget_exceeded",
+                "provider_started": false,
+                "usage_complete": true,
+                "retry_scope": "none"
+              },
+              "stage": "local_prepare"
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 3,
+            "downloads": 0,
+            "local_preparation_observation": {
+              "schema_version": "filing-local-preparation-observation/1",
+              "usage_scope": "local_original_verification",
+              "status": "unavailable",
+              "reason": "budget_exceeded",
+              "blocks_download": true,
+              "operations": [
+                {
+                  "status": "recorded",
+                  "assertion_id": "assertion-fixture",
+                  "restore_audit_id": null
+                }
+              ],
+              "diagnostics": [
+                {
+                  "document_id": "urn:company-wiki:document:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                  "reason": "local_original_missing",
+                  "status": "unavailable"
+                }
+              ],
+              "local_read_limits": {
+                "max_candidates": 64,
+                "max_bytes": 134217728,
+                "timeout_seconds": "<remaining>"
+              },
+              "local_io_usage": null
+            }
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query",
+            "local_prepare"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "25d314b32543dfb0534d8d3ae35ceb03e98bd2f239bf0360d24128839a86ab4d",
+              "subcommand": null
+            },
+            {
+              "argv": [
+                "--request",
+                "-"
+              ],
+              "operation": "local_prepare",
+              "stdin": {
+                "limits": {
+                  "max_bytes": 134217728,
+                  "max_candidates": 64,
+                  "timeout_seconds": "<remaining>"
+                },
+                "schema_version": "local-source-prepare-request/1",
+                "source_request": {
+                  "allow_download": false,
+                  "as_of_date": "2026-07-18",
+                  "document_kind": "annual_report",
+                  "entity": "Advanced Micro Devices, Inc.",
+                  "fiscal_year": 2025,
+                  "market": "US",
+                  "mode": "exact",
+                  "schema_version": "1.0",
+                  "security_id": "AMD"
+                }
+              },
+              "stdin_sha256": "normalised:258fe75d8046ef962f0306d683d06cc84ef95173ef5ba17530cded1920bac227",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        }
+      },
+      "s8_transcript_chain_keeps_bounded_request_and_original_sha": {
+        "result": {
+          "exit": 0,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_candidate",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_candidate",
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "source_id": "urn:company-wiki:source:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "content_sha256": "8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "byte_size": 29,
+                "mime_type": "application/pdf"
+              },
+              "byte_verification": "pending_verified_open",
+              "document_kind": "annual_report",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "resolution_outcome": "reused_existing",
+              "download_events": 0
+            },
+            "transcript": {
+              "status": "downloaded",
+              "retryable": false,
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "source_id": "urn:company-wiki:source:sha256:93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "content_sha256": "93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "byte_size": 78,
+                "mime_type": "application/json"
+              },
+              "provider": "fmp",
+              "fiscal_year": 2026,
+              "fiscal_quarter": 3,
+              "provider_document_id": "fmp:AMD:2026:Q3",
+              "call_date": "2026-07-22",
+              "publication_date": null,
+              "as_of_cutoff_verified": false,
+              "provider_calls": 1,
+              "provider_requests": 1,
+              "provider_response_bytes": 78,
+              "provider_usage_complete": true
+            },
+            "calls": 5,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query",
+            "query",
+            "et_tool",
+            "transcript_import",
+            "open"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "25d314b32543dfb0534d8d3ae35ceb03e98bd2f239bf0360d24128839a86ab4d",
+              "subcommand": null
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "investor_call_transcript",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_period": "Q3",
+                "fiscal_year": 2026,
+                "form_type": null,
+                "language": null,
+                "market": "US",
+                "mode": "exact",
+                "provider": null,
+                "provider_document_id": null,
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "dc4fd3271f16639c926ac426df139a2e4ef8cc3186c57d4fd9602724735028d8",
+              "subcommand": null
+            },
+            {
+              "argv": [
+                "--request-stdin",
+                "--include-source-payload",
+                "--report-usage"
+              ],
+              "has_fmp_key": false,
+              "has_fmp_key_file": false,
+              "operation": "et_tool",
+              "stdin": {
+                "as_of_date": "2026-07-18",
+                "download_authorized": true,
+                "exchange": "nasdaq",
+                "fiscal_quarter": 3,
+                "fiscal_year": 2026,
+                "max_body_bytes": 1000000,
+                "max_cost_usd": "0.00",
+                "max_response_bytes": 1000000,
+                "provider": "fmp",
+                "request_id": "urn:company-wiki:source-request:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schema_version": "earnings-transcript-request/1",
+                "ticker": "AMD",
+                "timeout_seconds": 10
+              }
+            },
+            {
+              "argv": [
+                "--max-original-bytes",
+                "1000000",
+                "--max-envelope-bytes",
+                "20097152"
+              ],
+              "operation": "transcript_import",
+              "stdin": {
+                "candidate": {
+                  "adapter_payload_json": "{\"exchange\":\"NASDAQ\",\"market\":\"US\",\"security_id\":\"AMD\"}",
+                  "amended": false,
+                  "candidate_id": "fmp:AMD:2026:Q3",
+                  "document_kind": "investor_call_transcript",
+                  "entity": "Advanced Micro Devices, Inc.",
+                  "etag": null,
+                  "filing_date": null,
+                  "fiscal_period": "Q3",
+                  "fiscal_year": 2026,
+                  "form_type": null,
+                  "language": null,
+                  "last_modified": null,
+                  "market": "US",
+                  "provider": "fmp",
+                  "provider_document_id": "fmp:AMD:2026:Q3",
+                  "remote_size": null,
+                  "schema_version": "1.0",
+                  "source_url": "https://example.test/transcripts/amd",
+                  "title": "AMD fixture earnings call transcript"
+                },
+                "schema_version": "company-wiki-transcript-import-request/2",
+                "source_request": {
+                  "allow_download": true,
+                  "as_of_date": "2026-07-18",
+                  "document_kind": "investor_call_transcript",
+                  "entity": "Advanced Micro Devices, Inc.",
+                  "fiscal_period": "Q3",
+                  "fiscal_year": 2026,
+                  "form_type": null,
+                  "language": null,
+                  "market": "US",
+                  "mode": "exact",
+                  "provider": null,
+                  "provider_document_id": null,
+                  "schema_version": "1.0",
+                  "security_id": "AMD"
+                },
+                "transcript_result": {
+                  "adapter_name": "fixture-transcript-tool",
+                  "adapter_version": "1.0.0",
+                  "as_of_cutoff_verified": false,
+                  "as_of_date": "2026-07-18",
+                  "call_date": "2026-07-22",
+                  "canonical_content_sha256": "93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                  "content_bytes": 78,
+                  "effective_url": "https://example.test/transcripts/amd",
+                  "exchange": "nasdaq",
+                  "extraction_version": "fixture/1",
+                  "fiscal_period": "2026-Q3",
+                  "http_status": 200,
+                  "provider": "fmp",
+                  "provider_document_id": "fmp:AMD:2026:Q3",
+                  "provider_payload_base64": "eyJzeW1ib2wiOiJBTUQiLCJwZXJpb2QiOiJRMyIsInllYXIiOjIwMjYsImNvbnRlbnQiOiJmaXh0dXJlIHRyYW5zY3JpcHQgYm9keSJ9",
+                  "provider_payload_encoding": "base64",
+                  "provider_payload_mime_type": "application/json",
+                  "provider_payload_sha256": "93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                  "publication_date": null,
+                  "request_id": "urn:company-wiki:source-request:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "retrieved_at": "2026-11-12T00:00:00Z",
+                  "schema_version": "earnings-transcript-result/2",
+                  "source_url": "https://example.test/transcripts/amd",
+                  "status": "fetched",
+                  "ticker": "AMD",
+                  "title": "AMD fixture earnings call transcript"
+                }
+              },
+              "stdin_sha256": "8cdc013caf28e52c365cd5d920e342f55e0ec7375722373bb1d01b3457c78fa2",
+              "subcommand": null
+            },
+            {
+              "argv": [
+                "--document-id",
+                "urn:company-wiki:document:sha256:93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "--source-id",
+                "urn:company-wiki:source:sha256:93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "--content-sha256",
+                "93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "--purpose",
+                "preview",
+                "--include-canonical-identity"
+              ],
+              "operation": "open",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        }
+      }
+    },
+    "wheel-module": {
+      "s1_reuse_only_is_zero_download": {
+        "result": {
+          "exit": 0,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_candidate",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_candidate",
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "source_id": "urn:company-wiki:source:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "content_sha256": "8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "byte_size": 29,
+                "mime_type": "application/pdf"
+              },
+              "byte_verification": "pending_verified_open",
+              "document_kind": "annual_report",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "resolution_outcome": "reused_existing",
+              "download_events": 0
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 2,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "25d314b32543dfb0534d8d3ae35ceb03e98bd2f239bf0360d24128839a86ab4d",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        }
+      },
+      "s3_explicit_miss_downloads_once_then_reuses": {
+        "first": {
+          "exit": 0,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_candidate",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_candidate",
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "source_id": "urn:company-wiki:source:sha256:21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "content_sha256": "21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "byte_size": 25,
+                "mime_type": "application/pdf"
+              },
+              "byte_verification": "pending_verified_open",
+              "document_kind": "quarterly_report",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "resolution_outcome": "downloaded_new",
+              "download_events": 1
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 2,
+            "downloads": 1
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "catalog:ensure"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [
+                "ensure",
+                "--entity",
+                "Advanced Micro Devices, Inc.",
+                "--document-kind",
+                "quarterly_report",
+                "--as-of-date",
+                "2026-07-18",
+                "--market",
+                "US",
+                "--security-id",
+                "AMD",
+                "--fiscal-year",
+                "2025",
+                "--mode",
+                "exact",
+                "--max-download-bytes",
+                "5000000",
+                "--max-download-seconds",
+                "30",
+                "--max-download-cost-usd",
+                "1.00",
+                "--source-ref-v2",
+                "--allow-download"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "ensure"
+            }
+          ],
+          "producer_downloads": 1
+        },
+        "second": {
+          "exit": 0,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_candidate",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_candidate",
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "source_id": "urn:company-wiki:source:sha256:21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "content_sha256": "21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "byte_size": 25,
+                "mime_type": "application/pdf"
+              },
+              "byte_verification": "pending_verified_open",
+              "document_kind": "quarterly_report",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "resolution_outcome": "reused_existing",
+              "download_events": 0
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 2,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "quarterly_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "6bb283a6f467cca799e1ef2b6398d81880240256079647eaeae775f65c37087b",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 1
+        }
+      },
+      "s4_wrong_period_identity_and_ambiguity_reuse_nothing": {
+        "wrong_period": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_blocked",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 1999,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_blocked",
+              "reason": "local source preparation blocked: local_metadata_gap",
+              "retryable": false,
+              "producer_exit_code": 0,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "local_prepare",
+                "code": "local_metadata_gap",
+                "provider_started": false,
+                "usage_complete": true,
+                "retry_scope": "none"
+              },
+              "stage": "local_prepare"
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 3,
+            "downloads": 0,
+            "local_preparation_observation": {
+              "schema_version": "filing-local-preparation-observation/1",
+              "usage_scope": "local_original_verification",
+              "status": "blocked",
+              "reason": "local_metadata_gap",
+              "blocks_download": true,
+              "operations": [],
+              "diagnostics": [],
+              "local_read_limits": {
+                "max_candidates": 64,
+                "max_bytes": 134217728,
+                "timeout_seconds": "<remaining>"
+              },
+              "local_io_usage": null
+            }
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query",
+            "local_prepare"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 1999,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "c67ab95bf71b3fd82d250b4bed5a12e03b46716396ef7dc591c3e3d9013cd1ce",
+              "subcommand": null
+            },
+            {
+              "argv": [
+                "--request",
+                "-"
+              ],
+              "operation": "local_prepare",
+              "stdin": {
+                "limits": {
+                  "max_bytes": 134217728,
+                  "max_candidates": 64,
+                  "timeout_seconds": "<remaining>"
+                },
+                "schema_version": "local-source-prepare-request/1",
+                "source_request": {
+                  "allow_download": false,
+                  "as_of_date": "2026-07-18",
+                  "document_kind": "annual_report",
+                  "entity": "Advanced Micro Devices, Inc.",
+                  "fiscal_year": 1999,
+                  "market": "US",
+                  "mode": "exact",
+                  "schema_version": "1.0",
+                  "security_id": "AMD"
+                }
+              },
+              "stdin_sha256": "normalised:b8426b4afc6d3f84244b6cafc10ed3098737a9bc42dd1af569f4502e8b2c6272",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        },
+        "ambiguous": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "identity_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "identity_error",
+              "reason": "company identity is not uniquely resolved: ambiguous / multiple_verified_exact_identities",
+              "retryable": false,
+              "stage": "identify",
+              "candidates": [
+                {
+                  "canonical_name": "Advanced Micro Devices, Inc.",
+                  "market": "US",
+                  "exchange": "NASDAQ",
+                  "ticker": "AMD",
+                  "security_id": "AMD",
+                  "match_basis": "ticker",
+                  "matched_value": "AMD",
+                  "source_name": "SEC",
+                  "source_url": "https://www.sec.gov/files/company_tickers.json",
+                  "source_record_id": "urn:company-wiki:security:US:AMD",
+                  "verified": true,
+                  "active": true
+                },
+                {
+                  "canonical_name": "Advanced Micro Devices Holdings, Inc.",
+                  "market": "US",
+                  "exchange": "NASDAQ",
+                  "ticker": "AMDH",
+                  "security_id": "AMDH",
+                  "match_basis": "ticker",
+                  "matched_value": "AMDB",
+                  "source_name": "SEC",
+                  "source_url": "https://www.sec.gov/files/company_tickers.json",
+                  "source_record_id": "urn:company-wiki:security:US:AMDH",
+                  "verified": true,
+                  "active": true
+                }
+              ],
+              "hint": "identity is ambiguous; disambiguate by adding market/exchange or by using a specific ticker in company_query"
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 1,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            }
+          ],
+          "producer_downloads": 0
+        }
+      },
+      "s5_truncation_is_an_explainable_machine_error": {
+        "over_cap": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "upstream_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "upstream_error",
+              "reason": "company-wiki identify exceeded the output byte cap",
+              "retryable": true,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "identify",
+                "code": "producer_output_exceeded",
+                "provider_started": null,
+                "usage_complete": null,
+                "retry_scope": "caller_decision"
+              },
+              "stage": "identify",
+              "attempts": 1
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 1,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            }
+          ],
+          "producer_downloads": 0
+        },
+        "truncated_json": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "fatal",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "fatal",
+              "reason": "company-wiki identify stdout is not JSON",
+              "retryable": false,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "identify",
+                "code": "invalid_producer_schema",
+                "provider_started": null,
+                "usage_complete": null,
+                "retry_scope": "none"
+              },
+              "stage": "identify"
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 1,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            }
+          ],
+          "producer_downloads": 0
+        }
+      },
+      "s6_over_limit_deadline_and_request_limits": {
+        "deadline": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "upstream_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "upstream_error",
+              "reason": "company-wiki source query exceeded its deadline budget",
+              "retryable": true,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "query",
+                "code": "producer_deadline_exceeded",
+                "provider_started": null,
+                "usage_complete": null,
+                "retry_scope": "caller_decision"
+              }
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 2,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "25d314b32543dfb0534d8d3ae35ceb03e98bd2f239bf0360d24128839a86ab4d",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        },
+        "invalid_limits": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "request_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "request_error",
+              "reason": "invalid acquisition_limits.max_bytes",
+              "retryable": false,
+              "request_diagnostic": {
+                "schema_version": "filing-request-diagnostic/1",
+                "reason": "acquisition_limits_invalid",
+                "field_path": "acquisition_limits.max_bytes"
+              }
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 0,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [],
+          "calls": [],
+          "producer_downloads": 0
+        }
+      },
+      "s7_local_prepare_budget_is_visible_and_blocks_download": {
+        "result": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "upstream_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "upstream_error",
+              "reason": "local source preparation unavailable: budget_exceeded",
+              "retryable": true,
+              "producer_exit_code": 1,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "local_prepare",
+                "code": "budget_exceeded",
+                "provider_started": false,
+                "usage_complete": true,
+                "retry_scope": "none"
+              },
+              "stage": "local_prepare"
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 3,
+            "downloads": 0,
+            "local_preparation_observation": {
+              "schema_version": "filing-local-preparation-observation/1",
+              "usage_scope": "local_original_verification",
+              "status": "unavailable",
+              "reason": "budget_exceeded",
+              "blocks_download": true,
+              "operations": [
+                {
+                  "status": "recorded",
+                  "assertion_id": "assertion-fixture",
+                  "restore_audit_id": null
+                }
+              ],
+              "diagnostics": [
+                {
+                  "document_id": "urn:company-wiki:document:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                  "reason": "local_original_missing",
+                  "status": "unavailable"
+                }
+              ],
+              "local_read_limits": {
+                "max_candidates": 64,
+                "max_bytes": 134217728,
+                "timeout_seconds": "<remaining>"
+              },
+              "local_io_usage": null
+            }
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query",
+            "local_prepare"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "25d314b32543dfb0534d8d3ae35ceb03e98bd2f239bf0360d24128839a86ab4d",
+              "subcommand": null
+            },
+            {
+              "argv": [
+                "--request",
+                "-"
+              ],
+              "operation": "local_prepare",
+              "stdin": {
+                "limits": {
+                  "max_bytes": 134217728,
+                  "max_candidates": 64,
+                  "timeout_seconds": "<remaining>"
+                },
+                "schema_version": "local-source-prepare-request/1",
+                "source_request": {
+                  "allow_download": false,
+                  "as_of_date": "2026-07-18",
+                  "document_kind": "annual_report",
+                  "entity": "Advanced Micro Devices, Inc.",
+                  "fiscal_year": 2025,
+                  "market": "US",
+                  "mode": "exact",
+                  "schema_version": "1.0",
+                  "security_id": "AMD"
+                }
+              },
+              "stdin_sha256": "normalised:258fe75d8046ef962f0306d683d06cc84ef95173ef5ba17530cded1920bac227",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        }
+      },
+      "s8_transcript_chain_keeps_bounded_request_and_original_sha": {
+        "result": {
+          "exit": 0,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_candidate",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_candidate",
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "source_id": "urn:company-wiki:source:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "content_sha256": "8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "byte_size": 29,
+                "mime_type": "application/pdf"
+              },
+              "byte_verification": "pending_verified_open",
+              "document_kind": "annual_report",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "resolution_outcome": "reused_existing",
+              "download_events": 0
+            },
+            "transcript": {
+              "status": "downloaded",
+              "retryable": false,
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "source_id": "urn:company-wiki:source:sha256:93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "content_sha256": "93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "byte_size": 78,
+                "mime_type": "application/json"
+              },
+              "provider": "fmp",
+              "fiscal_year": 2026,
+              "fiscal_quarter": 3,
+              "provider_document_id": "fmp:AMD:2026:Q3",
+              "call_date": "2026-07-22",
+              "publication_date": null,
+              "as_of_cutoff_verified": false,
+              "provider_calls": 1,
+              "provider_requests": 1,
+              "provider_response_bytes": 78,
+              "provider_usage_complete": true
+            },
+            "calls": 5,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query",
+            "query",
+            "et_tool",
+            "transcript_import",
+            "open"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "25d314b32543dfb0534d8d3ae35ceb03e98bd2f239bf0360d24128839a86ab4d",
+              "subcommand": null
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "investor_call_transcript",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_period": "Q3",
+                "fiscal_year": 2026,
+                "form_type": null,
+                "language": null,
+                "market": "US",
+                "mode": "exact",
+                "provider": null,
+                "provider_document_id": null,
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "dc4fd3271f16639c926ac426df139a2e4ef8cc3186c57d4fd9602724735028d8",
+              "subcommand": null
+            },
+            {
+              "argv": [
+                "--request-stdin",
+                "--include-source-payload",
+                "--report-usage"
+              ],
+              "has_fmp_key": false,
+              "has_fmp_key_file": false,
+              "operation": "et_tool",
+              "stdin": {
+                "as_of_date": "2026-07-18",
+                "download_authorized": true,
+                "exchange": "nasdaq",
+                "fiscal_quarter": 3,
+                "fiscal_year": 2026,
+                "max_body_bytes": 1000000,
+                "max_cost_usd": "0.00",
+                "max_response_bytes": 1000000,
+                "provider": "fmp",
+                "request_id": "urn:company-wiki:source-request:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schema_version": "earnings-transcript-request/1",
+                "ticker": "AMD",
+                "timeout_seconds": 10
+              }
+            },
+            {
+              "argv": [
+                "--max-original-bytes",
+                "1000000",
+                "--max-envelope-bytes",
+                "20097152"
+              ],
+              "operation": "transcript_import",
+              "stdin": {
+                "candidate": {
+                  "adapter_payload_json": "{\"exchange\":\"NASDAQ\",\"market\":\"US\",\"security_id\":\"AMD\"}",
+                  "amended": false,
+                  "candidate_id": "fmp:AMD:2026:Q3",
+                  "document_kind": "investor_call_transcript",
+                  "entity": "Advanced Micro Devices, Inc.",
+                  "etag": null,
+                  "filing_date": null,
+                  "fiscal_period": "Q3",
+                  "fiscal_year": 2026,
+                  "form_type": null,
+                  "language": null,
+                  "last_modified": null,
+                  "market": "US",
+                  "provider": "fmp",
+                  "provider_document_id": "fmp:AMD:2026:Q3",
+                  "remote_size": null,
+                  "schema_version": "1.0",
+                  "source_url": "https://example.test/transcripts/amd",
+                  "title": "AMD fixture earnings call transcript"
+                },
+                "schema_version": "company-wiki-transcript-import-request/2",
+                "source_request": {
+                  "allow_download": true,
+                  "as_of_date": "2026-07-18",
+                  "document_kind": "investor_call_transcript",
+                  "entity": "Advanced Micro Devices, Inc.",
+                  "fiscal_period": "Q3",
+                  "fiscal_year": 2026,
+                  "form_type": null,
+                  "language": null,
+                  "market": "US",
+                  "mode": "exact",
+                  "provider": null,
+                  "provider_document_id": null,
+                  "schema_version": "1.0",
+                  "security_id": "AMD"
+                },
+                "transcript_result": {
+                  "adapter_name": "fixture-transcript-tool",
+                  "adapter_version": "1.0.0",
+                  "as_of_cutoff_verified": false,
+                  "as_of_date": "2026-07-18",
+                  "call_date": "2026-07-22",
+                  "canonical_content_sha256": "93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                  "content_bytes": 78,
+                  "effective_url": "https://example.test/transcripts/amd",
+                  "exchange": "nasdaq",
+                  "extraction_version": "fixture/1",
+                  "fiscal_period": "2026-Q3",
+                  "http_status": 200,
+                  "provider": "fmp",
+                  "provider_document_id": "fmp:AMD:2026:Q3",
+                  "provider_payload_base64": "eyJzeW1ib2wiOiJBTUQiLCJwZXJpb2QiOiJRMyIsInllYXIiOjIwMjYsImNvbnRlbnQiOiJmaXh0dXJlIHRyYW5zY3JpcHQgYm9keSJ9",
+                  "provider_payload_encoding": "base64",
+                  "provider_payload_mime_type": "application/json",
+                  "provider_payload_sha256": "93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                  "publication_date": null,
+                  "request_id": "urn:company-wiki:source-request:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "retrieved_at": "2026-11-12T00:00:00Z",
+                  "schema_version": "earnings-transcript-result/2",
+                  "source_url": "https://example.test/transcripts/amd",
+                  "status": "fetched",
+                  "ticker": "AMD",
+                  "title": "AMD fixture earnings call transcript"
+                }
+              },
+              "stdin_sha256": "8cdc013caf28e52c365cd5d920e342f55e0ec7375722373bb1d01b3457c78fa2",
+              "subcommand": null
+            },
+            {
+              "argv": [
+                "--document-id",
+                "urn:company-wiki:document:sha256:93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "--source-id",
+                "urn:company-wiki:source:sha256:93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "--content-sha256",
+                "93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "--purpose",
+                "preview",
+                "--include-canonical-identity"
+              ],
+              "operation": "open",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        }
+      }
+    },
+    "checkout-entry": {
+      "s1_reuse_only_is_zero_download": {
+        "result": {
+          "exit": 0,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_candidate",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_candidate",
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "source_id": "urn:company-wiki:source:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "content_sha256": "8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "byte_size": 29,
+                "mime_type": "application/pdf"
+              },
+              "byte_verification": "pending_verified_open",
+              "document_kind": "annual_report",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "resolution_outcome": "reused_existing",
+              "download_events": 0
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 2,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "25d314b32543dfb0534d8d3ae35ceb03e98bd2f239bf0360d24128839a86ab4d",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        }
+      },
+      "s3_explicit_miss_downloads_once_then_reuses": {
+        "first": {
+          "exit": 0,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_candidate",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_candidate",
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "source_id": "urn:company-wiki:source:sha256:21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "content_sha256": "21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "byte_size": 25,
+                "mime_type": "application/pdf"
+              },
+              "byte_verification": "pending_verified_open",
+              "document_kind": "quarterly_report",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "resolution_outcome": "downloaded_new",
+              "download_events": 1
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 2,
+            "downloads": 1
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "catalog:ensure"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [
+                "ensure",
+                "--entity",
+                "Advanced Micro Devices, Inc.",
+                "--document-kind",
+                "quarterly_report",
+                "--as-of-date",
+                "2026-07-18",
+                "--market",
+                "US",
+                "--security-id",
+                "AMD",
+                "--fiscal-year",
+                "2025",
+                "--mode",
+                "exact",
+                "--max-download-bytes",
+                "5000000",
+                "--max-download-seconds",
+                "30",
+                "--max-download-cost-usd",
+                "1.00",
+                "--source-ref-v2",
+                "--allow-download"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "ensure"
+            }
+          ],
+          "producer_downloads": 1
+        },
+        "second": {
+          "exit": 0,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_candidate",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_candidate",
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "source_id": "urn:company-wiki:source:sha256:21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "content_sha256": "21b5d84af194989277db02c8b5802643f6639bd34fec019123112e15b2be70e8",
+                "byte_size": 25,
+                "mime_type": "application/pdf"
+              },
+              "byte_verification": "pending_verified_open",
+              "document_kind": "quarterly_report",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "resolution_outcome": "reused_existing",
+              "download_events": 0
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 2,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "quarterly_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "6bb283a6f467cca799e1ef2b6398d81880240256079647eaeae775f65c37087b",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 1
+        }
+      },
+      "s4_wrong_period_identity_and_ambiguity_reuse_nothing": {
+        "wrong_period": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_blocked",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 1999,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_blocked",
+              "reason": "local source preparation blocked: local_metadata_gap",
+              "retryable": false,
+              "producer_exit_code": 0,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "local_prepare",
+                "code": "local_metadata_gap",
+                "provider_started": false,
+                "usage_complete": true,
+                "retry_scope": "none"
+              },
+              "stage": "local_prepare"
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 3,
+            "downloads": 0,
+            "local_preparation_observation": {
+              "schema_version": "filing-local-preparation-observation/1",
+              "usage_scope": "local_original_verification",
+              "status": "blocked",
+              "reason": "local_metadata_gap",
+              "blocks_download": true,
+              "operations": [],
+              "diagnostics": [],
+              "local_read_limits": {
+                "max_candidates": 64,
+                "max_bytes": 134217728,
+                "timeout_seconds": "<remaining>"
+              },
+              "local_io_usage": null
+            }
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query",
+            "local_prepare"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 1999,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "c67ab95bf71b3fd82d250b4bed5a12e03b46716396ef7dc591c3e3d9013cd1ce",
+              "subcommand": null
+            },
+            {
+              "argv": [
+                "--request",
+                "-"
+              ],
+              "operation": "local_prepare",
+              "stdin": {
+                "limits": {
+                  "max_bytes": 134217728,
+                  "max_candidates": 64,
+                  "timeout_seconds": "<remaining>"
+                },
+                "schema_version": "local-source-prepare-request/1",
+                "source_request": {
+                  "allow_download": false,
+                  "as_of_date": "2026-07-18",
+                  "document_kind": "annual_report",
+                  "entity": "Advanced Micro Devices, Inc.",
+                  "fiscal_year": 1999,
+                  "market": "US",
+                  "mode": "exact",
+                  "schema_version": "1.0",
+                  "security_id": "AMD"
+                }
+              },
+              "stdin_sha256": "normalised:b8426b4afc6d3f84244b6cafc10ed3098737a9bc42dd1af569f4502e8b2c6272",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        },
+        "ambiguous": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "identity_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "identity_error",
+              "reason": "company identity is not uniquely resolved: ambiguous / multiple_verified_exact_identities",
+              "retryable": false,
+              "stage": "identify",
+              "candidates": [
+                {
+                  "canonical_name": "Advanced Micro Devices, Inc.",
+                  "market": "US",
+                  "exchange": "NASDAQ",
+                  "ticker": "AMD",
+                  "security_id": "AMD",
+                  "match_basis": "ticker",
+                  "matched_value": "AMD",
+                  "source_name": "SEC",
+                  "source_url": "https://www.sec.gov/files/company_tickers.json",
+                  "source_record_id": "urn:company-wiki:security:US:AMD",
+                  "verified": true,
+                  "active": true
+                },
+                {
+                  "canonical_name": "Advanced Micro Devices Holdings, Inc.",
+                  "market": "US",
+                  "exchange": "NASDAQ",
+                  "ticker": "AMDH",
+                  "security_id": "AMDH",
+                  "match_basis": "ticker",
+                  "matched_value": "AMDB",
+                  "source_name": "SEC",
+                  "source_url": "https://www.sec.gov/files/company_tickers.json",
+                  "source_record_id": "urn:company-wiki:security:US:AMDH",
+                  "verified": true,
+                  "active": true
+                }
+              ],
+              "hint": "identity is ambiguous; disambiguate by adding market/exchange or by using a specific ticker in company_query"
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 1,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            }
+          ],
+          "producer_downloads": 0
+        }
+      },
+      "s5_truncation_is_an_explainable_machine_error": {
+        "over_cap": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "upstream_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "upstream_error",
+              "reason": "company-wiki identify exceeded the output byte cap",
+              "retryable": true,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "identify",
+                "code": "producer_output_exceeded",
+                "provider_started": null,
+                "usage_complete": null,
+                "retry_scope": "caller_decision"
+              },
+              "stage": "identify",
+              "attempts": 1
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 1,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            }
+          ],
+          "producer_downloads": 0
+        },
+        "truncated_json": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "fatal",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "fatal",
+              "reason": "company-wiki identify stdout is not JSON",
+              "retryable": false,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "identify",
+                "code": "invalid_producer_schema",
+                "provider_started": null,
+                "usage_complete": null,
+                "retry_scope": "none"
+              },
+              "stage": "identify"
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 1,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            }
+          ],
+          "producer_downloads": 0
+        }
+      },
+      "s6_over_limit_deadline_and_request_limits": {
+        "deadline": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "upstream_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "upstream_error",
+              "reason": "company-wiki source query exceeded its deadline budget",
+              "retryable": true,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "query",
+                "code": "producer_deadline_exceeded",
+                "provider_started": null,
+                "usage_complete": null,
+                "retry_scope": "caller_decision"
+              }
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 2,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "25d314b32543dfb0534d8d3ae35ceb03e98bd2f239bf0360d24128839a86ab4d",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        },
+        "invalid_limits": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "request_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "request_error",
+              "reason": "invalid acquisition_limits.max_bytes",
+              "retryable": false,
+              "request_diagnostic": {
+                "schema_version": "filing-request-diagnostic/1",
+                "reason": "acquisition_limits_invalid",
+                "field_path": "acquisition_limits.max_bytes"
+              }
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 0,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [],
+          "calls": [],
+          "producer_downloads": 0
+        }
+      },
+      "s7_local_prepare_budget_is_visible_and_blocks_download": {
+        "result": {
+          "exit": 2,
+          "out": {
+            "schema_version": "2.0",
+            "status": "upstream_error",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "upstream_error",
+              "reason": "local source preparation unavailable: budget_exceeded",
+              "retryable": true,
+              "producer_exit_code": 1,
+              "upstream_cause": {
+                "schema_version": "filing-upstream-cause/1",
+                "operation": "local_prepare",
+                "code": "budget_exceeded",
+                "provider_started": false,
+                "usage_complete": true,
+                "retry_scope": "none"
+              },
+              "stage": "local_prepare"
+            },
+            "transcript": {
+              "status": "not_requested",
+              "retryable": false
+            },
+            "calls": 3,
+            "downloads": 0,
+            "local_preparation_observation": {
+              "schema_version": "filing-local-preparation-observation/1",
+              "usage_scope": "local_original_verification",
+              "status": "unavailable",
+              "reason": "budget_exceeded",
+              "blocks_download": true,
+              "operations": [
+                {
+                  "status": "recorded",
+                  "assertion_id": "assertion-fixture",
+                  "restore_audit_id": null
+                }
+              ],
+              "diagnostics": [
+                {
+                  "document_id": "urn:company-wiki:document:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                  "reason": "local_original_missing",
+                  "status": "unavailable"
+                }
+              ],
+              "local_read_limits": {
+                "max_candidates": 64,
+                "max_bytes": 134217728,
+                "timeout_seconds": "<remaining>"
+              },
+              "local_io_usage": null
+            }
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query",
+            "local_prepare"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "25d314b32543dfb0534d8d3ae35ceb03e98bd2f239bf0360d24128839a86ab4d",
+              "subcommand": null
+            },
+            {
+              "argv": [
+                "--request",
+                "-"
+              ],
+              "operation": "local_prepare",
+              "stdin": {
+                "limits": {
+                  "max_bytes": 134217728,
+                  "max_candidates": 64,
+                  "timeout_seconds": "<remaining>"
+                },
+                "schema_version": "local-source-prepare-request/1",
+                "source_request": {
+                  "allow_download": false,
+                  "as_of_date": "2026-07-18",
+                  "document_kind": "annual_report",
+                  "entity": "Advanced Micro Devices, Inc.",
+                  "fiscal_year": 2025,
+                  "market": "US",
+                  "mode": "exact",
+                  "schema_version": "1.0",
+                  "security_id": "AMD"
+                }
+              },
+              "stdin_sha256": "normalised:258fe75d8046ef962f0306d683d06cc84ef95173ef5ba17530cded1920bac227",
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        }
+      },
+      "s8_transcript_chain_keeps_bounded_request_and_original_sha": {
+        "result": {
+          "exit": 0,
+          "out": {
+            "schema_version": "2.0",
+            "status": "source_candidate",
+            "request_period": {
+              "mode": "exact",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "as_of_date": "2026-07-18"
+            },
+            "filing": {
+              "status": "source_candidate",
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "source_id": "urn:company-wiki:source:sha256:8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "content_sha256": "8373faed968684e6568203cc7a1c43b3819f840437eb3f2d770cbc32d35572f3",
+                "byte_size": 29,
+                "mime_type": "application/pdf"
+              },
+              "byte_verification": "pending_verified_open",
+              "document_kind": "annual_report",
+              "fiscal_year": 2025,
+              "fiscal_period": null,
+              "resolution_outcome": "reused_existing",
+              "download_events": 0
+            },
+            "transcript": {
+              "status": "downloaded",
+              "retryable": false,
+              "source_ref": {
+                "schema_version": "2.0",
+                "document_id": "urn:company-wiki:document:sha256:93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "source_id": "urn:company-wiki:source:sha256:93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "content_sha256": "93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "byte_size": 78,
+                "mime_type": "application/json"
+              },
+              "provider": "fmp",
+              "fiscal_year": 2026,
+              "fiscal_quarter": 3,
+              "provider_document_id": "fmp:AMD:2026:Q3",
+              "call_date": "2026-07-22",
+              "publication_date": null,
+              "as_of_cutoff_verified": false,
+              "provider_calls": 1,
+              "provider_requests": 1,
+              "provider_response_bytes": 78,
+              "provider_usage_complete": true
+            },
+            "calls": 5,
+            "downloads": 0
+          },
+          "stderr": "",
+          "ops": [
+            "catalog:identify",
+            "query",
+            "query",
+            "et_tool",
+            "transcript_import",
+            "open"
+          ],
+          "calls": [
+            {
+              "argv": [
+                "identify",
+                "--query",
+                "AMD",
+                "--market",
+                "US"
+              ],
+              "operation": "catalog",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": "identify"
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "annual_report",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_year": 2025,
+                "market": "US",
+                "mode": "exact",
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "25d314b32543dfb0534d8d3ae35ceb03e98bd2f239bf0360d24128839a86ab4d",
+              "subcommand": null
+            },
+            {
+              "argv": [],
+              "operation": "query",
+              "stdin": {
+                "allow_download": false,
+                "as_of_date": "2026-07-18",
+                "document_kind": "investor_call_transcript",
+                "entity": "Advanced Micro Devices, Inc.",
+                "fiscal_period": "Q3",
+                "fiscal_year": 2026,
+                "form_type": null,
+                "language": null,
+                "market": "US",
+                "mode": "exact",
+                "provider": null,
+                "provider_document_id": null,
+                "schema_version": "1.0",
+                "security_id": "AMD"
+              },
+              "stdin_sha256": "dc4fd3271f16639c926ac426df139a2e4ef8cc3186c57d4fd9602724735028d8",
+              "subcommand": null
+            },
+            {
+              "argv": [
+                "--request-stdin",
+                "--include-source-payload",
+                "--report-usage"
+              ],
+              "has_fmp_key": false,
+              "has_fmp_key_file": false,
+              "operation": "et_tool",
+              "stdin": {
+                "as_of_date": "2026-07-18",
+                "download_authorized": true,
+                "exchange": "nasdaq",
+                "fiscal_quarter": 3,
+                "fiscal_year": 2026,
+                "max_body_bytes": 1000000,
+                "max_cost_usd": "0.00",
+                "max_response_bytes": 1000000,
+                "provider": "fmp",
+                "request_id": "urn:company-wiki:source-request:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schema_version": "earnings-transcript-request/1",
+                "ticker": "AMD",
+                "timeout_seconds": 10
+              }
+            },
+            {
+              "argv": [
+                "--max-original-bytes",
+                "1000000",
+                "--max-envelope-bytes",
+                "20097152"
+              ],
+              "operation": "transcript_import",
+              "stdin": {
+                "candidate": {
+                  "adapter_payload_json": "{\"exchange\":\"NASDAQ\",\"market\":\"US\",\"security_id\":\"AMD\"}",
+                  "amended": false,
+                  "candidate_id": "fmp:AMD:2026:Q3",
+                  "document_kind": "investor_call_transcript",
+                  "entity": "Advanced Micro Devices, Inc.",
+                  "etag": null,
+                  "filing_date": null,
+                  "fiscal_period": "Q3",
+                  "fiscal_year": 2026,
+                  "form_type": null,
+                  "language": null,
+                  "last_modified": null,
+                  "market": "US",
+                  "provider": "fmp",
+                  "provider_document_id": "fmp:AMD:2026:Q3",
+                  "remote_size": null,
+                  "schema_version": "1.0",
+                  "source_url": "https://example.test/transcripts/amd",
+                  "title": "AMD fixture earnings call transcript"
+                },
+                "schema_version": "company-wiki-transcript-import-request/2",
+                "source_request": {
+                  "allow_download": true,
+                  "as_of_date": "2026-07-18",
+                  "document_kind": "investor_call_transcript",
+                  "entity": "Advanced Micro Devices, Inc.",
+                  "fiscal_period": "Q3",
+                  "fiscal_year": 2026,
+                  "form_type": null,
+                  "language": null,
+                  "market": "US",
+                  "mode": "exact",
+                  "provider": null,
+                  "provider_document_id": null,
+                  "schema_version": "1.0",
+                  "security_id": "AMD"
+                },
+                "transcript_result": {
+                  "adapter_name": "fixture-transcript-tool",
+                  "adapter_version": "1.0.0",
+                  "as_of_cutoff_verified": false,
+                  "as_of_date": "2026-07-18",
+                  "call_date": "2026-07-22",
+                  "canonical_content_sha256": "93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                  "content_bytes": 78,
+                  "effective_url": "https://example.test/transcripts/amd",
+                  "exchange": "nasdaq",
+                  "extraction_version": "fixture/1",
+                  "fiscal_period": "2026-Q3",
+                  "http_status": 200,
+                  "provider": "fmp",
+                  "provider_document_id": "fmp:AMD:2026:Q3",
+                  "provider_payload_base64": "eyJzeW1ib2wiOiJBTUQiLCJwZXJpb2QiOiJRMyIsInllYXIiOjIwMjYsImNvbnRlbnQiOiJmaXh0dXJlIHRyYW5zY3JpcHQgYm9keSJ9",
+                  "provider_payload_encoding": "base64",
+                  "provider_payload_mime_type": "application/json",
+                  "provider_payload_sha256": "93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                  "publication_date": null,
+                  "request_id": "urn:company-wiki:source-request:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "retrieved_at": "2026-11-12T00:00:00Z",
+                  "schema_version": "earnings-transcript-result/2",
+                  "source_url": "https://example.test/transcripts/amd",
+                  "status": "fetched",
+                  "ticker": "AMD",
+                  "title": "AMD fixture earnings call transcript"
+                }
+              },
+              "stdin_sha256": "8cdc013caf28e52c365cd5d920e342f55e0ec7375722373bb1d01b3457c78fa2",
+              "subcommand": null
+            },
+            {
+              "argv": [
+                "--document-id",
+                "urn:company-wiki:document:sha256:93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "--source-id",
+                "urn:company-wiki:source:sha256:93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "--content-sha256",
+                "93c89a8219dc527a58386cf3c4f75e6caa11cb2347a18c7382828e308ee161f9",
+                "--purpose",
+                "preview",
+                "--include-canonical-identity"
+              ],
+              "operation": "open",
+              "stdin": null,
+              "stdin_sha256": null,
+              "subcommand": null
+            }
+          ],
+          "producer_downloads": 0
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "scenario": "v1_allow_download_quarterly",
+  "request": {
+    "schema_version": "1.1",
+    "company_query": "宁德时代",
+    "market": "CN",
+    "document_kind": "quarterly_report",
+    "fiscal_year": 2024,
+    "as_of_date": "2026-07-31"
+  },
+  "extra_args": [
+    "--allow-download"
+  ],
+  "timeout": 60.0,
+  "exit_code": 2,
+  "stdout": {
+    "schema_version": "1.1",
+    "status": "fatal",
+    "error": "company-wiki identify exited 1",
+    "error_code": "fatal",
+    "retryable": false,
+    "stage": "identify",
+    "attempts": 1,
+    "upstream_cause": {
+      "schema_version": "filing-upstream-cause/1",
+      "operation": "identify",
+      "code": "unknown",
+      "provider_started": null,
+      "usage_complete": null,
+      "retry_scope": "none"
+    },
+    "calls": 1,
+    "downloads": 0
+  },
+  "stderr": ""
+}

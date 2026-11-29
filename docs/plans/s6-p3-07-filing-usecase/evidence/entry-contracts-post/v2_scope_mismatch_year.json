@@ -1,0 +1,93 @@
+{
+  "scenario": "v2_scope_mismatch_year",
+  "request": {
+    "schema_version": "2.0",
+    "company_query": "宁德时代",
+    "market": "CN",
+    "document_kind": "annual_report",
+    "mode": "exact",
+    "fiscal_year": 1999,
+    "as_of_date": "2026-07-31",
+    "filing_intent": "reuse_only"
+  },
+  "extra_args": [],
+  "timeout": 60.0,
+  "exit_code": 2,
+  "stdout": {
+    "schema_version": "2.0",
+    "status": "source_blocked",
+    "request_period": {
+      "mode": "exact",
+      "fiscal_year": 1999,
+      "fiscal_period": null,
+      "as_of_date": "2026-07-31"
+    },
+    "filing": {
+      "status": "source_blocked",
+      "reason": "local source preparation blocked: local_metadata_gap",
+      "retryable": false,
+      "producer_exit_code": 0,
+      "upstream_cause": {
+        "schema_version": "filing-upstream-cause/1",
+        "operation": "local_prepare",
+        "code": "local_metadata_gap",
+        "provider_started": false,
+        "usage_complete": true,
+        "retry_scope": "none"
+      },
+      "stage": "local_prepare"
+    },
+    "transcript": {
+      "status": "not_requested",
+      "retryable": false
+    },
+    "calls": 3,
+    "downloads": 0,
+    "local_preparation_observation": {
+      "schema_version": "filing-local-preparation-observation/1",
+      "usage_scope": "local_original_verification",
+      "status": "blocked",
+      "reason": "local_metadata_gap",
+      "blocks_download": true,
+      "operations": [
+        {
+          "schema_version": "local-read-budget/1",
+          "operation": "local_read_budget",
+          "usage_scope": "local_original_verification",
+          "phase": "original_read",
+          "reason": "local_metadata_gap",
+          "limits": {
+            "max_candidates": 64,
+            "max_bytes": 134217728,
+            "timeout_seconds": 56.76935050000611,
+            "max_discovery_groups": 256,
+            "max_discovery_entries": 4096
+          },
+          "consumed": {
+            "candidates": 1,
+            "charged_read_bytes": 47,
+            "observed_charge_bytes": 47,
+            "discovery_groups": 0,
+            "discovery_entries": 5,
+            "elapsed_seconds": 0.129193
+          },
+          "triggered_bound": null
+        }
+      ],
+      "diagnostics": [
+        {
+          "document_id": "urn:company-wiki:document:sha256:8e316909f69ac3a6e54948163e9c952dbcfacdfb648ca4619fd51251f8c82d63",
+          "reason": "local_original_unreadable",
+          "status": "blocked"
+        }
+      ],
+      "local_read_limits": {
+        "max_candidates": 64,
+        "max_bytes": 134217728,
+        "timeout_seconds": 56.76935050000611
+      },
+      "local_io_usage": null
+    }
+  },
+  "stderr": ""
+}

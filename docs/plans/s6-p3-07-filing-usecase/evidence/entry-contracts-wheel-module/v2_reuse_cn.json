@@ -1,0 +1,50 @@
+{
+  "scenario": "v2_reuse_cn",
+  "request": {
+    "schema_version": "2.0",
+    "company_query": "宁德时代",
+    "market": "CN",
+    "document_kind": "annual_report",
+    "mode": "exact",
+    "fiscal_year": 2024,
+    "as_of_date": "2026-07-31",
+    "filing_intent": "reuse_only"
+  },
+  "extra_args": [],
+  "timeout": 60.0,
+  "exit_code": 0,
+  "stdout": {
+    "schema_version": "2.0",
+    "status": "source_candidate",
+    "request_period": {
+      "mode": "exact",
+      "fiscal_year": 2024,
+      "fiscal_period": null,
+      "as_of_date": "2026-07-31"
+    },
+    "filing": {
+      "status": "source_candidate",
+      "source_ref": {
+        "byte_size": 47,
+        "content_sha256": "8e316909f69ac3a6e54948163e9c952dbcfacdfb648ca4619fd51251f8c82d63",
+        "document_id": "urn:company-wiki:document:sha256:8e316909f69ac3a6e54948163e9c952dbcfacdfb648ca4619fd51251f8c82d63",
+        "mime_type": "application/pdf",
+        "schema_version": "2.0",
+        "source_id": "urn:company-wiki:source:sha256:8e316909f69ac3a6e54948163e9c952dbcfacdfb648ca4619fd51251f8c82d63"
+      },
+      "byte_verification": "pending_verified_open",
+      "document_kind": "annual_report",
+      "fiscal_year": 2024,
+      "fiscal_period": null,
+      "resolution_outcome": "reused_existing",
+      "download_events": 0
+    },
+    "transcript": {
+      "status": "not_requested",
+      "retryable": false
+    },
+    "calls": 2,
+    "downloads": 0
+  },
+  "stderr": ""
+}

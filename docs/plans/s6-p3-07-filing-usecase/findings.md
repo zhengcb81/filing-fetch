@@ -1,0 +1,152 @@
+# Findings: s6-p3-07-filing-usecase
+
+## 2026-11-29 依赖与合同事实
+
+### fetch_filing.py 结构（2098 行，a2c2fc5）
+- **传输/重试**（adapter 候选）：`_run_company_wiki_json`(L218) 有界传输+错误分类；
+  `_run_company_wiki_json_retry`(L360) catalog_locked/busy/db_timeout 抖动指数退避
+  (5s×2 cap60s ±20%)，deadline 有界；`_classify_wiki_error`→ff_provider_cause.classify_stderr。
+- **领域解释**（domain 候选，纯函数零 I/O）：
+  - 身份：`_resolved_company_identity`(L450) strict 字段校验 verified+active+market∈{CN,HK,US}；
+    `_resolved_source_identity`(L508) issuer 语义折叠（全部 exact+同 issuer_link_id+同 market）；
+    `_same_issuer_identity`(L593)；`_candidate_company_identity`(L646) 投影。
+  - 请求：`_command_arguments`(L155) `_identity_arguments`(L204) `_limit_arguments`(L130)；
+    `_download_intent`(L1367) v2 filing_intent 为准、--allow-download 只能确认不能矛盾；
+    `_use_source_query`(L1359) source_ref_v2&&!download&&mode!=latest_as_of；
+    `_has_acquisition_identity`(L1234) listing/issuer 判定；
+    `_source_query_request`(L650) 投影 _QUERY_REQUEST_FIELDS + schema 1.1/1.0 + allow_download=False。
+  - CWP 结果解释：`_validated_operation`(L975) + `_validated_operation_candidates`(L897)
+    （FF-1 候选细节：仅 ambiguous/not_found，≤5，closed 字段集）；
+    `_pathless_operation_gap`(L1103)；`_pathless_operation_handle`(L1150) outcome↔download_events
+    一致性；`_handle_from_resolution`(L1683) legacy handle+policy fence；
+    `_resolution_trace`(L1668)；`_local_preparation_observation_from_operation`(L1060)。
+  - 预算：`filing_operation_deadline`(L1387) min(global, timeout, acquisition_limits)。
+- **编排**（usecase 候选）：`resolve_filing`(L1409) 全流程；`identify_company`(L568)；
+  `_resolve_source_ref_v2`(L1247)；`_run_legacy_filing_command`(L1315)；
+  `_source_query_candidate`(L778)（not_found+reuse_only+prepare_missing→ff_local_source_prepare）；
+  `complete_filing_v2`(L1827)+`_resolve_v2_companion`(L1772)（电话会，gap→not_applicable）。
+- **CLI**：`main`(L1846) @observed_cli("short-filing")；v2→ff_v2_envelope，v1→error_response；
+  退出码 0/1/2（capture_ready/fatal/not reusable）。
+
+### 公开合同（必须逐字保持）
+- v1 成功：{schema_version:"1.1", status:"capture_ready", handle:{...}, calls, downloads}
+- v1 gap（FC-802）：ensure payload status=="gap" → {status:"gap", gap_plan, resolution, ...} 原样透传
+- v1 错误：{schema_version:"1.1", status:<code>, error, error_code, retryable, [candidates+hint],
+  [debug_trace(--debug)], [stage], [attempts], [resolution_trace], [upstream_cause],
+  [acquisition_failure], [request_diagnostic], calls, downloads}
+- v2 成功/失败：ff_v2_envelope.success_envelope/error_envelope（filing/transcript 分块）
+- 退出码：0 成功；1 fatal；2 request/not_found/…（v2 错误一律 2，非 FilingFetchError 意外→1）
+- stats 口径：calls=每次真实 CWP 子进程调用（含重试）；downloads=最终 envelope download_events。
+
+### 约束
+- B34 `filing_contracts.py`/`ff_source_candidate.py` 只读公开调用（卡写入范围明确保护）。
+- ff_process_transport 是共享有界层（stdout/stderr 读取期截断、共享 deadline、进程树收割）——
+  adapter 复用，不复制。
+- ff_job_runner 等经 `from fetch_filing import ...`（函数内延迟导入）——转发器保持模块级名字。
+- CWP 所有权：身份/范围/原字节/hash 归 CWP；FF 只经命令边界消费；不查 SQLite/内部实现。
+- MIME 陷阱：stdout 必须严 UTF-8 解码失败→invalid_producer_schema；物理字段泄漏→upstream_error
+  （ff_pathless_payload.contains_physical_field，acquisition_failure 键除外）。
+
+### 测试基线
+- 需 COMPANY_WIKI_REPO=C:/Temp/s6a/ff37-cwp（钉定 1a62edf1d worktree，临时区，未动主仓）。
+- test_fetch_filing.py 全绿：117 passed, 38 subtests, 41.04s（PYTHONPYCACHEPREFIX=工区内 .pycache）。
+- 补丁 seam：_run_bounded_json/random.uniform/time.sleep/resolve_filing/_source_query_candidate/
+  time(经 patch_filing_clock)。
+
+## 2026-11-29 分层实施事实
+
+### 包位置：`scripts/filing_fetch/`，不是卡片写的 `src/filing_fetch/`（偏离，需总控确认）
+先按卡片放到了 `src/filing_fetch/`，并在转发器里用 `sys.path.insert(0, <repo>/src)` 让旧文件入口找到包。
+全量套件随即暴露四个同源问题，证明这个布局与仓库既有约束不兼容：
+
+1. **AT-08 `path-injection-shim`**（`tests/contract/test_anti_trick_gates.py`）：仓库无条件禁止生产源码调用
+   `sys.path.insert`。换成 `append` 只是绕门禁。
+2. **该门禁只扫 `scripts/**`**：放 `src/` 等于让搬走的用例代码整体退出静态门禁的覆盖。
+3. **`tools/sync_installs_b3.py` 只同步 `scripts/` 与 `references/`**：安装出的 skill 启动即 `ModuleNotFoundError`
+   （`test_literal_cli_three_temporary_targets_preserves_state_and_works_on_repeat` 红）。
+4. **T3 原生工作区只拷贝 `scripts/`**（`ff_t3_native`）：`test_native_short_probe_uses_explicit_jobs_dir` 红。
+
+把包移到 `scripts/filing_fetch/` 后：不需要任何路径垫片；上述四个失败全部消失；安装器、`ff_t3_native`、
+`config_doctor`、`MBFF_RUNTIME_ROOT` 式"已安装运行时"测试都不需要改；ruff/compileall/mypy/coverage 的既有目标
+（`scripts`）自动覆盖包。代价：反欺诈基线需要随代码位置迁移（见下）。
+若总控坚持 `src/`，需要另做"导入根"决定（安装包，或处处配置路径），并改动安装器、CI 工作流、`config_doctor`、T3。
+
+### 包结构（scripts/filing_fetch，19 个文件）
+- `_host.py`（SKILL_ROOT / 默认配置路径）、`_clock.py`（唯一时钟 seam）。
+- `domain/`：`requests`（意图、argv、查询投影）、`identity`、`operations`（CWP operation 解释）、
+  `resolutions`（legacy handle / SourceRef）、`deadlines`、`stats`。零 I/O。
+- `adapters/`：`transport`（有界进程传输、抖动退避、诊断分类）、`catalog`
+  （`CatalogPort` Protocol + `WikiCatalogAdapter` + 模块级兼容入口 `_run_source_query` /
+  `_run_legacy_filing_command`）。
+- `usecases/`：`resolve`（`resolve_filing`、`identify_company`）、`complete`（`complete_filing_v2`）。
+- `cli/`：`short_filing.main`、`console_main`；`__main__.py`。
+- 26 个搬迁函数逐个与原单体做行级对比：18 个 AST 完全一致；其余差异只有三类——
+  `ff_provider_cause.X` 改为按名导入、`time.monotonic/sleep` 改走 `_clock.time`、
+  adapter 方法通过 `self.root` 与 `transport.<name>` 属性访问。`main` 与 `resolve_filing` 函数体为
+  逐字搬迁（未单独做行级 diff，由 11 束冻结契约与 117 个单测约束）。
+
+### 测试 seam 迁移（22 个测试文件 + tests/support）
+真实转发后，补丁必须打在"调用时读取该名字的模块"上。迁移映射：
+
+| 旧目标 | 新目标 | 读取者 |
+|---|---|---|
+| `fetch_filing._run_bounded_json` | `filing_fetch.adapters.transport._run_bounded_json` | transport / catalog |
+| `fetch_filing._run_company_wiki_json_retry` | `filing_fetch.adapters.transport._run_company_wiki_json_retry` | `WikiCatalogAdapter.run_json_retry` |
+| `fetch_filing.time.sleep` / `random.uniform` | `filing_fetch._clock.time.sleep` / `...transport.random.uniform` | 重试环 |
+| `patch_filing_clock` → `fetch_filing.time` | `filing_fetch._clock.time` | 同上 |
+| `fetch_filing.resolve_filing`（包着 `main`） | `filing_fetch.cli.short_filing.resolve_filing` | CLI 组合 |
+| `fetch_filing._resolve_v2_companion` | `filing_fetch.usecases.complete._resolve_v2_companion` | `complete_filing_v2` |
+| `fetch_filing._source_query_candidate` / `_pathless_operation_gap` / `_resolved_company_identity` | `filing_fetch.usecases.resolve.<同名>` | resolve 用例 |
+| `fetch_filing._run_source_query` | `filing_fetch.adapters.catalog.WikiCatalogAdapter.source_query` | catalog port |
+| `fetch_filing.load_company_wiki_root` / `load_connection_root` | `filing_fetch.adapters.catalog.<同名>` | 配置加载 |
+
+有意保留在转发器上的：ff_job 测试里的 `patch("fetch_filing.resolve_filing")`（`ff_job_runner` 调用时
+`from fetch_filing import resolve_filing`，仍有效）和电话会作业测试的两个名字（同理）。
+`test_scripts_never_import_a_sibling_implementation` 原本只扫 `scripts/*.py`（顶层），扩展为同时扫描
+`scripts/filing_fetch/**/*.py`，规则本身不变。
+
+### 一条规则两个入口
+`test_job_and_v2_cli_share_one_effective_deadline` 原来一个桩同时挡住作业引擎和 CLI；分层后两个真实入口
+各自读名字，测试把同一个桩同时打到两处，断言不变。
+
+### 反欺诈基线迁移（tests/contract/ratchet_baseline.json）
+`evidence/relocate_ratchet_baseline.py` 做三方对照（保存的基线 / 基线提交 a2c2fc5 的实际扫描 / 工作区扫描），
+只有"本次改动造成的差异全是已接受条目的路径迁移"时才写入。实测：
+- 迁移的发现：AT-06 延迟导入 5 个信号（`ff_local_source_prepare` → adapters/catalog；`ff_v2_envelope` 3 处 →
+  cli/short_filing ×2、usecases/complete ×1；`transcript_companion`、`transcript_tool_transport` → usecases/complete）。
+- 迁移的常量形状 9 个，摘要不变；清单 46 → 65（19 个包文件）。
+- 干跑曾报出一条真正新增的发现（`console_main` 里的函数内导入 `cli_exit`）——改代码修掉，而不是接受。
+- 写入采用最小改动：只改被移动条目的路径，清单加包文件。
+- 既有漂移（不是本次造成，未处理）：保存的基线相对 a2c2fc5 有 18 条过期发现、6 个常量形状落后。
+
+### 入口文件名断言迁移
+`tests/test_s6_p2_runtime_observability.py::test_cli_argument_failure_is_a_single_safe_owner_occurrence`
+断言诊断栈帧含实现参数解析的入口文件。fetch_filing 的入口实现移到 `short_filing.py`，
+测试用 `OWNER_ENTRY_FILE` 映射保持同一条规则在新入口上检验；其他命令不变。
+
+### wheel 部署约束（需报总控）
+既有"路径式"部署配置（`company_wiki_root`）用 **FF 自己的解释器** 启动 CWP
+（`sys.executable -m company_wiki.source_catalog.cli`，见 `scripts/ff_company_wiki_connection.command_for`）。
+装进干净 venv 的 wheel 因此无法服务这条路由：CWP 子进程因缺少自身依赖退出，FF 报 `fatal`、零下载。
+证据：`evidence/entry-contracts-wheel-console-bare-venv/`（9/11 DIFF）；直接复现：
+`<venv>/Scripts/python.exe -c "import sys; sys.path.insert(0, '<cwp>/src'); import company_wiki.source_catalog.cli"`
+→ `ModuleNotFoundError: No module named 'yaml'`。装进能运行 company-wiki 的解释器
+（本机为 `--system-site-packages` venv）后 11/11 相等。显式 `connection.commands` 部署不受影响
+（回环夹具 7 场景全过）。这不是分层造成的；旧文件入口用同一解释器跑结果相同。
+
+### 副作用计数（如实）
+重构中曾三次因补丁点未迁完而让桩失效、走了真实代码，对默认配置指向的生产 company-wiki 目录发起过
+只读目录库调用（`identify` / `resolve`，均无 `--allow-download`）：
+1. Phase 2 探针 B 的第一版（未传沙箱配置）——1 次 identify，退出 1；
+2. `test_fetch_filing.py` 迁移后首跑的 3 个用例（≤5 次调用）；
+3. `test_ff1_envelope_candidates.py` 的 3 个 `test_main_v2_*`（各 1 次 identify）。
+下载 0、外部供应商请求 0、费用 0。事后检查生产根：2 小时内只有 `.source_catalog/catalog.sqlite3-shm`
+的修改时间变化（SQLite 读连接），无 WAL、日志、配置变动。此后改为"全部迁完再运行"。
+另：`test_s3_single_request_limits.py` 的 3 个子进程用例在与另一 pytest 进程并发时失败过一次，
+不并发重跑两次均通过；机制未隔离。
+
+### CI 门禁实测（本机，ruff 0.15.18 / mypy 1.19.0 与 CI 同版）
+ruff（CI 目标，含 `scripts/filing_fetch`）、compileall、CI 式导入、测试符号唯一性、mypy 均通过；
+`pyproject.toml` 的 pytest/mypy/coverage 配置保持原样（包在 `scripts` 根下，既有配置已覆盖）。
+mypy 汇总的"N source files"只数命令行文件；用临时样例实验证实它会报告经由搜索路径到达的模块内的错误，
+所以 CI 的 `mypy scripts/filing_contracts.py scripts/fetch_filing.py` 确实检查了包代码。

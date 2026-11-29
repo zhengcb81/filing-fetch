@@ -1,0 +1,37 @@
+{
+  "scenario": "v1_not_found_quarterly",
+  "request": {
+    "schema_version": "1.1",
+    "company_query": "宁德时代",
+    "market": "CN",
+    "document_kind": "quarterly_report",
+    "fiscal_year": 2024,
+    "as_of_date": "2026-07-31"
+  },
+  "extra_args": [],
+  "timeout": 60.0,
+  "exit_code": 2,
+  "stdout": {
+    "schema_version": "1.1",
+    "status": "not_found",
+    "error": "source is not reusable: missing / no_existing_source_satisfies_request",
+    "error_code": "not_found",
+    "retryable": false,
+    "resolution_trace": {
+      "request_id": "urn:company-wiki:source-request:sha256:5d71d0e2121e3a75d963e55b2abdb686d86d2605cf835ef4179786e63329b74c",
+      "status": "missing",
+      "reason": "no_existing_source_satisfies_request"
+    },
+    "upstream_cause": {
+      "schema_version": "filing-upstream-cause/1",
+      "operation": "resolve",
+      "code": "source_not_found",
+      "provider_started": null,
+      "usage_complete": null,
+      "retry_scope": "none"
+    },
+    "calls": 2,
+    "downloads": 0
+  },
+  "stderr": ""
+}

@@ -1,0 +1,119 @@
+{
+  "scenario": "v1_reuse_cn",
+  "request": {
+    "schema_version": "1.1",
+    "company_query": "宁德时代",
+    "market": "CN",
+    "document_kind": "annual_report",
+    "fiscal_year": 2024,
+    "as_of_date": "2026-07-31"
+  },
+  "extra_args": [],
+  "timeout": 60.0,
+  "exit_code": 0,
+  "stdout": {
+    "schema_version": "1.1",
+    "status": "capture_ready",
+    "handle": {
+      "byte_size": 47,
+      "canonical_location_id": "urn:company-wiki:location:sha256:50b99f79f21dceedd0142fcfb73adc1ec5dfd1ba3fc0314f6fa37a73a1d8b59f",
+      "canonical_path": "C:\\Users\\郑曾波\\AppData\\Local\\Temp\\ff-contract-<RUN>\\companies\\宁德时代\\raw\\financial_reports\\annual\\synthetic_cn_2024_annual.pdf",
+      "capture_ready": true,
+      "collector_name": "filesystem-catalog-company_raw",
+      "collector_version": "1.0.2",
+      "content_sha256": "8e316909f69ac3a6e54948163e9c952dbcfacdfb648ca4619fd51251f8c82d63",
+      "document_id": "urn:company-wiki:document:sha256:8e316909f69ac3a6e54948163e9c952dbcfacdfb648ca4619fd51251f8c82d63",
+      "document_kind": "annual_report",
+      "duplicate_group_id": "",
+      "entity_ids": [
+        "company-name:宁德时代"
+      ],
+      "exact_duplicate_location_count": 0,
+      "fiscal_period": null,
+      "fiscal_year": 2024,
+      "form_type": "FY",
+      "https_url": "https://www.cninfo.com.cn/new/disclosure/detail?stockCode=300750",
+      "language": null,
+      "mime_type": "application/pdf",
+      "missing_capture_fields": [],
+      "provider": "cninfo",
+      "provider_document_id": "syn-cn-0001",
+      "published_date": "2025-03-14",
+      "retrieved_at": "2026-11-29T15:31:20Z",
+      "schema_version": "1.0",
+      "snapshot_sha256": "8e316909f69ac3a6e54948163e9c952dbcfacdfb648ca4619fd51251f8c82d63",
+      "source_id": "urn:company-wiki:source:sha256:8e316909f69ac3a6e54948163e9c952dbcfacdfb648ca4619fd51251f8c82d63",
+      "source_status": "active",
+      "source_type": "regulatory_filing",
+      "title": "宁德时代2024年年度报告",
+      "request_id": "urn:company-wiki:source-request:sha256:d2949a069164918834d35735e07f26d290f323717b9ca0b9de2e4e1fe68fa3cc",
+      "resolution_envelope": {
+        "activation_epoch": null,
+        "bundle": {
+          "bundle_hash": "b995369324899bcb73aa4c409fad106b794139a46cb70f00935fd063d4876c6a",
+          "invalid": {},
+          "schema_version": "1.0",
+          "source": {
+            "as_of_date": "2025-03-14",
+            "document_id": "urn:company-wiki:document:sha256:8e316909f69ac3a6e54948163e9c952dbcfacdfb648ca4619fd51251f8c82d63",
+            "primary_source_id": "urn:company-wiki:source:sha256:8e316909f69ac3a6e54948163e9c952dbcfacdfb648ca4619fd51251f8c82d63",
+            "source_sha256": "8e316909f69ac3a6e54948163e9c952dbcfacdfb648ca4619fd51251f8c82d63"
+          },
+          "valid_handles": {}
+        },
+        "bundle_hash": "b995369324899bcb73aa4c409fad106b794139a46cb70f00935fd063d4876c6a",
+        "bundle_invalid_roles": [],
+        "bundle_status": "available",
+        "bundle_usable": false,
+        "bundle_valid_handle_count": 0,
+        "candidate_exclusion_trace": [
+          "entity_gate_rejected: 0",
+          "宁德时代2024年年度报告: matched"
+        ],
+        "canonical_location_rationale": {
+          "canonical_location_id": "urn:company-wiki:location:sha256:50b99f79f21dceedd0142fcfb73adc1ec5dfd1ba3fc0314f6fa37a73a1d8b59f",
+          "canonical_path": "${PROJECT_ROOT}\\companies\\宁德时代\\raw\\financial_reports\\annual\\synthetic_cn_2024_annual.pdf",
+          "selection": "lowest_priority_active_original_primary_then_tiebreak",
+          "source_sha256": "8e316909f69ac3a6e54948163e9c952dbcfacdfb648ca4619fd51251f8c82d63"
+        },
+        "cohorts": null,
+        "download_events": 0,
+        "envelope_schema_version": "1.0",
+        "llm_calls": 0,
+        "outcome": "reused_existing",
+        "parser_calls": 0,
+        "policy_hash": "b5def48701bdaa5010bda0a072029a351f0117eebe4a89f146e8730c6f941120",
+        "prompt_injection_status": "not_reviewed",
+        "qualification": {
+          "conflict_check": "store",
+          "gaps": [],
+          "label": "verified_input",
+          "reason": ""
+        },
+        "source_sha256": "8e316909f69ac3a6e54948163e9c952dbcfacdfb648ca4619fd51251f8c82d63"
+      },
+      "company_identity": {
+        "active": true,
+        "canonical_name": "宁德时代",
+        "exchange": "SZSE",
+        "identifiers": {
+          "org_id": "syn-cn-0001"
+        },
+        "issuer_link_id": null,
+        "market": "CN",
+        "match_basis": "official_name_exact",
+        "matched_value": "宁德时代",
+        "score": 1.0,
+        "security_id": "300750",
+        "source_name": "cninfo",
+        "source_record_id": "syn-cn-0001",
+        "source_url": "https://www.cninfo.com.cn/new/disclosure/detail?stockCode=300750",
+        "ticker": "300750",
+        "verified": true
+      }
+    },
+    "calls": 2,
+    "downloads": 0
+  },
+  "stderr": ""
+}

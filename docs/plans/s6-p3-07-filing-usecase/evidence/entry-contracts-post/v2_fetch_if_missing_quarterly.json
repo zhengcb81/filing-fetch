@@ -1,0 +1,109 @@
+{
+  "scenario": "v2_fetch_if_missing_quarterly",
+  "request": {
+    "schema_version": "2.0",
+    "company_query": "宁德时代",
+    "market": "CN",
+    "document_kind": "quarterly_report",
+    "mode": "exact",
+    "fiscal_year": 2024,
+    "as_of_date": "2026-07-31",
+    "filing_intent": "fetch_if_missing",
+    "acquisition_limits": {
+      "max_bytes": 50000,
+      "timeout_seconds": 20,
+      "max_cost_usd": "0"
+    }
+  },
+  "extra_args": [],
+  "timeout": 60.0,
+  "exit_code": 2,
+  "stdout": {
+    "schema_version": "2.0",
+    "status": "source_blocked",
+    "request_period": {
+      "mode": "exact",
+      "fiscal_year": 2024,
+      "fiscal_period": null,
+      "as_of_date": "2026-07-31"
+    },
+    "filing": {
+      "status": "source_blocked",
+      "reason": "company-wiki ensure blocked",
+      "retryable": false,
+      "upstream_cause": {
+        "schema_version": "filing-upstream-cause/1",
+        "operation": "ensure",
+        "code": "local_original_unreadable",
+        "provider_started": false,
+        "usage_complete": true,
+        "retry_scope": "none"
+      },
+      "stage": "source_operation"
+    },
+    "transcript": {
+      "status": "not_requested",
+      "retryable": false
+    },
+    "calls": 2,
+    "downloads": 0,
+    "acquisition_observation": {
+      "schema_version": "acquisition-observation/1",
+      "usage_scope": "operation",
+      "outcome": "missing",
+      "provider_started": false,
+      "usage_complete": true,
+      "wire_usage_complete": true,
+      "http_exchanges_complete": true,
+      "wire_body_bytes": 0,
+      "entity_body_bytes": 0,
+      "http_exchanges": 0,
+      "cost_usd": null,
+      "http_observation": null
+    },
+    "local_preparation_observation": {
+      "schema_version": "filing-local-preparation-observation/1",
+      "usage_scope": "local_original_verification",
+      "status": "blocked",
+      "reason": "local_original_unreadable",
+      "blocks_download": true,
+      "operations": [
+        {
+          "consumed": {
+            "candidates": 1,
+            "charged_read_bytes": 47,
+            "discovery_entries": 10,
+            "discovery_groups": 4,
+            "elapsed_seconds": 0.163387,
+            "observed_charge_bytes": 47
+          },
+          "limits": {
+            "max_bytes": 268435456,
+            "max_candidates": 16,
+            "max_discovery_entries": 4096,
+            "max_discovery_groups": 256,
+            "timeout_seconds": 19.841207799996482
+          },
+          "operation": "local_read_budget",
+          "phase": "original_read",
+          "reason": "local_original_unreadable",
+          "schema_version": "local-read-budget/1",
+          "triggered_bound": null,
+          "usage_scope": "local_original_verification"
+        }
+      ],
+      "diagnostics": [
+        {
+          "reason": "local_candidate_scope_unresolved"
+        }
+      ],
+      "local_read_limits": {
+        "max_candidates": 16,
+        "max_bytes": 268435456,
+        "timeout_seconds": 19.841207799996482
+      },
+      "local_io_usage": null
+    }
+  },
+  "stderr": ""
+}

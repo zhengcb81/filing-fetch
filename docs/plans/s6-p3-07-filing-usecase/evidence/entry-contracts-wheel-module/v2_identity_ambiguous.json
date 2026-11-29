@@ -1,0 +1,72 @@
+{
+  "scenario": "v2_identity_ambiguous",
+  "request": {
+    "schema_version": "2.0",
+    "company_query": "万科",
+    "market": "CN",
+    "document_kind": "annual_report",
+    "mode": "exact",
+    "fiscal_year": 2024,
+    "as_of_date": "2026-07-31",
+    "filing_intent": "reuse_only"
+  },
+  "extra_args": [],
+  "timeout": 60.0,
+  "exit_code": 2,
+  "stdout": {
+    "schema_version": "2.0",
+    "status": "identity_error",
+    "request_period": {
+      "mode": "exact",
+      "fiscal_year": 2024,
+      "fiscal_period": null,
+      "as_of_date": "2026-07-31"
+    },
+    "filing": {
+      "status": "identity_error",
+      "reason": "company identity is not uniquely resolved: ambiguous / multiple_verified_exact_identities",
+      "retryable": false,
+      "stage": "identify",
+      "candidates": [
+        {
+          "active": true,
+          "canonical_name": "深圳万科股份",
+          "exchange": "SZSE",
+          "issuer_link_id": null,
+          "market": "CN",
+          "match_basis": "alias_exact",
+          "matched_value": "万科",
+          "security_id": "000002",
+          "source_name": "cninfo",
+          "source_record_id": "synthetic-vi",
+          "source_url": "https://www.cninfo.com.cn/new/disclosure/detail?stockCode=300750",
+          "ticker": "000002",
+          "verified": true
+        },
+        {
+          "active": true,
+          "canonical_name": "广州万科股份",
+          "exchange": "SZSE",
+          "issuer_link_id": null,
+          "market": "CN",
+          "match_basis": "alias_exact",
+          "matched_value": "万科",
+          "security_id": "000004",
+          "source_name": "cninfo",
+          "source_record_id": "synthetic-vii",
+          "source_url": "https://www.cninfo.com.cn/new/disclosure/detail?stockCode=300750",
+          "ticker": "000004",
+          "verified": true
+        }
+      ],
+      "hint": "identity is ambiguous; disambiguate by adding market/exchange or by using a specific ticker in company_query"
+    },
+    "transcript": {
+      "status": "not_requested",
+      "retryable": false
+    },
+    "calls": 1,
+    "downloads": 0
+  },
+  "stderr": ""
+}

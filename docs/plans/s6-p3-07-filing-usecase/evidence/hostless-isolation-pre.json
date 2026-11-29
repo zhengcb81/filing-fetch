@@ -1,0 +1,12 @@
+{
+  "A_old_import_without_host": {
+    "returncode": 1,
+    "stdout": "",
+    "stderr": "Traceback (most recent call last):\r\n  File \"<string>\", line 1, in <module>\r\n    import fetch_filing\r\nModuleNotFoundError: No module named 'fetch_filing'"
+  },
+  "B_old_call_without_config": {
+    "returncode": 1,
+    "stdout": "",
+    "stderr": "ad = read_json_object(config_path)\r\n  File \"C:\\Temp\\s6a\\ff37\\scripts\\ff_configuration.py\", line 32, in read_json_object\r\n    raise FilingFetchError(\r\n        f\"{label} does not exist or is unreadable: {path}\", code=\"config_error\"\r\n    ) from exc\r\nff_errors.FilingFetchError: company-wiki config does not exist or is unreadable: C:\\Users\\\u05a3\ufffd\ufffd\ufffd\ufffd\\AppData\\Local\\Temp\\ff-hostless-1h7c8m4_\\company_wiki.json"
+  }
+}

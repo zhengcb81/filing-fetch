@@ -1,0 +1,24 @@
+{
+  "scenario": "v1_deadline_exhausted",
+  "request": {
+    "schema_version": "1.1",
+    "company_query": "宁德时代",
+    "market": "CN",
+    "document_kind": "annual_report",
+    "fiscal_year": 2024,
+    "as_of_date": "2026-07-31"
+  },
+  "extra_args": [],
+  "timeout": 0.001,
+  "exit_code": 2,
+  "stdout": {
+    "schema_version": "1.1",
+    "status": "upstream_error",
+    "error": "overall deadline expired",
+    "error_code": "upstream_error",
+    "retryable": true,
+    "calls": 0,
+    "downloads": 0
+  },
+  "stderr": ""
+}

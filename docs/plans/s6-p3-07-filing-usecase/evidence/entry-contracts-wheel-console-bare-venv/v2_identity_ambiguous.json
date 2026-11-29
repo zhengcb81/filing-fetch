@@ -1,0 +1,48 @@
+{
+  "scenario": "v2_identity_ambiguous",
+  "request": {
+    "schema_version": "2.0",
+    "company_query": "万科",
+    "market": "CN",
+    "document_kind": "annual_report",
+    "mode": "exact",
+    "fiscal_year": 2024,
+    "as_of_date": "2026-07-31",
+    "filing_intent": "reuse_only"
+  },
+  "extra_args": [],
+  "timeout": 60.0,
+  "exit_code": 2,
+  "stdout": {
+    "schema_version": "2.0",
+    "status": "fatal",
+    "request_period": {
+      "mode": "exact",
+      "fiscal_year": 2024,
+      "fiscal_period": null,
+      "as_of_date": "2026-07-31"
+    },
+    "filing": {
+      "status": "fatal",
+      "reason": "company-wiki identify exited 1",
+      "retryable": false,
+      "upstream_cause": {
+        "schema_version": "filing-upstream-cause/1",
+        "operation": "identify",
+        "code": "unknown",
+        "provider_started": null,
+        "usage_complete": null,
+        "retry_scope": "none"
+      },
+      "stage": "identify",
+      "attempts": 1
+    },
+    "transcript": {
+      "status": "not_requested",
+      "retryable": false
+    },
+    "calls": 1,
+    "downloads": 0
+  },
+  "stderr": ""
+}
