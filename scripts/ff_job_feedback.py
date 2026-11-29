@@ -4,21 +4,45 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import sys
 import tempfile
+from pathlib import Path
 
+from ff_direct_run import (
+    STATEMENTS,
+    flush_direct_observations,
+    lookup_direct_run,
+    reconcile_direct_run,
+    supports_reference,
+)
+from ff_job_contracts import FFJobError, project_job_cost, validate_owner_job_id
+from ff_job_observation import flush_job_observations, load_observed_job
 from ff_job_observation import publish_job_observation as publish_job_observation
-from ff_persistence import owner_io_path, read_regular_bytes
+from ff_job_store import JobStore
 from ff_owner_paths import require_owner_path
-from ff_runtime_log import caller_coordinates, safe_identity
+from ff_persistence import owner_io_path, read_regular_bytes
+from ff_refresh_store import COUNTS, RefreshStateError, RefreshStore
 from ff_runtime_feedback import (
-    DEFAULT_JOBS_DIR, OUT_ENV, RULE_CODES, FeedbackRouting, OwnerArgumentParser, observation_directories,
-    cli_exit, feedback_wire, observed_cli, publish,
-    read_cli_failure, read_native_diagnostic, record_runtime_failure, retained_identity, start_was_offered,
+    DEFAULT_JOBS_DIR,
+    OUT_ENV,
+    RULE_CODES,
+    FeedbackRouting,
+    OwnerArgumentParser,
+    cause_details,
+    cli_exit,
+    feedback_wire,
+    observation_directories,
+    observed_cli,
+    publish,
+    read_cli_failure,
+    read_native_diagnostic,
+    record_runtime_failure,
+    retained_identity,
+    start_was_offered,
     terminal_was_offered,
 )
+from ff_runtime_log import caller_coordinates, safe_identity
 
 
 def _refresh_identity(run, step):
@@ -67,8 +91,6 @@ def _refresh_item(run, key, failure, jobs_dir, file, *, routing: FeedbackRouting
 
 
 def publish_refresh_failure(run, *, jobs_dir, reason, reference, stage, error=None):
-    from ff_runtime_feedback import cause_details
-
     reason = reason if isinstance(reason, str) and re.fullmatch(r"[a-z][a-z0-9_.-]*", reason) else "owner_failure"
     key = _digest([stage, reference, reason])
     failures = run.setdefault("failures", {})
@@ -182,9 +204,6 @@ def _job_observation(request: dict, *, kind="reconcile", method="lookup") -> dic
 
 
 def _lookup_job(args: argparse.Namespace, request: dict, *, observation=None) -> dict:
-    from ff_job_contracts import FFJobError, project_job_cost, validate_owner_job_id
-    from ff_job_store import JobStore
-
     if observation is None:
         observation = _job_observation(request)
     reference = observation.get("evidence_ref")
@@ -253,8 +272,6 @@ def _slot_binding(run: dict, observation: dict) -> str | None:
 
 def _dispatched_job(store, owner_id: object, run_id: str) -> tuple[str, dict] | None:
     """Bind one recorded acquisition job to a scheduled dispatch of this slot."""
-    from ff_job_contracts import FFJobError
-
     if not isinstance(owner_id, str):
         return None
     try:
@@ -281,9 +298,6 @@ def _dispatched_job(store, owner_id: object, run_id: str) -> tuple[str, dict] | 
 
 def _refresh_usage(run: dict, jobs_dir: Path) -> tuple[bool, list[dict]]:
     """Account a slot from the sub-calls it recorded itself; one unknown or unbound call keeps it unknown."""
-    from ff_job_contracts import FFJobError, project_job_cost
-    from ff_job_store import JobStore
-
     usage = run.get("usage")
     if not isinstance(usage, dict):
         return False, []
@@ -366,9 +380,6 @@ def _refresh_outcome(run: dict, counts: dict, failures: dict, item: str) -> str 
 
 def _lookup_refresh(args: argparse.Namespace, observation: dict) -> dict:
     """Cold-read one original scheduled slot. A readable receipt is evidence, never business success."""
-    from ff_job_contracts import FFJobError
-    from ff_refresh_store import COUNTS, RefreshStateError, RefreshStore
-
     run_id = observation["evidence_ref"].removeprefix(_REFRESH_REFERENCE)
     if not _SLOT_RUN.fullmatch(run_id):
         return {"state": "unknown"}
@@ -410,8 +421,6 @@ def _lookup_refresh(args: argparse.Namespace, observation: dict) -> dict:
 
 
 def _lookup(args: argparse.Namespace, request: dict) -> dict:
-    from ff_direct_run import supports_reference, reconcile_direct_run
-
     observation = _job_observation(request)
     reference = observation.get("evidence_ref")
     roots = _owner_roots(args.jobs_dir)
@@ -531,11 +540,6 @@ def _record_triage(args: argparse.Namespace, request: dict) -> dict | None:
 
 
 def _flush_observations(roots, observations_dir=None):
-    from ff_direct_run import flush_direct_observations
-    from ff_job_observation import flush_job_observations
-    from ff_job_store import JobStore
-    from ff_refresh_store import RefreshStore
-
     jobs, direct, slots = [], [], []
     # Each auxiliary installation keeps its own native queue. The primary
     # owner can use its configured override for this invocation.
@@ -601,10 +605,6 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         return int(reply["status"] != "ok")
     if args.command == "reoffer-job":
         args.jobs_dir = require_owner_path(parser, args.jobs_dir, "--jobs-dir")
-        from ff_job_contracts import FFJobError, validate_owner_job_id
-        from ff_job_observation import load_observed_job
-        from ff_job_store import JobStore
-
         try:
             job_id = validate_owner_job_id(args.owner_job_id)
             store = JobStore(args.jobs_dir.expanduser().resolve(), initialize=False)
@@ -621,8 +621,6 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         if args.observations_dir is not None:
             directories = list(dict.fromkeys([args.observations_dir, *directories]))
     if args.command in {"get-statement-run", "get-direct-run"}:
-        from ff_direct_run import STATEMENTS, lookup_direct_run
-
         if (args.reference is None and not (args.run_id and args.attempt_id)
                 or args.reference is not None and (args.run_id is not None or args.attempt_id is not None)):
             parser.error("supply the original reference or both --run-id and --attempt-id")

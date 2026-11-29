@@ -7,13 +7,19 @@ import os
 from ff_job_contracts import FFJobError
 from ff_job_store import JobStore
 from ff_runtime_feedback import (
-    OUT_ENV, RULE_CODES, FeedbackRouting, feedback_wire, publish, record_runtime_failure, retained_identity,
+    OUT_ENV,
+    RULE_CODES,
+    FeedbackRouting,
+    feedback_wire,
+    publish,
+    record_runtime_failure,
+    retained_identity,
     start_was_offered,
     terminal_was_offered,
     warn_diagnostic_unavailable,
 )
 from ff_runtime_log import execution_view
-
+from ff_statement_feedback import statement_rows
 
 OUTCOME = "job-outcome"
 
@@ -87,8 +93,6 @@ def publish_job_observation(
             business.update(disposition="expected", refusal_code=refusal)
     result_status = (record.get("result") or {}).get("status")
     if statements:
-        from ff_statement_feedback import statement_rows
-
         rows.extend(statement_rows(base, statements, summarize=True))
     elif not code and result_status in {"unavailable", "partial", "config_error", "request_error", "fatal", "upstream_error"}:
         rows.append(dict(base, check_id="job-failure", expected="completed", actual=result_status,

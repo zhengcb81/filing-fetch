@@ -32,8 +32,9 @@ import sys
 from pathlib import Path
 
 from ff_job_contracts import (
-    FFJobError,
     FF_JOB_SCHEMA_VERSION,
+    FFJobError,
+    allowed_actions_for,
     build_job_view,
     validate_action,
     validate_idempotency_key,
@@ -43,7 +44,13 @@ from ff_job_contracts import (
 from ff_job_runner import act, run_job
 from ff_job_store import JobStore
 from ff_owner_paths import require_owner_path
-from ff_runtime_feedback import DEFAULT_JOBS_DIR, OwnerArgumentParser, cli_exit, cli_failure, observed_cli
+from ff_runtime_feedback import (
+    DEFAULT_JOBS_DIR,
+    OwnerArgumentParser,
+    cli_exit,
+    cli_failure,
+    observed_cli,
+)
 from ff_runtime_log import redact_text
 
 
@@ -134,8 +141,6 @@ def _cmd_allowed_actions(args: argparse.Namespace) -> int:
     validate_owner_job_id(args.owner_job_id)
     store = _store(args, initialize=False)
     record, _ = store.load_checked(args.owner_job_id, fix=False)
-    from ff_job_contracts import allowed_actions_for
-
     actions = allowed_actions_for(record)
     payload = _view_payload("allowed_actions", record, fresh_actions=actions)
     payload["actions"] = actions

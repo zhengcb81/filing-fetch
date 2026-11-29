@@ -10,28 +10,30 @@ from __future__ import annotations
 
 import json
 import math
-from pathlib import Path
 import sys
+from pathlib import Path
 from typing import Any
 
+import ff_short_feedback
 from ff_direct_run import SHORT
 from ff_errors import FilingFetchError
 from ff_provider_cause import validated_request_diagnostic
 from ff_request_context import RequestContext
-from ff_runtime_feedback import OwnerArgumentParser, cli_failure, observed_cli
 from ff_run_input import read_request_bytes
+from ff_runtime_feedback import OwnerArgumentParser, cli_failure, observed_cli
 from ff_runtime_log import redact_text
-import ff_short_feedback
+from ff_v2_envelope import error_envelope
 from filing_contracts import (
     FILING_RESPONSE_SCHEMA_VERSION,
     FILING_V2_REQUEST_SCHEMA_VERSION,
     validate_request,
 )
+
 from filing_fetch import _clock
+from filing_fetch.composition import resolve_filing
 from filing_fetch.domain.deadlines import filing_operation_deadline
 from filing_fetch.domain.requests import _download_intent
 from filing_fetch.usecases.complete import complete_filing_v2
-from filing_fetch.composition import resolve_filing
 
 
 @observed_cli("short-filing", version=SHORT.fingerprint)
@@ -193,8 +195,6 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         return emit(output, 0)
     except FilingFetchError as exc:
         if v2_response:
-            from ff_v2_envelope import error_envelope
-
             output = error_envelope(
                 exc.code,
                 redact_text(str(exc)),
@@ -254,8 +254,6 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         return emit(error_response, 2, exc)
     except Exception as exc:
         if v2_response:
-            from ff_v2_envelope import error_envelope
-
             output = error_envelope(
                 "fatal",
                 redact_text(str(exc)),

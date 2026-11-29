@@ -10,9 +10,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from ff_request_context import RequestContext
+from ff_v2_envelope import success_envelope
+from transcript_companion import resolve_companion_transcript
+from transcript_tool_transport import EarningsTranscriptsTransport
+
 from filing_fetch._host import DEFAULT_COMPANY_WIKI_CONFIG
 from filing_fetch.adapters import catalog
-from ff_request_context import RequestContext
 
 
 def _resolve_v2_companion(
@@ -47,9 +51,6 @@ def _resolve_v2_companion(
         else:
             wiki_root = catalog.load_company_wiki_root(config_path=config_path)
             launch_config = config_path or DEFAULT_COMPANY_WIKI_CONFIG
-        from transcript_companion import resolve_companion_transcript
-        from transcript_tool_transport import EarningsTranscriptsTransport
-
         transport = EarningsTranscriptsTransport(
             wiki_root=wiki_root,
             config_path=launch_config,
@@ -80,8 +81,6 @@ def complete_filing_v2(
     request_context: RequestContext | None = None,
 ) -> dict[str, Any]:
     """Complete the public v2 result within the filing operation's deadline."""
-    from ff_v2_envelope import success_envelope
-
     transcript = _resolve_v2_companion(
         request=request, handle=handle, config_path=config_path, deadline=deadline,
         stats=stats, request_context=request_context,

@@ -21,6 +21,7 @@ jobs:
             platform: windows
     timeout-minutes: 12
     env:
+      PIP_PREFER_BINARY: "1"
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONUTF8: "1"
       PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"

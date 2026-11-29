@@ -28,9 +28,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from ff_errors import FilingFetchError
+from ff_financial_statements import fetch_statements
 from ff_job_contracts import (
-    FFJobError,
     FILING_SPEND_CONTRACT,
+    FFJobError,
     build_cost_view,
     build_result_view,
     companion_may_acquire,
@@ -42,10 +44,15 @@ from ff_job_contracts import (
     validate_action,
 )
 from ff_job_observation import append_job_diagnostic, load_observed_job, publish_job_observation
-from ff_runtime_feedback import RUN_ENV, ATTEMPT_ENV, cause_details, implementation_version
-from ff_runtime_log import redact_text, safe_identity
 from ff_job_store import JobStore, now_iso
-from ff_errors import FilingFetchError
+from ff_runtime_feedback import ATTEMPT_ENV, RUN_ENV, cause_details, implementation_version
+from ff_runtime_log import redact_text, safe_identity
+from ff_statement_feedback import statement_snapshot
+from ff_transcript_entrypoint import fetch_standalone_transcript
+from ff_v2_envelope import success_envelope
+from filing_fetch.composition import resolve_filing
+from filing_fetch.domain.deadlines import filing_operation_deadline
+from filing_fetch.usecases.complete import complete_filing_v2
 
 _RUNNER_VERSION = implementation_version(__file__, "ff-job/1")
 _MAX_ACTIONS = 50
@@ -181,8 +188,6 @@ def _execute(
                 record["request"], config_path=config_path, timeout_seconds=timeout_seconds,
             )
         else:
-            from ff_transcript_entrypoint import fetch_standalone_transcript
-
             envelope = fetch_standalone_transcript(
                 record["request"], config_path=config_path, timeout_seconds=timeout_seconds,
                 stats=stats,
@@ -205,8 +210,6 @@ def _execute(
         }
         return _land_terminal(store, record, stats=stats, observation=None, error=error)
     if kind == "statements.acquire":
-        from ff_statement_feedback import statement_snapshot
-
         snapshot = statement_snapshot(envelope)
         if snapshot is not None:
             record["statement_feedback"] = snapshot
@@ -236,8 +239,6 @@ def _run_filing_engine(
     stats: dict[str, int],
 ) -> tuple[dict[str, Any], dict[str, int]]:
     """One bounded v2 filing resolution through the unchanged public engine."""
-    from fetch_filing import complete_filing_v2, filing_operation_deadline, resolve_filing
-
     deadline = filing_operation_deadline(request, timeout_seconds=timeout_seconds)
     resolved_context: dict = {}
     handle = resolve_filing(
@@ -264,8 +265,6 @@ def _run_statements_engine(
     timeout_seconds: float,
 ) -> tuple[dict[str, Any], dict[str, int]]:
     """One bounded financial-statements request through the unchanged engine."""
-    from ff_financial_statements import fetch_statements
-
     envelope = fetch_statements(
         config_path=config_path, request=request, timeout_seconds=timeout_seconds,
     )
@@ -574,8 +573,6 @@ def _reconcile_query(
             code = "not_found" if landed == "not_found" else "upstream_error"
             reason = landed
         else:
-            from ff_transcript_entrypoint import fetch_standalone_transcript
-
             read_only = {key: value for key, value in request.items() if key != "acquisition_limits"}
             read_only["intent"] = "reuse_only"
             envelope = fetch_standalone_transcript(
@@ -610,9 +607,6 @@ def _reconcile_filing(
     timeout_seconds: float,
     stats: dict[str, int],
 ) -> tuple[dict[str, Any], dict[str, int]]:
-    from fetch_filing import resolve_filing
-    from ff_v2_envelope import success_envelope
-
     try:
         handle = resolve_filing(
             request=request, config_path=config_path, timeout_seconds=timeout_seconds,
@@ -636,8 +630,6 @@ def _reconcile_statements(
     config_path: Path | None,
     timeout_seconds: float,
 ) -> tuple[dict[str, Any], dict[str, int]]:
-    from ff_financial_statements import fetch_statements
-
     read_only = {key: value for key, value in request.items()
                  if key not in {"acquisition_limits", "continuation"}}
     read_only["intent"] = "reuse_only"

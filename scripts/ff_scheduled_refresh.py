@@ -3,18 +3,33 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 import json
-from pathlib import Path
 import sys
+from datetime import datetime, timezone
+from pathlib import Path
 
 from ff_errors import FilingFetchError
 from ff_job_feedback import redeliver_refresh
 from ff_owner_paths import DEFAULT_CONFIG, configured_wiki_path, require_owner_path
 from ff_persistence import LockBusy
-from ff_runtime_feedback import DEFAULT_JOBS_DIR, OwnerArgumentParser, cli_exit, cli_failure, observed_cli
-from ff_refresh_policy import RUNS_SCHEMA, STATUS_SCHEMA, due_slot, parse_config_request, slot_consumed, utc_text
+from ff_refresh_owners import OwnerPorts, load_deployment
+from ff_refresh_policy import (
+    RUNS_SCHEMA,
+    STATUS_SCHEMA,
+    due_slot,
+    parse_config_request,
+    slot_consumed,
+    utc_text,
+)
+from ff_refresh_runner import run_tick
 from ff_refresh_store import ConfigConflict, RefreshStateError, RefreshStore, summarize_run
+from ff_runtime_feedback import (
+    DEFAULT_JOBS_DIR,
+    OwnerArgumentParser,
+    cli_exit,
+    cli_failure,
+    observed_cli,
+)
 
 
 def _status(store: RefreshStore, deployment_path: Path | None, now: datetime) -> dict:
@@ -35,8 +50,6 @@ def _status(store: RefreshStore, deployment_path: Path | None, now: datetime) ->
         if not configured:
             reasons.append("schedule_deployment_missing")
     if configured and deployment_path is not None:
-        from ff_refresh_owners import load_deployment
-
         try:
             limits = load_deployment(deployment_path).status_limits()
             host_state = ("registered" if registered else "manual") if enabled else "disabled"
@@ -90,9 +103,6 @@ def run_command(args: argparse.Namespace, *, diagnostics=None) -> dict:
         redeliver_refresh(store)
     if (args.command == "tick" and store.load()["settings"]["enabled"]
             and deployment is not None and deployment.is_file()):
-        from ff_refresh_owners import OwnerPorts, load_deployment
-        from ff_refresh_runner import run_tick
-
         config_path = configured_wiki_path(config_path)
         options = load_deployment(deployment)
         try:

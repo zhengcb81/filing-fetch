@@ -3,25 +3,36 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
-from dataclasses import dataclass, field
-from functools import wraps
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import sys
-from typing import Any
 import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from functools import wraps
+from pathlib import Path
+from typing import Any
 
 from ff_owner_paths import DEFAULT_JOBS_DIR as DEFAULT_JOBS_DIR
 from ff_persistence import (
-    LockBusy, acquire_file_lock, atomic_write_json, atomic_write_text, owner_io_path, separate_partial_line,
+    LockBusy,
+    acquire_file_lock,
+    atomic_write_json,
+    atomic_write_text,
+    owner_io_path,
+    separate_partial_line,
 )
 from ff_process_transport import ChildFailed, process_cleanup_facts
+from ff_provider_cause import validated_acquisition_failure, validated_cause
 from ff_runtime_log import (
-    append_runtime_issue, caller_coordinates, child_failure_details, redact_diagnostic, redact_text, safe_identity,
+    append_runtime_issue,
+    caller_coordinates,
+    child_failure_details,
+    redact_diagnostic,
+    redact_text,
+    safe_identity,
 )
 
 OUT_ENV = "RESEARCH_FEEDBACK_OUT"
@@ -214,8 +225,6 @@ def _cause_details(error, *, reason):
     if child is not None:
         result["child_process"] = child
     if error is not None:
-        from ff_provider_cause import validated_acquisition_failure, validated_cause
-
         failure = validated_acquisition_failure(
             getattr(error, "acquisition_failure", None)
         ) or validated_cause(getattr(error, "upstream_cause", None))
