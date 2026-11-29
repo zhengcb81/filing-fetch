@@ -127,3 +127,5 @@ Windows 冷进程先禁止加载整个 JobStore、配置、供应入口和 SQLit
 首次定向发现测试仍断言旧配置入参外形，现继续断言同一配置、超时、原请求与原号，经显式恢复才允许调用。最终 Windows 85 项、8 子例、1 个原平台跳过。真实离线 wheel 七公开命令、进程强停按原号冷读、跨进程同键幂等三项通过。更宽初始本机组合超时，不计作通过。见 C:/Temp/s6a/ff-recovery-held-green.xml 和 C:/Temp/s6a/ff-recovery-final-public-selected.xml。同版正式 CI 与独审待办。
 
 三表同一纯端口补测时间预算。旧验证允许 NaN、无穷及不能转换为计时器表示的整数进入源 adapter。现按有效的正有限时间校验，不改变正常费用/大小契约。扩展类型检查也明确作业事件和失败记录的可选结构。最终定向 94 项、8 子例、1 原平台跳过。C:/Temp/s6a/ff-finite-budget-and-recovery-green.xml。
+
+独审确认旧 package-root 运行动作属于已公开名称。保留精确名称映射，只有显式访问一个旧运行接口才交给其实际 owner，业务和纯包结构均不调用兼容路径。冷进程 B01 仍拒绝加载宿主。同对象兼容、七命令真实 wheel、正常读取一次配置和安全恢复共 9 项通过。C:/Temp/s6a/ff-api-recovery-final-wire.xml。

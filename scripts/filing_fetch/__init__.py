@@ -1,9 +1,11 @@
 """Filing contracts and application layers.
 
-The package root exposes pure values only. Use the composition module for
-configured operations or the published fetch_filing module for the historical
-Python and file CLI entrypoints.
+Importing the package initializes contracts and protocols. The existing
+runtime API names remain available through their own configured owners.
 """
+
+from importlib import import_module
+from typing import Any
 
 from ff_errors import FilingFetchError
 from filing_contracts import (
@@ -21,7 +23,39 @@ from filing_contracts import (
 from filing_fetch.usecases.catalog_port import CatalogPort
 
 
+
+_RUNTIME_API = {
+    "CATALOG_LOCKED_BACKOFF_JITTER": "filing_fetch.adapters.transport",
+    "CATALOG_LOCKED_BACKOFF_MAX_SECONDS": "filing_fetch.adapters.transport",
+    "CATALOG_LOCKED_BACKOFF_MULTIPLIER": "filing_fetch.adapters.transport",
+    "CATALOG_LOCKED_BACKOFF_SECONDS": "filing_fetch.adapters.transport",
+    "DEFAULT_COMPANY_WIKI_CONFIG": "filing_fetch._host",
+    "SKILL_ROOT": "filing_fetch._host",
+    "RequestContext": "ff_request_context",
+    "WikiCatalogAdapter": "filing_fetch.adapters.catalog",
+    "complete_filing_v2": "filing_fetch.usecases.complete",
+    "filing_operation_deadline": "filing_fetch.domain.deadlines",
+    "identify_company": "filing_fetch.composition",
+    "load_company_wiki_root": "filing_fetch.adapters.catalog",
+    "load_connection_root": "ff_configuration",
+    "main": "filing_fetch.cli.short_filing",
+    "resolve_filing": "filing_fetch.composition",
+}
+
+
+def __getattr__(name: str) -> Any:
+    """Load the original owner only on an explicit request for its public API."""
+    owner = _RUNTIME_API.get(name)
+    if owner is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    return getattr(import_module(owner), name)
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | _RUNTIME_API.keys())
+
 __all__ = [
+    *_RUNTIME_API,
     "COMPANY_WIKI_CONFIG_SCHEMA_VERSION",
     "COMPANY_WIKI_IDENTITY_SCHEMA_VERSION",
     "FILING_RESPONSE_SCHEMA_VERSION",

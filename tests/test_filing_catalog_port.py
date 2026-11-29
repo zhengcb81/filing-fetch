@@ -163,3 +163,25 @@ def test_filing_domain_and_catalog_workflow_import_without_runtime(tmp_path):
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     assert process.returncode == 0, process.stderr
+
+
+def test_package_keeps_the_published_python_model_and_cli_symbols():
+    import fetch_filing
+    import filing_fetch
+    from filing_fetch.adapters.catalog import WikiCatalogAdapter
+    from filing_fetch.usecases.catalog_port import CatalogPort
+
+    names = (
+        "DEFAULT_COMPANY_WIKI_CONFIG", "SKILL_ROOT", "RequestContext", "resolve_filing",
+        "complete_filing_v2", "identify_company", "load_company_wiki_root",
+        "load_connection_root", "main", "filing_operation_deadline",
+        "CATALOG_LOCKED_BACKOFF_SECONDS", "CATALOG_LOCKED_BACKOFF_MAX_SECONDS",
+        "CATALOG_LOCKED_BACKOFF_MULTIPLIER", "CATALOG_LOCKED_BACKOFF_JITTER",
+    )
+    for name in names:
+        assert name in filing_fetch.__all__ and name in dir(filing_fetch)
+        assert getattr(filing_fetch, name) is getattr(fetch_filing, name)
+    assert filing_fetch.CatalogPort is CatalogPort
+    assert filing_fetch.WikiCatalogAdapter is WikiCatalogAdapter
+    with pytest.raises(AttributeError, match="unpublished_storage"):
+        getattr(filing_fetch, "unpublished_storage")
