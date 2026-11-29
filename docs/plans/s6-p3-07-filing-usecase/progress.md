@@ -67,3 +67,14 @@ PLAN_ID=s6-p3-07-filing-usecase · PWF_PLAN_ROOT=docs/plans
 - `git commit` 被 Mimosa 门禁拦截（9 个既有 high：ff_job_feedback ×7、scheduled_refresh e2e ×2，
   均非本卡引入，归并行 lane）。**候选以 tree `fb5d640ea7afa4253306df9160e127b087e984b2` 冻结**（暂存区可重放）。
 - handoff.md 完成：偏离决定、基线/tree、改动路径、基线迁移、合同、证据索引、重放命令、副作用、剩余范围。
+
+### Phase 7 独立复审与提交落地 — 完成（2026-11-29）
+- 独立复审 **PASS**（无 critical/major；3 minor：O-1 并行 lane 未暂存文件、O-2 v2 fatal 退出码 2 补记、O-3 按值导入记录），
+  报告 `review-independent.md`；复审者自跑正反例（文件入口与 wheel 输出逐字节相等；错期 exit 2/source_blocked）。
+- `git commit` 首次被 Mimosa 门禁拦截（9 个既有 high，均非本卡引入）。经用户授权在主仓检出修复：
+  `ff_job_feedback.py` 新增 `_outbound_sidecar()`（RESEARCH_FEEDBACK_OUT 仅接受绝对/无穿越/父目录存在的目标），
+  `test_scheduled_refresh_public_e2e.py` 新增 `_task_definition_element()`（解析前拒绝 DOCTYPE/ENTITY）；
+  行为保持证据 20 passed（`test_ff_slot_feedback_lookup.py` + `test_scheduled_refresh_public_e2e.py`）。
+- 提交落地：**`a5545fe`**（候选，树 == 复审所验 `fb5d640e`）+ **`1816a99`**（计划文档与证据）。
+- 定向补强批次：强停/对账/取消/传输 **27 passed** + `test_flush_recovers_unoffered_start_after_hard_stop_without_inventing_outcome` **1 passed**。
+- 复扫余留 4 medium + 6 low（均在本卡未触碰文件），不拦截，已向用户披露。

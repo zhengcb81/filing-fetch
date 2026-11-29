@@ -50,7 +50,12 @@ PEP 621 实体 wheel 可构建；全部验证零外部请求零费用。
   `fb5d640ea7afa4253306df9160e127b087e984b2` 冻结，重放命令在 handoff.md §6。
 - handoff.md 完成（偏离决定、基线/tree、改动路径、基线迁移、合同、证据、副作用、剩余范围）。
 
-### Phase 7: 独立 agent 复审 — 状态：in_progress
+### Phase 7: 独立 agent 复审 — 状态：completed
+- 复审 PASS（无 critical/major，3 条 minor 已处置：O-1 并行文件按索引提交隔离、O-2 补记 handoff、O-3 记录）。
+- 报告：review-independent.md；正反例为复审者自跑的新进程证据。
+- `git commit` 首次被 Mimosa 门禁 9 个既有 high 拦截；经用户授权在主仓检出修复（ff_job_feedback 出口校验 +
+  测试 XML 实体守卫，行为保持证据 20 passed）后放行。
+- 候选提交 `a5545fe`（树 == 复审所验 `fb5d640e`）+ 文档提交 `1816a99`；handoff.md 为验收入口。
 
 ## Next Step
 
