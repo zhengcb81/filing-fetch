@@ -811,3 +811,24 @@ def test_scripts_never_import_a_sibling_implementation():
                 if any(name == item or name.startswith(item + ".") for item in forbidden):
                     violations.append(f"{path.name}: {name}")
     assert violations == []
+
+
+@pytest.mark.parametrize(
+    ("intent", "status"),
+    [("reuse_only", "not_found"), ("fetch_if_missing", "provider_unavailable")],
+)
+def test_optional_provider_configuration_cannot_suppress_catalog_lookup(tmp_path, intent, status):
+    harness = Harness(tmp_path)
+    harness.env["EARNINGS_TRANSCRIPTS_TOOL"] = str(tmp_path / "retired" / "transcript_tool.py")
+    companion = {**_companion(), "intent": intent}
+    if intent == "reuse_only":
+        companion.pop("acquisition_limits")
+    request = _v2_request(companion=companion)
+
+    output = harness.run_json("fetch_filing.py", harness.filing_arguments(request))
+    assert harness.operations() == ["catalog", "query", "query"]
+    assert output["status"] == "source_candidate"
+    assert output["transcript"]["status"] == status
+    if intent == "fetch_if_missing":
+        assert output["transcript"]["reason"] == "transcript_tool_unavailable"
+        assert output["transcript"]["provider_requests"] == 0

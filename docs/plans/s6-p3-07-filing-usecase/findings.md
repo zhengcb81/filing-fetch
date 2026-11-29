@@ -158,3 +158,8 @@ mypy 汇总的"N source files"只数命令行文件；用临时样例实验证�
 将验证/时限和持有语义 CatalogPort 的查询拆到 usecases。适配器按相同参数构造已发布的 CWP 命令，并保留 v1 物理路径校验。composition.py 按原顺序验证请求、解析连接和保存 RequestContext，再调编排。旧文件 CLI、已安装 CLI 和包的公共 Python 入口静态转发到同一编排。应用层无需取得命令前缀、程序目录或连接对象。
 
 包顶层已有的公共兼容出口仍会加载其组合和适配模块。应用检查针对直接依赖图和脱离宿主的实际执行，未用延迟导入或动态入口声明整包已通过导入白名单隔离。
+
+
+### ET tool configuration crossed the catalog boundary
+
+A nonexistent explicit ET tool caused the initial check to reject before CWP had completed its local lookup. This applied even to reuse-only. One public CLI test replays both intents with a missing optional tool and verifies the exact catalog commands. The same configured key source and write-free transport remained under native regression.

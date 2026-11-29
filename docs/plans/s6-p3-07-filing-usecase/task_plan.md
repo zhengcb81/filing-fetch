@@ -105,3 +105,8 @@ P3-07A 已验收并入 main。下一步继续其余入口打包、生产 T3 与�
 ## P3-07 当前剩余
 
 主线 f4c72ca 同版七项 CI 已过，生产延迟导入归零。根包纯合同、作业运行与原号恢复已由本机独立进程和洁净轮包验证。下一步对精确组合独审、双平台和并线，继续处理反馈、电话会传输与仍混合的调度职责。
+
+
+### Earnings-transcript acquisition configuration
+
+The CWP query must complete from the configured catalog even when the optional ET executable is missing. ET tool and scoped credential configuration are resolved at the acquisition boundary, using the existing selected configuration and current public launch precedence. Keep measured pre-HTTP zero, known/unknown provider receipts, identity, amount and timeout unchanged when the operation really reaches acquisition.

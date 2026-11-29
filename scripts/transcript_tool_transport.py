@@ -8,7 +8,6 @@ import hashlib
 import json
 import math
 import os
-from ff_runtime_feedback import owner_child_environment
 from pathlib import Path
 import subprocess
 import sys
@@ -16,8 +15,7 @@ import time
 from typing import Any
 
 from et_v2_contract import ET_NOT_FOUND_DIAGNOSTICS
-from ff_configuration import expand_config_path, read_json_object
-from ff_owner_paths import config_owner_base
+from ff_et_configuration import TranscriptToolSettings
 from ff_company_wiki_connection import WikiEndpoint, command_for, connection_cwd, connection_environment
 from ff_errors import FilingFetchError
 from filing_contracts import CWP_TRANSCRIPT_DOCUMENT_KIND, validate_iso_date
@@ -157,29 +155,9 @@ class EarningsTranscriptsTransport:
         deadline: float,
     ) -> None:
         self.wiki_root = wiki_root
-        configured = transcript_tool or (
-            Path(os.environ["EARNINGS_TRANSCRIPTS_TOOL"])
-            if os.environ.get("EARNINGS_TRANSCRIPTS_TOOL")
-            else None
+        self._tool_settings = TranscriptToolSettings(
+            tool=transcript_tool, config_path=config_path, fmp_api_key_file=fmp_api_key_file,
         )
-        self.config_path = config_path
-        self.fmp_api_key_file = fmp_api_key_file
-        self._launch_config_cache: tuple[Path, dict[str, Any]] | None = None
-        self._tool_configuration_error = "transcript_tool_not_configured"
-        self.transcript_tool = configured.resolve(strict=True) if configured else None
-        if configured is None and config_path is not None:
-            try:
-                launch_config = self._selected_launch_config()
-                if "earnings_transcripts_tool" in launch_config:
-                    tool = self._launch_path(launch_config["earnings_transcripts_tool"])
-                    self.transcript_tool = tool.resolve(strict=True)
-                    if not self.transcript_tool.is_file():
-                        self.transcript_tool = None
-                        self._tool_configuration_error = "transcript_tool_unavailable"
-            except ValueError:
-                self._tool_configuration_error = "transcript_tool_config_invalid"
-            except OSError:
-                self._tool_configuration_error = "transcript_tool_unavailable"
         self.deadline = deadline
         self.company_wiki_calls = 0
         self._pending: dict[str, Any] | None = None
@@ -227,71 +205,30 @@ class EarningsTranscriptsTransport:
         env.pop("FMP_API_KEY_FILE", None)
         return env
 
-    def _selected_launch_config(self) -> dict[str, Any]:
-        """One bounded configuration snapshot per selected file and transport."""
-        if self.config_path is None:
-            return {}
-        try:
-            selected = self.config_path.expanduser().resolve(strict=True)
-            if self._launch_config_cache and self._launch_config_cache[0] == selected:
-                return self._launch_config_cache[1]
-            config = read_json_object(selected, label="ET launch config")
-        except (OSError, ValueError, FilingFetchError) as error:
-            raise ValueError("provider_credentials_config_invalid") from error
-        self._launch_config_cache = selected, config
-        return config
+    @property
+    def config_path(self) -> Path | None:
+        return self._tool_settings.config_path
 
-    def _launch_path(self, value: object) -> Path:
-        try:
-            return expand_config_path(value, field="ET launch path",
-                skill_root=config_owner_base(self.config_path), config_path=self.config_path)
-        except (FilingFetchError, OSError, ValueError) as error:
-            raise ValueError("provider_credentials_config_invalid") from error
+    @config_path.setter
+    def config_path(self, value: Path | None) -> None:
+        self._tool_settings.config_path = value
 
-    def _credential_file(self) -> Path | None:
-        """Explicit source wins; otherwise reuse the selected config's known file."""
-        if self.fmp_api_key_file is not None:
-            return self.fmp_api_key_file
-        if "FMP_API_KEY_FILE" in os.environ:
-            value = os.environ["FMP_API_KEY_FILE"]
-            if not value.strip():
-                raise ValueError("provider_credentials_file_unavailable")
-            return Path(value)
-        if "FMP_API_KEY" in os.environ or self.config_path is None:
-            return None
-        config = self._selected_launch_config()
-        if "fmp_api_key_file" in config:
-            configured = config["fmp_api_key_file"]
-            if not isinstance(configured, str) or not configured.strip():
-                raise ValueError("provider_credentials_file_unavailable")
-            return self._launch_path(configured)
-        # Reuse the user's existing known source; no recursive/key-pattern scan.
-        known = self.config_path.expanduser().resolve(strict=True).parent / "FMP_API_KEY.txt"
-        return known if known.exists() else None
+    @property
+    def fmp_api_key_file(self) -> Path | None:
+        return self._tool_settings.fmp_api_key_file
+
+    @fmp_api_key_file.setter
+    def fmp_api_key_file(self, value: Path | None) -> None:
+        self._tool_settings.fmp_api_key_file = value
+
+    @property
+    def transcript_tool(self) -> Path | None:
+        """The selected acquisition tool, if explicitly inspected or used."""
+        return self._tool_settings.location[0]
 
     def _et_environment(self) -> tuple[dict[str, str], str | None]:
-        env = owner_child_environment()
-        credential_file = self._credential_file()
-        env.pop("FMP_API_KEY_FILE", None)
-        if credential_file is not None:
-            try:
-                with credential_file.open("rb") as stream:
-                    raw = stream.read(4097)
-            except OSError as error:
-                raise ValueError("provider_credentials_file_unavailable") from error
-            if len(raw) > 4096:
-                raise ValueError("provider_credentials_file_invalid")
-            try:
-                value = raw.decode("utf-8-sig").strip()
-            except UnicodeError as error:
-                raise ValueError("provider_credentials_file_invalid") from error
-            if not value:
-                raise ValueError("provider_credentials_file_empty")
-            if any(not 33 <= ord(char) <= 126 for char in value):
-                raise ValueError("provider_credentials_file_invalid")
-            env["FMP_API_KEY"] = value
-        key = env.get("FMP_API_KEY")
-        return env, key.strip() if key and key.strip() else None
+        return self._tool_settings.environment()
+
 
     @staticmethod
     def _provider_started(usage: dict[str, Any]) -> bool | None:
@@ -670,9 +607,10 @@ class EarningsTranscriptsTransport:
         request: dict[str, Any],
         limits: dict[str, Any],
     ) -> dict[str, Any]:
-        if self.transcript_tool is None:
-            return self._local_unavailable(self._tool_configuration_error)
-        if not self.transcript_tool.is_file():
+        tool, reason = self._tool_settings.location
+        if tool is None:
+            return self._local_unavailable(reason)
+        if not tool.is_file():
             return self._local_unavailable("transcript_tool_unavailable")
         remaining = self._remaining()
         # The provider deadline is a cap; reserve bounded time for the ET
@@ -719,7 +657,7 @@ class EarningsTranscriptsTransport:
             return self._local_unavailable(safe)
         command = [
             sys.executable,
-            str(self.transcript_tool),
+            str(tool),
             "--request-stdin",
             "--include-source-payload",
             "--report-usage",
@@ -739,7 +677,7 @@ class EarningsTranscriptsTransport:
                 # from the actual operation quota, not the generic32MiB default.
                 stdout_cap_bytes=18 * limits["max_bytes"] + 2 * 1024 * 1024,
                 allow_nonzero_exit=True,
-                cwd=str(self.transcript_tool.parent),
+                cwd=str(tool.parent),
                 env=et_env,
             )
         except (TransportError, ValueError):
@@ -934,8 +872,6 @@ class EarningsTranscriptsTransport:
                 "retryable": False,
                 "provider_calls": 0,
             }
-        if self.transcript_tool is None:
-            return self._local_unavailable(self._tool_configuration_error)
         et_request = {
             "request_id": pending["request_id"],
             "security_id": identity["security_id"],
