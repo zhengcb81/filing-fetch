@@ -78,3 +78,11 @@ PLAN_ID=s6-p3-07-filing-usecase · PWF_PLAN_ROOT=docs/plans
 - 提交落地：**`a5545fe`**（候选，树 == 复审所验 `fb5d640e`）+ **`1816a99`**（计划文档与证据）。
 - 定向补强批次：强停/对账/取消/传输 **27 passed** + `test_flush_recovers_unoffered_start_after_hard_stop_without_inventing_outcome` **1 passed**。
 - 复扫余留 4 medium + 6 low（均在本卡未触碰文件），不拦截，已向用户披露。
+
+## ROOT 验收分片 · 语义 CatalogPort
+
+- 工区 C:/Temp/s6a/ffa，基线 c14c8a54a1213aedbe0299c8205d8f3a0b7c0750。RED 收据 C:/Temp/s6a/ff-catalog-port-red.xml。应用独立语义入口缺失，来源解释还直接依赖生产适配器。
+- Windows 定向 208 通过、38 个 subtests 通过，0 跳过。见 C:/Temp/s6a/ff-catalog-port-exact-win.xml。包括离线语义查询、单次确保与诚实缺口、真实 UTF-8 文件 CLI、v1 物理路径、v2 路由和进程有界传输。真实 CWP 入口读取 1a62edf1d0d89567a5a552709d7027880ea3b857 的独立源码克隆，数据与连接均由测试临时建立。
+- 第一轮唯一红项是预设 CWP 夹具路径不存在。用已存在的 Git 对象建立精确克隆后同一项通过。Ruff 与现有公开 mypy 检查通过，临时进程全经已验证无窗私有启动器。
+
+- 干净 wheel 重建、安装并在隔离目录运行。7 个真实命令回环场景通过，已安装 console、python -m module 与旧文件入口的公开结果逐项一致。wheel SHA-256 6F5AE7E2079E049418D93C50A7B804897E67521FF094075213329D9483666FBA。收据 C:/Temp/s6a/ff-catalog-port-wheel.json。

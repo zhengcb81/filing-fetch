@@ -91,8 +91,8 @@ from filing_fetch.domain.requests import (  # noqa: F401
     _source_query_request,
     _use_source_query,
 )
+from filing_fetch.adapters.legacy_resolution import _handle_from_resolution  # noqa: F401
 from filing_fetch.domain.resolutions import (  # noqa: F401
-    _handle_from_resolution,
     _resolution_trace,
     _source_candidate,
 )
@@ -107,9 +107,8 @@ from filing_fetch.usecases.complete import (  # noqa: F401
 from filing_fetch.usecases.resolve import (  # noqa: F401
     _resolve_source_ref_v2,
     _source_query_candidate,
-    identify_company,
-    resolve_filing,
 )
+from filing_fetch.composition import identify_company, resolve_filing  # noqa: F401
 
 __all__ = [
     "CATALOG_LOCKED_BACKOFF_JITTER",

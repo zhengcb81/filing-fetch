@@ -1,6 +1,6 @@
 """Application orchestration: reuse-first resolution with explicit miss handling.
 
-Use-case layer. Consumes the typed CatalogPort (adapters) and the pure
+Use-case layer. Consumes the semantic CatalogPort and the pure
 domain rules; decides local reuse, explicit missing-source attempts, the
 optional latest_as_of metadata discovery, issuer-scoped identity and the
 error attribution. No process transport here - the port owns it.
@@ -8,8 +8,8 @@ error attribution. No process transport here - the port owns it.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import math
-from pathlib import Path
 from typing import Any
 
 from ff_errors import FilingFetchError
@@ -23,15 +23,9 @@ from filing_contracts import (
     SUPPORTED_COMPANY_WIKI_CONTRACTS,
     validate_request,
 )
-from ff_company_wiki_connection import WikiConnection, WikiEndpoint
-from ff_request_context import RequestContext
 from ff_source_candidate import validate_source_candidate
-from filing_fetch._host import DEFAULT_COMPANY_WIKI_CONFIG
-from filing_fetch.adapters import catalog
-from filing_fetch.adapters.catalog import WikiCatalogAdapter, _validate_company_wiki_root
 from filing_fetch.domain.deadlines import filing_operation_deadline
 from filing_fetch.domain.identity import (
-    _candidate_company_identity,
     _resolved_company_identity,
     _resolved_source_identity,
     _same_issuer_identity,
@@ -41,29 +35,24 @@ from filing_fetch.domain.operations import (
     _pathless_operation_handle,
 )
 from filing_fetch.domain.requests import (
-    _command_arguments,
     _download_intent,
     _has_acquisition_identity,
-    _identity_arguments,
     _source_query_request,
     _use_source_query,
 )
-from filing_fetch.domain.resolutions import _handle_from_resolution, _resolution_trace
-from filing_fetch.domain.stats import _normalize_stats, _record_download_events
+from filing_fetch.domain.resolutions import _resolution_trace
+from filing_fetch.domain.stats import _record_download_events
+from filing_fetch.usecases.catalog_port import CatalogPort
 
 
-def identify_company(
-    *, request: dict[str, Any], root: WikiEndpoint, deadline: float,
+def identify_with_catalog(
+    *, request: dict[str, Any], port: CatalogPort, deadline: float,
     stats: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     """Resolve the requested listing through CWP without source discovery."""
-    port = WikiCatalogAdapter(root)
     issuer_scope = request.get("market") is None and request.get("source_market") is not None
     identity_request = {**request, "market": request["source_market"]} if issuer_scope else request
-    identity_payload = port.run_json_retry(
-        command=[*port.catalog_command(), "identify", *_identity_arguments(identity_request)],
-        action="identify", deadline=deadline, stats=stats,
-    )
+    identity_payload = port.identify(identity_request, deadline=deadline, stats=stats)
     try:
         identity = (_resolved_source_identity(identity_payload, market=request["source_market"])
                     if issuer_scope else _resolved_company_identity(identity_payload))
@@ -80,7 +69,7 @@ def identify_company(
 
 def _source_query_candidate(
     *,
-    port: WikiCatalogAdapter,
+    port: CatalogPort,
     normalized_request: dict[str, Any],
     request: dict[str, Any],
     company_identity: dict[str, Any],
@@ -138,7 +127,7 @@ def _resolve_source_ref_v2(
     *,
     source_query_route: bool,
     catalog_only: bool,
-    port: WikiCatalogAdapter,
+    port: CatalogPort,
     normalized_request: dict[str, Any],
     request: dict[str, Any],
     company_identity: dict[str, Any],
@@ -160,24 +149,12 @@ def _resolve_source_ref_v2(
             prepare_missing=not catalog_only,
         )
 
-    command = [
-        *port.catalog_command(),
-        "ensure",
-        *_command_arguments(normalized_request),
-        "--source-ref-v2",
-    ]
-    if allow_download:
-        if not _has_acquisition_identity(normalized_request):
-            raise FilingFetchError(
-                "explicit download requires a market-qualified listing or verified issuer link"
-            )
-        command.extend(port.acquisition_arguments())
-    payload = port.run_json_retry(
-        command=command,
-        action="ensure",
-        deadline=deadline,
-        stats=stats,
-        source_request=normalized_request,
+    if allow_download and not _has_acquisition_identity(normalized_request):
+        raise FilingFetchError(
+            "explicit download requires a market-qualified listing or verified issuer link"
+        )
+    payload = port.ensure(
+        normalized_request=normalized_request, deadline=deadline, stats=stats, allow_download=allow_download,
     )
 
     if payload.get("status") != "gap":
@@ -200,70 +177,23 @@ def _resolve_source_ref_v2(
     return gap_result
 
 
-def resolve_filing(
-    *,
-    request: dict[str, Any],
-    company_wiki_root: WikiEndpoint | None = None,
-    config_path: Path | None = None,
-    allow_download: bool | None = None,
-    timeout_seconds: float = 900.0,
-    # P5-FF compat no-ops: the old worker pause-around orchestration was
-    # retired upstream; these kwargs stay accepted because revenue-forecast
-    # reps and older callers still pass them. They no longer probe, pause,
-    # resume, or write any pause state.
-    pause_worker: bool = True,
-    worker_graceful_timeout_seconds: float = 5.0,
-    worker_resume_wait_seconds: float = 5.0,
-    stats: dict[str, int] | None = None,
-    source_ref_v2: bool = False,
-    deadline: float | None = None,
-    request_context: RequestContext | None = None,
-    context_out: dict[str, RequestContext] | None = None,
-    catalog_only: bool = False,
-) -> dict[str, Any]:
-    """Identify an optional company query, then resolve or explicitly ensure a filing.
+@dataclass(frozen=True, slots=True)
+class FilingExecution:
+    """Validated route and deadline, independent of the catalog deployment."""
 
-    The default path calls the read-only ``resolve`` command and reuses an
-    existing company-wiki filing. An explicit download intent calls
-    ``ensure --allow-download``; company-wiki then routes the download by market
-    through its configured adapters/storage layer (CN uses StockInfoDLSimple;
-    HK/US use the configured Dayu integration). A ``company_query`` is resolved to one
-    verified active security before either source command is constructed.
+    allow_download: bool
+    catalog_only: bool
+    source_ref_v2: bool
+    source_query_route: bool
+    deadline: float
 
-    The download intent is derived once, in :func:`_download_intent`: a v2
-    request declares it as ``filing_intent`` and ``allow_download`` may only
-    confirm it, never contradict it; a v1 request keeps the caller's flag.
-    The deadline every subprocess shares is :func:`filing_operation_deadline`, the
-    smallest of the remaining global deadline, the configured
-    ``timeout_seconds`` and the request's own ``acquisition_limits``.
 
-    ``pause_worker`` / ``worker_graceful_timeout_seconds`` /
-    ``worker_resume_wait_seconds`` are accepted as inert compatibility
-    arguments since the CWP worker route was retired; they no longer spawn
-    worker-status/pause/resume subprocesses nor write pause files.
-
-    ``stats`` (optional, mutated in place): ZR-205 reconciliation counters.
-    ``stats["calls"]`` counts every real company-wiki subprocess invocation
-    (including retries); ``stats["downloads"]`` is the download event count
-    from the final resolution envelope (0 unless a download actually
-    committed).  Final success and failure both preserve these counts in the
-    response envelope (READ-09/READ-10).
-
-    ``request_context`` / ``context_out`` let a composition root resolve the
-    deployment config once and hand the same connection to the companion
-    stage.  Passing neither keeps the historical per-stage loading behaviour;
-    ``context_out["context"]`` receives the snapshot actually used.
-    ``catalog_only`` is for the owner recovering a submitted v2 job. It keeps the
-    original selection (including latest_as_of) and only queries indexed local
-    records. It cannot prove external freshness, initiate a provider, or add
-    previously unindexed documents to the catalog.
-    """
-    stats = _normalize_stats(stats)
-
-    if company_wiki_root is not None and config_path is not None:
-        raise ValueError("company_wiki_root cannot be combined with config_path")
-    if request_context is not None and (company_wiki_root is not None or config_path is not None):
-        raise ValueError("request_context cannot be combined with company_wiki_root/config_path")
+def prepare_filing_execution(
+    request: dict[str, Any], *, allow_download: bool | None = None,
+    timeout_seconds: float = 900.0, source_ref_v2: bool = False,
+    deadline: float | None = None, catalog_only: bool = False,
+) -> FilingExecution:
+    """Validate request intent and the shared deadline before composing the catalog."""
     if not isinstance(request, dict):
         raise TypeError("request must be a dict")
     if allow_download is not None and not isinstance(allow_download, bool):
@@ -285,41 +215,24 @@ def resolve_filing(
         )
     deadline = filing_operation_deadline({} if catalog_only else request,
                                          deadline=deadline, timeout_seconds=timeout_seconds)
-    if request_context is not None:
-        root = request_context.connection
-    else:
-        root = (
-            (company_wiki_root if isinstance(company_wiki_root, WikiConnection)
-             else _validate_company_wiki_root(company_wiki_root))
-            if company_wiki_root is not None
-            else catalog.load_company_wiki_root(config_path=config_path)
-        )
-        request_context = RequestContext(
-            config_path or DEFAULT_COMPANY_WIKI_CONFIG, root
-        )
-    if context_out is not None:
-        context_out["context"] = request_context
-    port = WikiCatalogAdapter(root)
-    command_prefix = port.catalog_command()
+    return FilingExecution(allow_download, catalog_only, source_ref_v2, source_query_route, deadline)
+
+
+def resolve_filing_with_catalog(
+    *, request: dict[str, Any], port: CatalogPort, execution: FilingExecution, stats: dict[str, int],
+) -> dict[str, Any]:
+    """Resolve one filing using the given source owner and validated execution plan."""
+    deadline = execution.deadline
     # Every request passes through verified/active identity before source
     # resolution; validate_request guarantees company_query is present.
-    company_identity = identify_company(request=request, root=root, deadline=deadline, stats=stats)
+    company_identity = identify_with_catalog(request=request, port=port, deadline=deadline, stats=stats)
     source_market = request.get("source_market") or company_identity["market"]
     source_identity = company_identity
     if source_market != company_identity["market"]:
         source_identity_request = {
             **request, "market": source_market, "exchange": None,
         }
-        source_identity_payload = port.run_json_retry(
-            command=[
-                *command_prefix,
-                "identify",
-                *_identity_arguments(source_identity_request),
-            ],
-            action="identify",
-            deadline=deadline,
-            stats=stats,
-        )
+        source_identity_payload = port.identify(source_identity_request, deadline=deadline, stats=stats)
         try:
             source_identity = _resolved_source_identity(
                 source_identity_payload, market=source_market,
@@ -365,20 +278,21 @@ def resolve_filing(
     # All explicit v2 requests are handled by one pathless dispatcher.
     mode = str(request.get("mode") or "").strip().lower()
     is_latest = mode == "latest_as_of"
-    if source_ref_v2:
+    if execution.source_ref_v2:
         return _resolve_source_ref_v2(
-            source_query_route=source_query_route,
-            catalog_only=catalog_only,
+            source_query_route=execution.source_query_route,
+            catalog_only=execution.catalog_only,
             port=port,
             normalized_request=normalized_request,
             request=request,
             company_identity=company_identity,
             source_identity=source_identity,
             deadline=deadline,
-            allow_download=allow_download,
+            allow_download=execution.allow_download,
             stats=stats,
         )
 
+    allow_download = execution.allow_download
     action = "ensure" if (allow_download or is_latest) else "resolve"
     payload = port.legacy_operation(
         action=action,
@@ -440,15 +354,8 @@ def resolve_filing(
             ) or source_condition(action, resolution.get("reason") if resolution.get("reason") == "local_metadata_gap" else "source_not_found"),
             acquisition_failure=validated_acquisition_failure(payload.get("acquisition_failure")),
         )
-    handle = _handle_from_resolution(
-        resolution,
-        request,
-        root,
-        source_ref_v2=source_ref_v2,
-    )
-    handle["company_identity"] = (
-        _candidate_company_identity(company_identity) if source_ref_v2 else company_identity
-    )
+    handle = port.legacy_handle(resolution, request)
+    handle["company_identity"] = company_identity
     # ZR-205: record the download event count from the final resolution
     # envelope (0 = pure reuse, 1 = committed download) so the final
     # envelope preserves the zero-download / call-count evidence (READ-10).

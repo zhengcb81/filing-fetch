@@ -30,7 +30,7 @@ from filing_fetch import _clock
 from filing_fetch.domain.deadlines import filing_operation_deadline
 from filing_fetch.domain.requests import _download_intent
 from filing_fetch.usecases.complete import complete_filing_v2
-from filing_fetch.usecases.resolve import resolve_filing
+from filing_fetch.composition import resolve_filing
 
 
 @observed_cli("short-filing")

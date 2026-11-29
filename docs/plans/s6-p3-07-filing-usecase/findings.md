@@ -150,3 +150,11 @@ ruff（CI 目标，含 `scripts/filing_fetch`）、compileall、CI 式导入、�
 `pyproject.toml` 的 pytest/mypy/coverage 配置保持原样（包在 `scripts` 根下，既有配置已覆盖）。
 mypy 汇总的"N source files"只数命令行文件；用临时样例实验证实它会报告经由搜索路径到达的模块内的错误，
 所以 CI 的 `mypy scripts/filing_contracts.py scripts/fetch_filing.py` 确实检查了包代码。
+
+## ROOT 验收补强 · 请求编排依赖语义 CatalogPort（2026-11-29）
+
+作者冻结树 fb5d640e 的 usecases/resolve.py 直接实例化 WikiCatalogAdapter，并拼接 CWP 的 identify/ensure 命令、加载部署连接。接口已声明却没有约束应用调用。脱离宿主的真实复用调用缺少入口，RED 见 C:/Temp/s6a/ff-catalog-port-red.xml。
+
+将验证/时限和持有语义 CatalogPort 的查询拆到 usecases。适配器按相同参数构造已发布的 CWP 命令，并保留 v1 物理路径校验。composition.py 按原顺序验证请求、解析连接和保存 RequestContext，再调编排。旧文件 CLI、已安装 CLI 和包的公共 Python 入口静态转发到同一编排。应用层无需取得命令前缀、程序目录或连接对象。
+
+包顶层已有的公共兼容出口仍会加载其组合和适配模块。应用检查针对直接依赖图和脱离宿主的实际执行，未用延迟导入或动态入口声明整包已通过导入白名单隔离。

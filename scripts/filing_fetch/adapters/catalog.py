@@ -11,8 +11,9 @@ knows it, and it stays owned by the host repo.
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
-from typing import Any, Protocol, runtime_checkable
+from typing import Any
 
 import ff_process_transport
 
@@ -25,15 +26,19 @@ from ff_company_wiki_connection import (
     connection_environment,
 )
 from ff_configuration import load_connection_root, validate_company_wiki_root
+from ff_local_source_prepare import prepare_existing_local_source
 from ff_pathless_payload import contains_physical_field as _contains_physical_field
 from ff_provider_cause import condition_cause, source_condition
 from ff_source_failure import validate_query_failure
 from filing_fetch import _clock
 from filing_fetch._host import DEFAULT_COMPANY_WIKI_CONFIG, SKILL_ROOT
 from filing_fetch.adapters import transport
+from filing_fetch.adapters.legacy_resolution import _handle_from_resolution
+from filing_fetch.usecases.catalog_port import CatalogPort as CatalogPort
 from filing_fetch.domain.requests import (
     _command_arguments,
     _has_acquisition_identity,
+    _identity_arguments,
     _source_query_request,
 )
 
@@ -48,50 +53,6 @@ def load_company_wiki_root(*, config_path: Path | None = None) -> WikiEndpoint:
     if config_path is not None and not isinstance(config_path, Path):
         raise TypeError("config_path must be pathlib.Path or None")
     return load_connection_root(config_path or DEFAULT_COMPANY_WIKI_CONFIG, skill_root=SKILL_ROOT)
-
-
-@runtime_checkable
-class CatalogPort(Protocol):
-    """The published company-wiki capability FF consumes: typed commands in,
-    JSON payloads out. Implementations own process transport and diagnostics;
-    orchestration code consumes this port without knowing how or where the
-    producer process runs."""
-
-    def catalog_command(self) -> list[str]:
-        """The deployment's catalog CLI prefix."""
-        ...
-
-    def acquisition_arguments(self) -> list[str]:
-        """The deployment's download authorization arguments."""
-        ...
-
-    def run_json_retry(
-        self, command: list[str], *, action: str, deadline: float,
-        stats: dict[str, int] | None = None,
-        source_request: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        """Run one catalog CLI command with deadline-bounded retry."""
-        ...
-
-    def source_query(
-        self, normalized_request: dict[str, Any], *, deadline: float,
-        stats: dict[str, int],
-    ) -> dict[str, Any]:
-        """Run one DB-only source query and classify its result."""
-        ...
-
-    def legacy_operation(
-        self, action: str, normalized_request: dict[str, Any], *, deadline: float,
-        stats: dict[str, int], allow_download: bool,
-    ) -> dict[str, Any]:
-        """Send one legacy v1 request; old authorization only narrows targets."""
-        ...
-
-    def prepare_local_source(
-        self, source_request: dict[str, Any], *, deadline: float, stats: dict[str, int],
-    ) -> None:
-        """Ask the owner's local_prepare operation to index an existing local source."""
-        ...
 
 
 class WikiCatalogAdapter:
@@ -117,6 +78,31 @@ class WikiCatalogAdapter:
             # identify and the legacy commands keep their exact call shape.
             **({"source_request": source_request} if source_request is not None else {}),
         )
+
+    def identify(
+        self, request: dict[str, Any], *, deadline: float, stats: dict[str, int] | None = None,
+    ) -> dict[str, Any]:
+        return self.run_json_retry(
+            command=[*self.catalog_command(), "identify", *_identity_arguments(request)],
+            action="identify", deadline=deadline, stats=stats,
+        )
+
+    def ensure(
+        self, normalized_request: dict[str, Any], *, deadline: float,
+        allow_download: bool, stats: dict[str, int],
+    ) -> dict[str, Any]:
+        command = [*self.catalog_command(), "ensure", *_command_arguments(normalized_request), "--source-ref-v2"]
+        if allow_download:
+            command.extend(self.acquisition_arguments())
+        return self.run_json_retry(
+            command=command, action="ensure", deadline=deadline, stats=stats,
+            source_request=normalized_request,
+        )
+
+    def legacy_handle(
+        self, resolution: dict[str, Any], request: dict[str, Any],
+    ) -> dict[str, Any]:
+        return _handle_from_resolution(resolution, request, self.root)
 
     def source_query(
         self, normalized_request: dict[str, Any], *, deadline: float,
@@ -261,8 +247,6 @@ class WikiCatalogAdapter:
         scope_path = None
         try:
             if scope is not None:
-                import tempfile
-
                 with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False,
                                                  encoding="utf-8") as scope_file:
                     scope_path = Path(scope_file.name)
@@ -281,8 +265,6 @@ class WikiCatalogAdapter:
     def prepare_local_source(
         self, source_request: dict[str, Any], *, deadline: float, stats: dict[str, int],
     ) -> None:
-        from ff_local_source_prepare import prepare_existing_local_source
-
         prepare_existing_local_source(
             root=self.root,
             source_request=source_request,
