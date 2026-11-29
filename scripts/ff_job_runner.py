@@ -59,7 +59,7 @@ def _fresh_evidence() -> dict[str, Any]:
 
 
 def _event(record: dict, event: str, detail: dict[str, Any] | None = None) -> dict:
-    entry = {"at": now_iso(), "event": event}
+    entry: dict[str, Any] = {"at": now_iso(), "event": event}
     if detail:
         entry["detail"] = detail
     record["events"] = [*record.get("events", []), entry][-_MAX_EVENTS:]
@@ -182,7 +182,7 @@ def _execute(
         )
     except Exception as exc:  # noqa: BLE001 - an honest terminal failure envelope
         record["failure_detail"] = cause_details(exc, reason="fatal")
-        error = {
+        failure = {
             "code": "fatal",
             "message": redact_text(f"{type(exc).__name__}: {exc}"),
             "owner": "filing-fetch",
@@ -190,7 +190,7 @@ def _execute(
             "next_actions": ["reconcile"],
             "correlation_id": owner_job_id,
         }
-        return _land_terminal(store, record, stats=stats, observation=None, error=error)
+        return _land_terminal(store, record, stats=stats, observation=None, error=failure)
     if kind == "statements.acquire":
         snapshot = statement_snapshot(envelope)
         if snapshot is not None:

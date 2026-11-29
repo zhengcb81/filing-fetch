@@ -34,8 +34,10 @@ class PublicPort:
         self.calls = []
     def retrieve(self, request, *, timeout_seconds, before_dispatch, on_child_exit):
         self.calls.append((request, timeout_seconds))
-        before_dispatch()
-        on_child_exit(0, True)
+        if before_dispatch is not None:
+            before_dispatch()
+        if on_child_exit is not None:
+            on_child_exit(0, True)
         return {"schema_version": "financial-statements-response/1", "status": "partial",
                 "statements": [{"statement_type": "cash_flow", "status": "complete"}]}
 
@@ -56,6 +58,18 @@ except FilingFetchError as error:
     assert error.code == "request_error"
 else:
     raise AssertionError("expected request refusal")
+assert len(port.calls) == 1
+for seconds in (float("nan"), float("inf"), 10 ** 400):
+    unsafe = {
+        **request, "intent": "fetch_if_missing",
+        "acquisition_limits": {"max_bytes": 256, "timeout_seconds": seconds, "max_cost_usd": "0.00"},
+    }
+    try:
+        read_statements(request=unsafe, port=port)
+    except FilingFetchError as error:
+        assert error.code == "request_error" and "acquisition_limits.timeout_seconds" in str(error)
+    else:
+        raise AssertionError("a nonrepresentable time limit reached the owner")
 assert len(port.calls) == 1
 """
     child = subprocess.run(

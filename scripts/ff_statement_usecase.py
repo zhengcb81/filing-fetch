@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from sys import float_info
 from typing import Any, Protocol
 
 from ff_errors import FilingFetchError
@@ -104,15 +105,17 @@ def validate_request(payload: Any) -> dict[str, Any]:
                 "acquisition_limits are required for fetching intents",
                 code="request_error",
             )
-        for field, kinds in (
-            ("max_bytes", int),
-            ("timeout_seconds", (int, float)),
+        size = limits.get("max_bytes")
+        if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+            raise FilingFetchError("acquisition_limits.max_bytes must be positive", code="request_error")
+        seconds = limits.get("timeout_seconds")
+        if (
+            isinstance(seconds, bool) or not isinstance(seconds, (int, float))
+            or not 0 < seconds <= float_info.max
         ):
-            value = limits.get(field)
-            if isinstance(value, bool) or not isinstance(value, kinds) or value <= 0:
-                raise FilingFetchError(
-                    f"acquisition_limits.{field} must be positive", code="request_error"
-                )
+            raise FilingFetchError(
+                "acquisition_limits.timeout_seconds must be positive and finite", code="request_error",
+            )
         cost = limits.get("max_cost_usd")
         if isinstance(cost, bool) or not isinstance(cost, (str, int)):
             raise FilingFetchError(
