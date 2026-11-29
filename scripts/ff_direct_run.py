@@ -26,31 +26,46 @@ class Surface:
     step: str
     terminal_check: str
     sources: tuple[str, ...]
+    packages: tuple[str, ...] = ()
 
     @property
     def schema(self) -> str:
         return self.prefix.removesuffix("/")
 
+    @lru_cache(maxsize=None)
+    def fingerprint(self) -> str:
+        """Fingerprint the installed implementation that produced a new receipt."""
+        digest = hashlib.sha256()
+        shared = ("ff_direct_run.py", "ff_run_input.py", "ff_process_transport.py",
+                  "ff_company_wiki_connection.py")
+        try:
+            for name in (*self.sources, *shared):
+                digest.update(hashlib.sha256((_OWNER_SOURCE / name).read_bytes()).digest())
+            for package in self.packages:
+                for path in sorted((_OWNER_SOURCE / package).rglob("*.py")):
+                    logical_path = path.relative_to(_OWNER_SOURCE).as_posix().encode("utf-8")
+                    digest.update(logical_path + b"\0")
+                    digest.update(hashlib.sha256(path.read_bytes()).digest())
+        except OSError:
+            return self.schema
+        return digest.hexdigest()
+
+    def version(self) -> str:
+        fingerprint = self.fingerprint()
+        return self.schema if fingerprint == self.schema else "sha256-" + fingerprint
+
 
 STATEMENTS = Surface("ff-statement-run/1/", "statements", "execution-outcome", (
     "fetch_statements.py", "ff_financial_statements.py", "ff_statement_feedback.py",
 ))
-SHORT = Surface("ff-short/1/", "short-filing", "request-outcome", ("fetch_filing.py", "ff_short_feedback.py"))
+SHORT = Surface(
+    "ff-short/1/", "short-filing", "request-outcome",
+    ("ff_short_feedback.py", "ff_runtime_feedback.py"),
+    packages=("filing_fetch",),
+)
 _SURFACES = (STATEMENTS, SHORT)
 _OWNER_SOURCE = Path(__file__).resolve().parent
 _OPERATION = re.compile(r"[0-9a-f]{32}")
-
-
-@lru_cache(maxsize=None)
-def _version(surface: Surface) -> str:
-    digest = hashlib.sha256()
-    for name in (*surface.sources, "ff_direct_run.py", "ff_run_input.py", "ff_process_transport.py",
-                 "ff_company_wiki_connection.py"):
-        try:
-            digest.update(hashlib.sha256((_OWNER_SOURCE / name).read_bytes()).digest())
-        except OSError:
-            return surface.schema
-    return "sha256-" + digest.hexdigest()
 
 
 class DirectRun:
@@ -61,7 +76,7 @@ class DirectRun:
         self._diagnostics = diagnostics
         operation = operation_id or (diagnostics.occurrence if diagnostics else uuid.uuid4().hex)
         self.base = identity(run_id or operation, attempt_id or 1, f"{surface.step}/{operation}",
-                             surface.prefix + operation, _version(surface), labels=labels)
+                             surface.prefix + operation, surface.version(), labels=labels)
         self._jobs_dir = jobs_dir
         self._paths = [_receipt_root(root) / (operation + ".json") for root in observation_directories(jobs_dir)]
         self._record = {

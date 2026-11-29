@@ -14,6 +14,7 @@ from pathlib import Path
 import sys
 from typing import Any
 
+from ff_direct_run import SHORT
 from ff_errors import FilingFetchError
 from ff_provider_cause import validated_request_diagnostic
 from ff_request_context import RequestContext
@@ -33,7 +34,7 @@ from filing_fetch.usecases.complete import complete_filing_v2
 from filing_fetch.composition import resolve_filing
 
 
-@observed_cli("short-filing")
+@observed_cli("short-filing", version=SHORT.fingerprint)
 def main(argv: list[str] | None = None, *, diagnostics) -> int:
     """CLI entry point for on-demand filing fetch.
 

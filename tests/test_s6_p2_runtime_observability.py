@@ -546,3 +546,37 @@ def test_original_job_reconcile_accepts_legacy_and_safe_coordinates_without_new_
     assert result["owner_job_id"] == jid and result["native_attempt"] == 1
     assert result["execution_count"] == 1 and result["new_provider_requests"] == result["new_downloads"] == 0
     assert result["new_cost_usd"] == "0.00" and case.count() == 1
+
+
+def test_short_receipt_identifies_changed_nested_filing_implementation(tmp_path):
+    import shutil
+
+    runtime = tmp_path / "runtime"
+    shutil.copytree(SCRIPTS, runtime, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    entry = runtime / "fetch_filing.py"
+
+    def run(name):
+        outbox = tmp_path / name
+        result = native(
+            tmp_path, [entry], body="{", RESEARCH_FEEDBACK_DIR=str(outbox),
+            RESEARCH_FEEDBACK_RUN_ID=name, RESEARCH_FEEDBACK_ATTEMPT_ID="fixture-attempt",
+        )
+        assert result.returncode in {1, 2}
+        receipt, = (tmp_path / f"{name}-direct-runs").glob("*.json")
+        return json.loads(receipt.read_bytes()), receipt
+
+    original, saved = run("before-copy")
+    original_bytes = saved.read_bytes()
+    changed = runtime / "filing_fetch" / "domain" / "requests.py"
+    with changed.open("ab") as stream:
+        stream.write(b"\n# Different installed filing implementation, same request outcome.\n")
+    current, _ = run("after-copy")
+
+    assert original["outcome"]["status"] == current["outcome"]["status"]
+    assert original["implementation_version"] != current["implementation_version"]
+    for receipt in (original, current):
+        prefix = "sha256-"
+        expected = receipt["diagnostic_execution"]["code_version"]
+        assert len(expected) == 64
+        assert receipt["implementation_version"] == prefix + expected
+    assert saved.read_bytes() == original_bytes

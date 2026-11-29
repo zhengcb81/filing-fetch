@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import wraps
 import hashlib
@@ -74,10 +75,11 @@ def implementation_version(source: str, fallback: str) -> str:
         return fallback
 
 
-def observed_cli(surface, *, local_only=False):
+def observed_cli(surface, *, local_only=False, version: Callable[[], str] | None = None):
     """Bind one process entry, including owner-side validation after argument parsing."""
     def decorate(function):
-        code_version = implementation_version(function.__code__.co_filename, "ff-cli/1")
+        code_version = (version() if version is not None
+                        else implementation_version(function.__code__.co_filename, "ff-cli/1"))
 
         @wraps(function)
         def run(argv=None):
