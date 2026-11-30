@@ -86,6 +86,11 @@ class RefreshProgress:
                 for value in usage.get(group, {}).values()
             )
 
+    def mark_read_cost_unknown(self, owner_id: str) -> None:
+        existing = self.run["usage"].get("reading_runs", {}).get(owner_id, {})
+        if existing.get("cost_state") not in ("known", "settled", "not_applicable"):
+            self.observe_usage("reading_runs", owner_id, {"cost_state": "unknown"})
+
     def checkpoint(self, *, watermarks: dict[str, str] | None = None) -> None:
         self.__store.checkpoint(self.run, watermarks=watermarks)
         if self.__unoffered_failures:

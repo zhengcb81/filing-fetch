@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from ff_refresh_contracts import OwnerUnavailable, ReadingResumeRefused, stable_key
+from secrets import token_hex
+
+from ff_refresh_contracts import OwnerUnavailable, ReadingResumeRefused
 from ff_refresh_policy import work_scope
 from filing_fetch.domain.refresh_sources import member_scope, source_reference, source_reference_key
 
@@ -75,7 +77,11 @@ class ScheduledReading:
         prior_attempt = any(work.get("read_attempt") for work in group)
         # A restored paid request may have started, including old persisted
         # batches that predate the durable admission field.
-        paid_recovery = not local and (active.get("dispatch_admitted") is not False or interrupted or prior_attempt)
+        paid_recovery = not local and (
+            active.get("dispatch_admitted") is not False or interrupted or prior_attempt
+        )
+        if paid_recovery:
+            self.__progress.mark_read_cost_unknown(request["run_id"])
         share = min(self.__reads_left, len({source_reference_key(work["source_ref"]) for work in eligible})) if local else 1
         try:
             items = self._read_owner_receipt(
@@ -157,6 +163,7 @@ class ScheduledReading:
         timeout()
         if request["reading_level"] == "summary" and not paid_recovery:
             self._mark_dispatch_admitted(batch)
+            self.__progress.mark_read_cost_unknown(request["run_id"])
         self.__progress.admit("reading", request["run_id"])
         if not paid_recovery:
             self.__reads_left = max(0, self.__reads_left - len(keys))
@@ -211,7 +218,9 @@ class ScheduledReading:
         return {
             "request": {
                 "schema_version": "cwp-incremental-read-request/1",
-                "run_id": "sr-read-" + stable_key([self.__progress.run["run_id"], level, sources])[:24],
+                # Independent state directories can have the same clock,
+                # slot revision and sources. Freeze this ID before dispatch.
+                "run_id": "sr-read-" + token_hex(12),
                 "reading_level": level, "sources": sources,
                 "limits": {**self.__limits, "max_sources": len(sources)},
             },

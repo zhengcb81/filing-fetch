@@ -873,3 +873,44 @@ def test_saved_summary_dispatch_boundary_survives_stop_and_supersession(tmp_path
 
     assert len(owner.read_calls) == 1
     assert store.load()["last_run"]["counts"]["summarized"] == 1
+
+
+def test_independent_refresh_ledgers_do_not_share_new_read_identity(tmp_path):
+    settings = _settings(reading_level="summary", transcripts_enabled=False, backlog_enabled=False)
+
+    class OneOriginal(Owners):
+        def discover(self, request, *, timeout):
+            result = super().discover(request, timeout=timeout)
+            return {**result, "candidates": result["candidates"][:1]}
+
+        def read(self, request, *, timeout):
+            result = super().read(request, timeout=timeout)
+            self.receipt = {**result, "items": [{**item, "state": "summarized"} for item in result["items"]]}
+            raise LostOwnerReceipt
+
+        def read_status(self, run_id, *, timeout):
+            self.status_calls.append(run_id)
+            assert run_id == self.read_calls[0]["run_id"]
+            return self.receipt
+
+    origins = []
+    for name in ("original", "independent"):
+        store = RefreshStore(tmp_path / name)
+        store.configure(settings, None)
+        owner = OneOriginal()
+        with pytest.raises(LostOwnerReceipt):
+            run_tick(store, owner, Deployment(), now=TIME)
+        active = store.load()["current"]
+        first, = owner.read_calls
+        assert active["reading_batch"]["request"] == first
+        assert active["reading_batch"]["dispatch_admitted"] is True
+        assert active["usage"]["reading_runs"][first["run_id"]] == {"cost_state": "unknown"}
+
+        run_tick(store, owner, Deployment(), now=TIME)
+        assert owner.read_calls == [first] and owner.status_calls == [first["run_id"]]
+        assert store.load()["last_run"]["counts"]["summarized"] == 1
+        origins.append((active["run_id"], first))
+
+    (left_slot, left), (right_slot, right) = origins
+    assert left_slot == right_slot and left["sources"] == right["sources"]
+    assert left["run_id"] != right["run_id"]

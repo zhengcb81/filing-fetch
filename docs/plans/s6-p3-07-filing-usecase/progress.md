@@ -191,3 +191,5 @@ Windows 隔离组合 116 项通过，覆盖 stdout 和 stderr 额度、DB 查询
 实现保留当前目录中新文档的第一次阅读，未被允许执行的冻结组用原有公开状态，真正可能已入场的旧组只通过已配置的 CWP 精确原账本查回续跑。任何有名拒绝不冒充原费用。账本标记和原编号在强停、超时、时槽及配置切换下不改写。FF 不读取 CWP 底层文件。CWP 新公共能力由其 owner 在单独工区改造，组合验收及版本由总控协调。
 
 Windows 定向组合 60 项通过，见 C:/Temp/s6a/ff-read-owner-pin-green.xml。含同一 FF 启动配置后的两账本、已配置/未配置恢复口、拒绝零费用不覆盖旧支出、新工作和强停跨 scope。五份实际 owner 文件的 mypy 和 Ruff 通过。
+
+独立根碰撞 RED 见 C:/Temp/s6a/ff-read-identity-red.xml。改造后 Windows 61 项通过，C:/Temp/s6a/ff-read-identity-green.xml。含同钟、同来源双原始组各自查回、未知金额跨新账本、原状态暂不可用时的旧号保持和既有公开入口。

@@ -147,7 +147,8 @@ def test_repointed_catalog_does_not_redispatch_frozen_paid_read(tmp_path, with_r
         assert not foreign_spend.exists()
     assert (tmp_path / "foreign" / "calls.log").read_text(encoding="ascii").splitlines() == events
     middle = store.load()["last_run"]
-    assert original[0] not in middle["usage"].get("reading_runs", {})
+    assert middle["usage"]["reading_runs"][original[0]] == {"cost_state": "unknown"}
+    assert middle["usage"]["owner_cost_unknown"] == 1
     assert middle["counts"]["pending"] == 1
     assert store.receipt(first["run_id"]) == first
 
