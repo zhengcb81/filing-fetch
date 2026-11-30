@@ -28,12 +28,8 @@ from ff_owner_paths import config_owner_base, configured_wiki_path
 from filing_fetch.adapters import transport
 from filing_fetch.adapters.legacy_resolution import _handle_from_resolution
 from filing_fetch.usecases.catalog_port import CatalogPort as CatalogPort
-from filing_fetch.domain.requests import (
-    _command_arguments,
-    _has_acquisition_identity,
-    _identity_arguments,
-    _source_query_request,
-)
+from filing_fetch.domain.requests import has_acquisition_identity
+from .catalog_wire import identity_arguments, query_request, source_arguments
 
 
 def _validate_company_wiki_root(root: Path) -> Path:
@@ -77,7 +73,7 @@ class WikiCatalogAdapter:
         self, request: dict[str, Any], *, deadline: float, stats: dict[str, int] | None = None,
     ) -> dict[str, Any]:
         return self.run_json_retry(
-            command=[*self.catalog_command(), "identify", *_identity_arguments(request)],
+            command=[*self.catalog_command(), "identify", *identity_arguments(request)],
             action="identify", deadline=deadline, stats=stats,
         )
 
@@ -85,7 +81,7 @@ class WikiCatalogAdapter:
         self, normalized_request: dict[str, Any], *, deadline: float,
         allow_download: bool, stats: dict[str, int],
     ) -> dict[str, Any]:
-        command = [*self.catalog_command(), "ensure", *_command_arguments(normalized_request), "--source-ref-v2"]
+        command = [*self.catalog_command(), "ensure", *source_arguments(normalized_request), "--source-ref-v2"]
         if allow_download:
             command.extend(self.acquisition_arguments())
         return self.run_json_retry(
@@ -103,7 +99,7 @@ class WikiCatalogAdapter:
         stats: dict[str, int],
     ) -> dict[str, Any]:
         return transport.run_catalog_query(
-            root=self.root, query=_source_query_request(normalized_request), deadline=deadline, stats=stats,
+            root=self.root, query=query_request(normalized_request), deadline=deadline, stats=stats,
         )
 
     def legacy_operation(
@@ -122,9 +118,9 @@ class WikiCatalogAdapter:
                 "max_cost_usd": "0",
             })
         prefix = self.catalog_command() if command_prefix is None else command_prefix
-        command = [*prefix, action, *_command_arguments(effective_request)]
+        command = [*prefix, action, *source_arguments(effective_request)]
         if allow_download:
-            if not _has_acquisition_identity(normalized_request):
+            if not has_acquisition_identity(normalized_request):
                 raise FilingFetchError(
                     "explicit download requires a market-qualified listing or verified issuer link"
                 )
@@ -151,7 +147,7 @@ class WikiCatalogAdapter:
         self, source_request: dict[str, Any], *, deadline: float, stats: dict[str, int],
     ) -> None:
         transport.run_local_preparation(
-            root=self.root, source_request=source_request, deadline=deadline, stats=stats,
+            root=self.root, source_request=query_request(source_request), deadline=deadline, stats=stats,
         )
 
 

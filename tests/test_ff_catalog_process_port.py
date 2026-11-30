@@ -16,9 +16,11 @@ def test_catalog_uses_only_declared_process_operations(tmp_path, monkeypatch):
     }
     invocations = []
     stats = {"calls": 0}
+    observed_wire = []
     deadline = monotonic() + 30
 
     def query(*, root, query, deadline, stats):
+        observed_wire.append(query.copy())
         invocations.append(("query", root, query["security_id"], deadline))
         stats["calls"] += 1
         return {"status": "found"}
@@ -29,6 +31,7 @@ def test_catalog_uses_only_declared_process_operations(tmp_path, monkeypatch):
         return {"status": "selected"}
 
     def prepare(*, root, source_request, deadline, stats):
+        observed_wire.append(source_request.copy())
         invocations.append(("prepare", root, source_request["security_id"], deadline))
         stats["calls"] += 1
 
@@ -46,3 +49,6 @@ def test_catalog_uses_only_declared_process_operations(tmp_path, monkeypatch):
         ("prepare", root, "SYNTH", deadline),
     ]
     assert stats == {"calls": 3}
+    first, second = observed_wire
+    assert first == second and first["schema_version"] == "1.0"
+    assert first["allow_download"] is False

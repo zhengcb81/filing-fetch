@@ -31,6 +31,7 @@ import ff_process_transport  # noqa: E402
 from filing_contracts import FilingFetchError  # noqa: E402
 from ff_company_wiki_connection import WikiConnection  # noqa: E402
 import filing_fetch.adapters.catalog as ff_catalog  # noqa: E402
+import filing_fetch.adapters.catalog_wire as ff_catalog_wire  # noqa: E402
 import filing_fetch.domain.requests as ff_requests  # noqa: E402
 
 FIXTURE_CLI = Path(__file__).parent / "fixtures" / "s3_fake_cwp" / "fake_source_catalog_cli.py"
@@ -294,7 +295,7 @@ def test_reuse_only_intent_never_emits_limit_argv() -> None:
     reuse = _v2_request(filing_intent="reuse_only")
     del reuse["acquisition_limits"]
     assert ff_requests._download_intent(reuse, None) is False
-    argv = ff_requests._command_arguments(
+    argv = ff_catalog_wire.source_arguments(
         {"entity": "Acme Inc.", "document_kind": "annual_report",
          "as_of_date": "2026-09-29"}
     )
@@ -477,16 +478,16 @@ def _argv_golden() -> dict:
         "mode": "exact",
     }
     return {
-        "v1_reuse": ff_requests._command_arguments(dict(base)),
-        "v2_fetch_if_missing": ff_requests._command_arguments(
+        "v1_reuse": ff_catalog_wire.source_arguments(dict(base)),
+        "v2_fetch_if_missing": ff_catalog_wire.source_arguments(
             {**base, "acquisition_limits": dict(LIMITS)}
         ),
-        "v2_fetch_fractional_seconds": ff_requests._command_arguments(
+        "v2_fetch_fractional_seconds": ff_catalog_wire.source_arguments(
             {**base, "acquisition_limits": {
                 "max_bytes": 1, "timeout_seconds": 12.5, "max_cost_usd": "0.05",
             }}
         ),
-        "full_options": ff_requests._command_arguments(
+        "full_options": ff_catalog_wire.source_arguments(
             {**base, "market": "US", "security_id": "ACME", "provider": "sec",
              "form_type": "10-K", "fiscal_period": "FY", "language": "en"}
         ),

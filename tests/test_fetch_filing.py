@@ -22,7 +22,8 @@ sys.path.insert(0, str(SKILL_ROOT / "tests"))
 
 from fetch_filing import FilingFetchError, load_company_wiki_root, main, resolve_filing  # noqa: E402
 from filing_fetch.adapters.transport import _classify_wiki_error, _run_company_wiki_json  # noqa: E402
-from filing_fetch.domain.requests import _command_arguments, _has_acquisition_identity  # noqa: E402
+from filing_fetch.adapters.catalog_wire import source_arguments  # noqa: E402
+from filing_fetch.domain.requests import has_acquisition_identity  # noqa: E402
 from filing_fetch.domain.resolutions import _resolution_trace  # noqa: E402
 from filing_fetch.adapters.catalog import _run_source_query  # noqa: E402
 from support import bounded_response, bounded_side_effect, patch_filing_clock  # noqa: E402
@@ -576,11 +577,11 @@ class FilingFetchTests(unittest.TestCase):
             self.assertEqual(sent["fiscal_year"], 2025)
             self.assertEqual(sent["fiscal_period"], "FY")
             self.assertFalse(sent["allow_download"])
-            argv = _command_arguments(request)
+            argv = source_arguments(request)
             self.assertEqual(argv[argv.index("--identity-scope") + 1], "issuer")
             self.assertEqual(argv[argv.index("--issuer-link-id") + 1], link_id)
-            self.assertTrue(_has_acquisition_identity(request))
-            self.assertFalse(_has_acquisition_identity({"market": "HK"}))
+            self.assertTrue(has_acquisition_identity(request))
+            self.assertFalse(has_acquisition_identity({"market": "HK"}))
 
     def test_cross_market_source_rejects_candidates_from_different_issuers(self) -> None:
         with TemporaryDirectory() as temporary:

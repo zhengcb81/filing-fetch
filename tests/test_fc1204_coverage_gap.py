@@ -16,7 +16,7 @@ import pytest
 FILING_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FILING_ROOT / "scripts"))
 
-from filing_fetch.domain.requests import _command_arguments  # noqa: E402
+from filing_fetch.adapters.catalog_wire import source_arguments  # noqa: E402
 from fetch_filing import resolve_filing  # noqa: E402
 from filing_contracts import (  # noqa: E402
     FilingFetchError,
@@ -216,7 +216,7 @@ def test_fiscal_year_bool_rejected_in_command_arguments():
         "fiscal_year": True,
     }
     with pytest.raises(FilingFetchError, match="fiscal_year must be an integer"):
-        _command_arguments(request)
+        source_arguments(request)
 
 
 def test_resolve_filing_rejects_combined_root_and_config(tmp_path: Path):

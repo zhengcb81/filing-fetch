@@ -185,3 +185,42 @@ def test_package_keeps_the_published_python_model_and_cli_symbols():
     assert filing_fetch.WikiCatalogAdapter is WikiCatalogAdapter
     with pytest.raises(AttributeError, match="unpublished_storage"):
         getattr(filing_fetch, "unpublished_storage")
+
+
+
+def test_exact_local_prepare_uses_the_same_semantic_scope_as_source_query():
+    from filing_fetch.usecases.resolve import prepare_filing_execution, resolve_filing_with_catalog
+
+    steps = []
+
+    class DetachedCatalog:
+        def identify(self, request, *, deadline, stats):
+            assert request["company_query"] == "AMD"
+            return test_fetch_filing.FilingFetchTests._identity_response()
+
+        def source_query(self, normalized_request, *, deadline, stats):
+            steps.append(("query", normalized_request.copy(), deadline))
+            raise FilingFetchError("indexed source not found", code="not_found")
+
+        def prepare_local_source(self, source_request, *, deadline, stats):
+            steps.append(("prepare", source_request.copy(), deadline))
+            source_request["market"] = "CN"
+
+    request = {
+        "schema_version": "2.0", "company_query": "AMD", "market": "US",
+        "document_kind": "annual_report", "fiscal_year": 2025, "fiscal_period": "FY",
+        "mode": "exact", "filing_intent": "reuse_only", "as_of_date": "2026-11-10",
+    }
+    execution = prepare_filing_execution(request, source_ref_v2=True)
+    with pytest.raises(FilingFetchError) as caught:
+        resolve_filing_with_catalog(
+            request=request, port=DetachedCatalog(), execution=execution,
+            stats={"calls": 0, "downloads": 0},
+        )
+    assert caught.value.code == "not_found"
+    assert [name for name, _, _ in steps] == ["query", "prepare", "query"]
+    assert {deadline for _, _, deadline in steps} == {execution.deadline}
+    first, prepared, last = (scope for _, scope, _ in steps)
+    assert first == prepared == last
+    assert first["schema_version"] == "2.0" and first["security_id"] == "AMD"
+    assert "allow_download" not in first

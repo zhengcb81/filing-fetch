@@ -36,9 +36,9 @@ from filing_fetch.domain.operations import (
 )
 from filing_fetch.domain.requests import (
     _download_intent,
-    _has_acquisition_identity,
-    _source_query_request,
     _use_source_query,
+    bind_source_scope,
+    has_acquisition_identity,
 )
 from filing_fetch.domain.resolutions import _resolution_trace
 from filing_fetch.domain.stats import _record_download_events
@@ -93,7 +93,7 @@ def _source_query_candidate(
                 or request.get("filing_intent") != "reuse_only"):
             raise
         port.prepare_local_source(
-            source_request=_source_query_request(normalized_request),
+            source_request=normalized_request.copy(),
             deadline=deadline, stats=stats,
         )
         payload = port.source_query(
@@ -149,7 +149,7 @@ def _resolve_source_ref_v2(
             prepare_missing=not catalog_only,
         )
 
-    if allow_download and not _has_acquisition_identity(normalized_request):
+    if allow_download and not has_acquisition_identity(normalized_request):
         raise FilingFetchError(
             "explicit download requires a market-qualified listing or verified issuer link"
         )
@@ -250,31 +250,9 @@ def resolve_filing_with_catalog(
                 "company-wiki source identity is not linked to the selected issuer",
                 code="identity_error", stage="source_identify",
             )
-    normalized_request = {
-        key: value
-        for key, value in request.items()
-        if key not in {
-            "company_query", "exchange", "filing_intent", "companion_transcript",
-            "source_market",
-        }
-    }
-    normalized_request.update({
-        "entity": source_identity["canonical_name"],
-        "market": source_market,
-    })
-    if source_identity.get("security_id") is not None:
-        normalized_request["security_id"] = source_identity["security_id"]
-    else:
-        normalized_request.pop("security_id", None)
-    # Recompute the cross-market scope only from company-wiki's verified identity
-    # result; request-supplied values cannot widen a listing to an issuer.
-    normalized_request.pop("identity_scope", None)
-    normalized_request.pop("issuer_link_id", None)
-    if source_identity.get("issuer_link_id") is not None:
-        normalized_request["issuer_link_id"] = source_identity["issuer_link_id"]
-        normalized_request["identity_scope"] = (
-            "listing" if source_identity.get("security_id") is not None else "issuer"
-        )
+    normalized_request = bind_source_scope(
+        request, source_identity=source_identity, source_market=source_market,
+    )
     # All explicit v2 requests are handled by one pathless dispatcher.
     mode = str(request.get("mode") or "").strip().lower()
     is_latest = mode == "latest_as_of"

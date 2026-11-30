@@ -19,7 +19,9 @@ class CatalogPort(Protocol):
 
     def prepare_local_source(
         self, source_request: dict[str, Any], *, deadline: float, stats: dict[str, int],
-    ) -> None: ...
+    ) -> None:
+        """Prepare a local original in the same semantic scope as source_query."""
+        ...
 
     def ensure(
         self, normalized_request: dict[str, Any], *, deadline: float,
