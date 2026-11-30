@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import wraps
 from pathlib import Path
+from typing import NoReturn
 from typing import Any
 
 from ff_owner_paths import DEFAULT_JOBS_DIR as DEFAULT_JOBS_DIR
@@ -52,7 +53,7 @@ SCRIPTS = Path(__file__).resolve().parent
 class OwnerArgumentParser(argparse.ArgumentParser):
     """Retain argparse's exit and usage protocol without reflecting a credential."""
 
-    def error(self, message):
+    def error(self, message: str) -> NoReturn:
         super().error(redact_text(message))
 
 

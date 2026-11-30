@@ -130,11 +130,12 @@ def _offered(run, root, tmp_path, monkeypatch, check_id):
                 if row["check_id"] == check_id and row["evidence_ref"] == reference)
 
 
-def _reconcile(root, observation, *, config=None):
+def _reconcile(root, observation, *, config=None, extra_roots=()):
     clean = {key: value for key, value in os.environ.items() if not key.startswith("RESEARCH_FEEDBACK_")}
     call = subprocess.run(
         [sys.executable, "-B", "-X", "utf8", str(ROOT / "scripts/ff_job_feedback.py"), "reconcile",
          "--jobs-dir", str(root), "--timeout-seconds", "10",
+         *[argument for path in extra_roots for argument in ("--jobs-dir", str(path))],
          *(["--config", str(config)] if config else [])],
         input=json.dumps(_request(observation)), capture_output=True, text=True, encoding="utf-8",
         check=False, timeout=30, env=clean, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -419,3 +420,30 @@ def test_ff_job_reference_keeps_its_established_lookup_beside_slot_records(tmp_p
     }}
     assert "native_status" not in reply["result"] and "items" not in reply["result"]
     _assert_untouched(jobs, before)
+
+@pytest.mark.parametrize("same_origin", [False, True])
+def test_current_slot_cannot_shadow_the_exact_terminal_in_another_root(
+    tmp_path, monkeypatch, same_origin
+):
+    terminal = _undispatched()
+    original = {"run_id": "original-root-run", "attempt_id": "original-try"}
+    terminal["feedback_identity"] = original
+    active = _slot(
+        terminal["run_id"], terminal["slot_id"], counts=_counts(pending=1),
+        reasons=[], state="reading",
+        feedback_identity=original if same_origin else {"run_id": "other-root-run", "attempt_id": "other-try"},
+    )
+    first, second = tmp_path / "active", tmp_path / "completed"
+    _ledger(first, [], current=active)
+    _ledger(second, [terminal], [_original_jobs()[0]])
+    observation = _offered(terminal, second, tmp_path, monkeypatch, "refresh-outcome")
+    before = {root: _snapshot(root) for root in (first, second)}
+
+    result = _reconcile(first, observation, extra_roots=(second,))
+    assert result == _reconcile(second, observation)
+    assert result["state"] == "done"
+    assert result["result"]["job_status"] == "failed"
+    assert result["result"]["cost_state"] == "known"
+    assert _reconcile(first, observation) == {"state": "pending" if same_origin else "unknown"}
+    for root in (first, second):
+        _assert_untouched(root, before[root])

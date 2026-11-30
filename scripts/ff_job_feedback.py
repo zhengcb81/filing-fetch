@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 
 import ff_job_observation
@@ -25,7 +26,7 @@ from ff_owner_paths import require_owner_path
 from ff_persistence import owner_io_path, read_regular_bytes
 from ff_refresh_feedback import publish_refresh_failure as publish_refresh_failure
 from ff_refresh_feedback import redeliver_refresh, refresh_feedback_identity
-from ff_refresh_store import COUNTS, RefreshStateError, RefreshStore
+from ff_refresh_store import RefreshStore
 from ff_runtime_feedback import (
     DEFAULT_JOBS_DIR,
     FeedbackRouting,
@@ -38,7 +39,8 @@ from ff_runtime_feedback import (
     read_native_diagnostic,
     record_runtime_failure,
 )
-from ff_runtime_log import caller_coordinates, safe_identity
+from ff_runtime_log import caller_coordinates
+from filing_fetch.usecases.scheduled_reconcile import REFRESH_REFERENCE_PREFIX, lookup_refresh_observation
 
 
 def _write_receipt_once(path: Path, data: bytes) -> bool:
@@ -92,7 +94,9 @@ def _job_observation(request: dict, *, kind="reconcile", method="lookup") -> dic
     ) != ("feedback-action/1", owner, kind, method):
         raise ValueError("not a filing-fetch observation action")
     payload = request.get("payload")
-    observation = payload.get("observation") if isinstance(payload, dict) else None
+    if not isinstance(payload, dict):
+        raise ValueError("missing job observation")
+    observation = payload.get("observation")
     if not isinstance(observation, dict):
         raise ValueError("missing job observation")
     origin = observation.get("origin_owner", observation.get("owner"))
@@ -153,191 +157,28 @@ def _lookup_job(args: argparse.Namespace, request: dict, *, observation=None) ->
     }}
 
 
-_REFRESH_REFERENCE = "ff-scheduled-refresh/1/"
-_SLOT_RUN = re.compile(r"sr-\d{8}T\d{6}Z-[0-9a-f]{10}")
-_FINISHED_REFRESH = {"partial", "completed", "superseded"}
-_ACCOUNTED = {"settled", "known", "not_applicable"}
-
-
-def _slot_binding(run: dict, observation: dict) -> str | None:
-    """Return "" for the slot, a recorded failure key for one sub-item, or None for any other original."""
-    original = refresh_feedback_identity(run, run["run_id"])
-    if caller_coordinates(observation["run_id"], observation["attempt_id"]) != caller_coordinates(
-        original["run_id"], original["attempt_id"],
-    ):
-        return None
-    step = observation["step_id"]
-    if step == run["run_id"]:
-        return ""
-    item = step.removeprefix(run["run_id"] + "/")
-    return item if item != step and item and "/" not in item else None
-
-
-def _dispatched_job(store, owner_id: object, run_id: str) -> tuple[str, dict] | None:
-    """Bind one recorded acquisition job to a scheduled dispatch of this slot."""
-    if not isinstance(owner_id, str):
-        return None
-    try:
-        job = store.load(owner_id)
-    except (FFJobError, OSError):
-        return None
-    if not isinstance(job, dict) or job.get("owner_job_id") != owner_id:
-        return None
-    actions, command = job.get("actions"), job.get("command_id")
-    if command == run_id:
-        dispatched = "original"
-    elif isinstance(actions, list) and any(
-        isinstance(action, dict) and action.get("action") == "retry"
-        and action.get("idempotency_key") == f"{run_id}-retry-{owner_id}" for action in actions
-    ):
-        dispatched = "retry"
-    elif isinstance(command, str) and _SLOT_RUN.fullmatch(command):
-        # Another slot's job reused as-is; its cost was accounted at that slot and is only read here.
-        dispatched = "reused"
-    else:
-        return None
-    return dispatched, job
-
-
-def _refresh_usage(run: dict, jobs_dir: Path) -> tuple[bool, list[dict]]:
-    """Account a slot from the sub-calls it recorded itself; one unknown or unbound call keeps it unknown."""
-    usage = run.get("usage")
-    if not isinstance(usage, dict):
-        return False, []
-    store = JobStore(jobs_dir, initialize=False)
-    items: list[dict] = []
-    known = True
-    for group in ("acquisition_jobs", "reading_runs"):
-        snapshots = usage.get(group, {})
-        if not isinstance(snapshots, dict):
-            return False, items
-        for owner_id, snapshot in snapshots.items():
-            recorded = snapshot.get("cost_state") if isinstance(snapshot, dict) else None
-            item: dict = {"kind": group[:-1], "id": owner_id,
-                    "cost_state": recorded if recorded in _ACCOUNTED else "unknown"}
-            if group == "acquisition_jobs":
-                bound = _dispatched_job(store, owner_id, run["run_id"])
-                item["dispatch"] = "unbound" if bound is None else bound[0]
-                if bound is None:
-                    item["cost_state"] = None
-                else:
-                    job = bound[1]
-                    evidence = job.get("spend_evidence")
-                    evidence = evidence if isinstance(evidence, dict) else {}
-                    status = job.get("status")
-                    item["job_status"] = status if job.get("status_known") is True and isinstance(status, str) else "unknown"
-                    item["recorded_usage"] = {key: evidence[key] if type(evidence.get(key)) is bool else None
-                                              for key in ("provider_started", "usage_complete")}
-                    downloads = evidence.get("download_events")
-                    item["recorded_usage"]["download_events"] = (
-                        downloads if type(downloads) is int and downloads >= 0 else None)
-                    if item["cost_state"] != "unknown":
-                        # Native job rules decide; a zero copied into the slot cannot settle a later unknown.
-                        try:
-                            native = project_job_cost(job)[1]
-                        except FFJobError:
-                            native = None
-                        item["cost_state"] = native if native in ("known", "not_applicable") else "unknown"
-            known &= item["cost_state"] in _ACCOUNTED
-            items.append(item)
-    # A job dispatched by this very slot but missing from its usage is an unaccounted sub-item.
-    # The reverse check is bound by the original run identity, never by date or company.
-    listed = usage.get("acquisition_jobs")
-    listed = set(listed) if isinstance(listed, dict) else set()
-    for job_id in store.iter_job_ids():
-        job = store.load(job_id)
-        if not isinstance(job, dict) or job.get("owner_job_id") != job_id or job_id in listed:
-            continue
-        actions = job.get("actions")
-        attached = job.get("command_id") == run["run_id"] or (
-            isinstance(actions, list) and any(
-                isinstance(action, dict) and action.get("action") == "retry"
-                and action.get("idempotency_key") == f"{run['run_id']}-retry-{job_id}"
-                for action in actions
-            )
-        )
-        if attached:
-            items.append({"kind": "acquisition_job", "id": job_id, "dispatch": "unlisted", "cost_state": None})
-            known = False
-    # The same native rule as the offered refresh-usage row, plus every dispatched call accounted.
-    if not items or usage.get("metadata_usage_incomplete"):
-        known = False
-    return known, items
-
-
-def _refresh_outcome(run: dict, counts: dict, failures: dict, item: str) -> str | None:
-    """Native ``partial`` has no cross-repository value: report the proven end of the asked sub-item."""
-    if item:
-        failure = failures.get(item)
-        reason = failure.get("reason") if isinstance(failure, dict) else None
-        return "failed" if isinstance(reason, str) and reason else None
-    if counts["pending"] or run.get("active_action") is not None:
-        # A sub-item was never settled; the slot's zero elsewhere cannot stand in for it.
-        return "unconfirmed"
-    if run["state"] == "superseded":
-        return "cancelled"
-    if run["state"] == "completed":
-        return "failed" if counts["failed"] or failures else "succeeded"
-    return "failed" if counts["failed"] or failures else "unconfirmed"
-
-
-def _lookup_refresh(args: argparse.Namespace, observation: dict) -> dict:
-    """Cold-read one original scheduled slot. A readable receipt is evidence, never business success."""
-    run_id = observation["evidence_ref"].removeprefix(_REFRESH_REFERENCE)
-    if not _SLOT_RUN.fullmatch(run_id):
-        return {"state": "unknown"}
-    try:
-        store = RefreshStore(args.jobs_dir.expanduser().resolve())
-        run = store.receipt(run_id)
-        if run is None:
-            return {"state": "pending"} if store.current(run_id) is not None else {"state": "unknown"}
-        item = _slot_binding(run, observation)
-        raw_counts = run.get("counts")
-        failures = run.get("failures")
-        failures = failures if isinstance(failures, dict) else {}
-        if (item is None or run.get("state") not in _FINISHED_REFRESH or not isinstance(raw_counts, dict)
-                or any(type(raw_counts.get(name)) is not int or raw_counts[name] < 0 for name in COUNTS)):
-            return {"state": "unknown"}
-        counts = {name: raw_counts[name] for name in COUNTS}
-        known, items = _refresh_usage(run, args.jobs_dir.expanduser().resolve())
-        outcome = _refresh_outcome(run, counts, failures, item)
-        if outcome is None:
-            return {"state": "unknown"}
-        known &= counts["pending"] == 0
-        codes = run.get("reason_codes")
-        result = {
-            "status": "known" if known else "cost_unknown", "job_status": outcome,
-            "cost_state": ("not_applicable" if all(row["cost_state"] == "not_applicable" for row in items)
-                           else "known") if known else "unknown",
-            "evidence_ref": observation["evidence_ref"], "native_attempt": safe_identity(observation["attempt_id"]),
-            "native_status": run["state"], "counts": counts, "items": items,
-            "reason_codes": [code for code in codes if isinstance(code, str)] if isinstance(codes, list) else [],
-        }
-        if item:
-            stage = failures[item].get("stage")
-            result["item"] = {"key": item, "reason": failures[item]["reason"],
-                              "stage": stage if isinstance(stage, str) else None}
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, FFJobError, RefreshStateError):
-        # An unreadable original stays unknown; nothing here repairs it or starts work.
-        return {"state": "unknown"}
-    return {"state": "done", "result": result}
+def _scheduled_observation(observation: dict, roots: list[Path], *, native_status: str | None = None) -> dict:
+    return lookup_refresh_observation(
+        observation, roots, open_runs=RefreshStore,
+        open_jobs=partial(JobStore, initialize=False), identify=refresh_feedback_identity,
+        native_status=native_status,
+    )
 
 
 def _lookup(args: argparse.Namespace, request: dict) -> dict:
     observation = _job_observation(request)
     reference = observation.get("evidence_ref")
     roots = _owner_roots(args.jobs_dir)
-    if supports_reference(reference):
+    if isinstance(reference, str) and supports_reference(reference):
         directories = list(dict.fromkeys(path for root in roots for path in observation_directories(root)))
         if args.observations_dir is not None:
             directories = list(dict.fromkeys([args.observations_dir, *directories]))
         return reconcile_direct_run(reference, directories, observation)
+    if isinstance(reference, str) and reference.startswith(REFRESH_REFERENCE_PREFIX):
+        return _scheduled_observation(observation, roots)
     for root in roots:
         root_args = argparse.Namespace(jobs_dir=root)
-        if isinstance(reference, str) and reference.startswith(_REFRESH_REFERENCE):
-            answer = _lookup_refresh(root_args, observation)
-        else:
-            answer = _lookup_job(root_args, request, observation=observation)
+        answer = _lookup_job(root_args, request, observation=observation)
         if answer["state"] != "unknown":
             return answer
     return {"state": "unknown"}
@@ -370,12 +211,10 @@ def _triage_original(args: argparse.Namespace, observation: dict) -> dict | None
             }
         return result
     if (observation["check_id"] == "refresh-outcome" and observation.get("actual") == "partial"
-            and isinstance(reference, str) and reference.startswith(_REFRESH_REFERENCE)):
-        for root in roots:
-            reply = _lookup_refresh(argparse.Namespace(jobs_dir=root), observation)
-            facts = reply.get("result")
-            if not isinstance(facts, dict) or facts.get("native_status") != observation["actual"]:
-                continue
+            and isinstance(reference, str) and reference.startswith(REFRESH_REFERENCE_PREFIX)):
+        reply = _scheduled_observation(observation, roots, native_status=observation["actual"])
+        facts = reply.get("result")
+        if isinstance(facts, dict):
             missing = ["original_item_failures"]
             if facts["cost_state"] == "unknown":
                 missing.append("original_usage")
@@ -407,6 +246,8 @@ def _triage_name(key: str) -> str:
 def _read_triage(path: Path) -> dict:
     receipt = json.loads(read_regular_bytes(path))
     request = receipt.get("request") if isinstance(receipt, dict) else None
+    if not isinstance(request, dict):
+        raise ValueError("not a filing-fetch observation action")
     observation = _triage_observation(request)
     result = receipt.get("result")
     key = request["action_id"]
@@ -537,12 +378,12 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         match = re.fullmatch(r"ff-diagnostic/1/(feedback-[a-f0-9]{32})", args.reference)
         if not match:
             parser.error("invalid diagnostic reference")
-        value, error = read_native_diagnostic(match[1], directories)
+        value, diagnostic_error = read_native_diagnostic(match[1], directories)
         if value is not None:
             print(json.dumps(feedback_wire(value), ensure_ascii=True))
             return 0
-        if error is not None:
-            record_runtime_failure("feedback-get-diagnostic", "diagnostic_unreadable", error, jobs_dir=args.jobs_dir,
+        if diagnostic_error is not None:
+            record_runtime_failure("feedback-get-diagnostic", "diagnostic_unreadable", diagnostic_error, jobs_dir=args.jobs_dir,
                                    diagnostics=diagnostics)
         print(json.dumps({"status": "unavailable"}))
         return 1
