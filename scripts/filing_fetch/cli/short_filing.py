@@ -24,7 +24,7 @@ from ff_runtime_feedback import OwnerArgumentParser, cli_failure, observed_cli
 from ff_runtime_log import redact_text
 from ff_v2_envelope import error_envelope
 from filing_fetch import _clock
-from filing_fetch.composition import resolve_filing
+from filing_fetch.composition import complete_filing_v2, resolve_filing
 from filing_fetch.domain.deadlines import filing_operation_deadline
 from filing_fetch.domain.filing_protocol import (
     FILING_RESPONSE_SCHEMA_VERSION,
@@ -32,7 +32,6 @@ from filing_fetch.domain.filing_protocol import (
 )
 from filing_fetch.domain.filing_request import validate_request
 from filing_fetch.domain.requests import _download_intent
-from filing_fetch.usecases.complete import complete_filing_v2
 
 
 @observed_cli("short-filing", version=SHORT.fingerprint)

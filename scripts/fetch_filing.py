@@ -87,7 +87,7 @@ from filing_fetch.adapters.catalog import (  # noqa: F401
 )
 from filing_fetch.adapters.legacy_resolution import _handle_from_resolution  # noqa: F401
 from filing_fetch.cli.short_filing import main  # noqa: F401
-from filing_fetch.composition import identify_company, resolve_filing  # noqa: F401
+from filing_fetch.composition import complete_filing_v2, identify_company, resolve_filing  # noqa: F401
 from filing_fetch.domain.deadlines import filing_operation_deadline  # noqa: F401
 from filing_fetch.domain.identity import (  # noqa: F401
     _candidate_company_identity,
@@ -116,7 +116,6 @@ from filing_fetch.domain.requests import (  # noqa: F401
 from filing_fetch.domain.resolutions import _resolution_trace, _source_candidate  # noqa: F401
 from filing_fetch.domain.stats import _normalize_stats, _record_download_events  # noqa: F401
 from filing_fetch.usecases.catalog_port import CatalogPort  # noqa: F401
-from filing_fetch.usecases.complete import _resolve_v2_companion, complete_filing_v2  # noqa: F401
 from filing_fetch.usecases.resolve import _resolve_source_ref_v2, _source_query_candidate  # noqa: F401
 from filing_fetch.adapters.transport import (  # noqa: F401
     CATALOG_LOCKED_BACKOFF_JITTER,

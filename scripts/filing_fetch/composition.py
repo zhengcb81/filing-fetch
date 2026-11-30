@@ -8,15 +8,41 @@ from typing import Any
 from ff_company_wiki_connection import WikiConnection, WikiEndpoint
 from ff_configuration import validate_company_wiki_root
 from ff_request_context import RequestContext
+from transcript_tool_transport import EarningsTranscriptsTransport
 from filing_fetch._host import DEFAULT_COMPANY_WIKI_CONFIG
 from filing_fetch.adapters import catalog
 from filing_fetch.adapters.catalog import WikiCatalogAdapter
 from filing_fetch.domain.stats import _normalize_stats
+from filing_fetch.usecases.complete import complete_with_transcript
 from filing_fetch.usecases.resolve import (
     identify_with_catalog,
     prepare_filing_execution,
     resolve_filing_with_catalog,
 )
+
+
+def complete_filing_v2(
+    *,
+    request: dict[str, Any],
+    handle: dict[str, Any],
+    config_path: Path | None,
+    deadline: float,
+    stats: dict[str, int],
+    request_context: RequestContext | None = None,
+) -> dict[str, Any]:
+    """Keep the published v2 entry on the filing's selected owner and deadline."""
+    def open_transcript() -> EarningsTranscriptsTransport:
+        if request_context is not None:
+            root = request_context.connection
+            launch_config = request_context.config_path
+        else:
+            root = catalog.load_company_wiki_root(config_path=config_path)
+            launch_config = config_path or DEFAULT_COMPANY_WIKI_CONFIG
+        return EarningsTranscriptsTransport(wiki_root=root, config_path=launch_config, deadline=deadline)
+
+    return complete_with_transcript(
+        request=request, handle=handle, stats=stats, open_transcript=open_transcript,
+    )
 
 
 def identify_company(

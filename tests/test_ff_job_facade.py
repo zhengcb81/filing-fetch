@@ -551,6 +551,7 @@ class RunTests(unittest.TestCase):
 def test_job_and_v2_cli_share_one_effective_deadline(tmp_path, capsys) -> None:
     import fetch_filing
     from ff_job_engines import run_filing
+    from ff_request_context import RequestContext
 
     request = dict(
         _FETCH_REQUEST, acquisition_limits=dict(_FETCH_REQUEST["acquisition_limits"], timeout_seconds=5),
@@ -558,21 +559,30 @@ def test_job_and_v2_cli_share_one_effective_deadline(tmp_path, capsys) -> None:
     )
     payload = tmp_path / "request.json"
     payload.write_text(json.dumps(request), encoding="utf-8")
-    # The engine calls the composition owner. The v2 CLI resolves its
-    # imported name. Both real entries
-    # are bound to one stub so the shared-deadline rule is checked on each.
-    with patch("filing_fetch.composition.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)) as filing, \
+    context = RequestContext(tmp_path / "selected.json", tmp_path / "catalog")
+
+    def reuse_filing(**kwargs):
+        kwargs["context_out"]["context"] = context
+        return dict(_CANDIDATE_HANDLE)
+
+    # Observe the real composition boundary, where the deadline and selected
+    # owner reach the adapter as each public entry starts its companion stage.
+    with patch("filing_fetch.composition.resolve_filing", side_effect=reuse_filing) as filing, \
             patch("filing_fetch.cli.short_filing.resolve_filing",
                   new=lambda **kwargs: filing(**kwargs)), \
-            patch("filing_fetch.usecases.complete._resolve_v2_companion",
-                  return_value={"status": "not_requested", "retryable": False}) as companion, \
+            patch("filing_fetch.composition.EarningsTranscriptsTransport") as companion, \
             patch_filing_clock(return_value=100.0):
-        run_filing(request, config_path=None, timeout_seconds=60,
-                           stats={"calls": 0, "downloads": 0})
+        companion.return_value.lookup_exact.return_value = None
+        companion.return_value.company_wiki_calls = 0
+        run_filing(request, config_path=None, timeout_seconds=60, stats={"calls": 0, "downloads": 0})
         assert fetch_filing.main(["--request-file", str(payload), "--timeout-seconds", "60"]) == 0
     assert json.loads(capsys.readouterr().out)["schema_version"] == "2.0"
     assert [call.kwargs["deadline"] for call in filing.call_args_list] == [105.0, 105.0]
-    assert [call.kwargs["deadline"] for call in companion.call_args_list] == [105.0, 105.0]
+    assert companion.call_count == 2
+    for call in companion.call_args_list:
+        assert call.kwargs == {
+            "deadline": 105.0, "wiki_root": context.connection, "config_path": context.config_path,
+        }
 
 
 class ActionTests(unittest.TestCase):

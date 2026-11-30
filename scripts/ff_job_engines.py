@@ -13,7 +13,6 @@ from ff_request_context import RequestContext
 from ff_transcript_entrypoint import fetch_standalone_transcript
 from filing_fetch import composition
 from filing_fetch.domain.deadlines import filing_operation_deadline
-from filing_fetch.usecases.complete import complete_filing_v2
 
 
 def run_filing(
@@ -35,7 +34,7 @@ def run_filing(
         source_ref_v2=True,
         deadline=deadline,
     )
-    envelope = complete_filing_v2(
+    envelope = composition.complete_filing_v2(
         request=request, handle=handle, config_path=config_path, deadline=deadline, stats=stats,
         request_context=resolved_context.get("context"),
     )

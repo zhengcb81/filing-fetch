@@ -31,7 +31,7 @@ _RUNTIME_API = {
     "SKILL_ROOT": "filing_fetch._host",
     "RequestContext": "ff_request_context",
     "WikiCatalogAdapter": "filing_fetch.adapters.catalog",
-    "complete_filing_v2": "filing_fetch.usecases.complete",
+    "complete_filing_v2": "filing_fetch.composition",
     "filing_operation_deadline": "filing_fetch.domain.deadlines",
     "identify_company": "filing_fetch.composition",
     "load_company_wiki_root": "filing_fetch.adapters.catalog",

@@ -1,32 +1,27 @@
-"""Application orchestration: the public v2 result and its companion stage.
-
-Use-case layer. Completes the v2 envelope within the filing operation's
-deadline; the optional earnings-call companion keeps its original bounded
-request and never changes the filing outcome.
-"""
+"""Complete a v2 filing response through the declared companion capability."""
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any
+from collections.abc import Callable
+from typing import Any, Protocol
 
 import ff_v2_envelope
-import transcript_tool_transport
-from ff_request_context import RequestContext
-from transcript_companion import resolve_companion_transcript
+from transcript_companion import TranscriptTransport, resolve_companion_transcript
 
-from filing_fetch._host import DEFAULT_COMPANY_WIKI_CONFIG
-from filing_fetch.adapters import catalog
+
+class ObservedTranscript(TranscriptTransport, Protocol):
+    """Transcript operations and their measured catalog calls."""
+
+    @property
+    def company_wiki_calls(self) -> int: ...
 
 
 def _resolve_v2_companion(
     *,
     request: dict[str, Any],
     handle: dict[str, Any],
-    config_path: Path | None,
-    deadline: float,
     stats: dict[str, int],
-    request_context: RequestContext | None = None,
+    open_transcript: Callable[[], ObservedTranscript],
 ) -> dict[str, Any]:
     """Resolve one exact-period companion without changing filing success."""
     if handle.get("status") == "gap":
@@ -45,17 +40,7 @@ def _resolve_v2_companion(
     ):
         return {"status": "period_unresolved", "reason": "exact_fy_q_required", "retryable": False}
     try:
-        if request_context is not None:
-            wiki_root = request_context.connection
-            launch_config = request_context.config_path
-        else:
-            wiki_root = catalog.load_company_wiki_root(config_path=config_path)
-            launch_config = config_path or DEFAULT_COMPANY_WIKI_CONFIG
-        transport = transcript_tool_transport.EarningsTranscriptsTransport(
-            wiki_root=wiki_root,
-            config_path=launch_config,
-            deadline=deadline,
-        )
+        transport = open_transcript()
         result = resolve_companion_transcript(
             request=request,
             filing_handle=handle,
@@ -71,18 +56,15 @@ def _resolve_v2_companion(
         }
 
 
-def complete_filing_v2(
+def complete_with_transcript(
     *,
     request: dict[str, Any],
     handle: dict[str, Any],
-    config_path: Path | None,
-    deadline: float,
     stats: dict[str, int],
-    request_context: RequestContext | None = None,
+    open_transcript: Callable[[], ObservedTranscript],
 ) -> dict[str, Any]:
-    """Complete the public v2 result within the filing operation's deadline."""
+    """Complete the public result without owning the companion's deployment."""
     transcript = _resolve_v2_companion(
-        request=request, handle=handle, config_path=config_path, deadline=deadline,
-        stats=stats, request_context=request_context,
+        request=request, handle=handle, stats=stats, open_transcript=open_transcript,
     )
     return ff_v2_envelope.success_envelope(request, handle, transcript, stats)
