@@ -62,14 +62,48 @@ def _refresh_item(run, key, failure, jobs_dir, file, *, routing: FeedbackRouting
                    execution=run.get("diagnostic_execution"), routing=routing)
 
 
-def publish_refresh_failure(run, *, jobs_dir, reason, reference, stage, error=None):
+def _retain_refresh_failure(run, *, reason, reference, stage, error=None) -> str | None:
     reason = reason if isinstance(reason, str) and re.fullmatch(r"[a-z][a-z0-9_.-]*", reason) else "owner_failure"
     key = feedback_value_digest([stage, reference, reason])
     failures = run.setdefault("failures", {})
     if key in failures:
-        return
-    failures[key] = {**cause_details(error, reason=reason), "stage": stage, "reference_hash": feedback_value_digest(reference)}
-    _refresh_item(run, key, failures[key], jobs_dir, os.environ.get(OUT_ENV))
+        return None
+    failures[key] = {
+        **cause_details(error, reason=reason), "stage": stage, "reference_hash": feedback_value_digest(reference),
+    }
+    return key
+
+
+def publish_refresh_failure(run, *, jobs_dir, reason, reference, stage, error=None):
+    key = _retain_refresh_failure(run, reason=reason, reference=reference, stage=stage, error=error)
+    if key is not None:
+        _offer_failures(run, (key,), jobs_dir)
+
+
+def _offer_failures(run, keys, jobs_dir):
+    for key in keys:
+        try:
+            _refresh_item(run, key, run["failures"][key], jobs_dir, os.environ.get(OUT_ENV))
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
+            base = refresh_feedback_identity(run, f"{run['run_id']}/{key}")
+            record_runtime_failure("feedback-offer-refresh", "schedule_feedback_unavailable", error,
+                                   jobs_dir=jobs_dir, base=base, execution=run.get("diagnostic_execution"))
+
+
+class NativeRefreshFeedback:
+    """Offer recorded slot facts through the existing native feedback outbox."""
+
+    def __init__(self, store) -> None:
+        self.__store = store
+
+    def retain_failure(self, run, *, reason, reference, stage, error=None):
+        return _retain_refresh_failure(run, reason=reason, reference=reference, stage=stage, error=error)
+
+    def offer_failures(self, run, keys):
+        _offer_failures(run, keys, self.__store.root.parent)
+
+    def offer_terminal(self, run):
+        redeliver_refresh(self.__store, (run,), active_run=run["run_id"])
 
 
 def redeliver_refresh(

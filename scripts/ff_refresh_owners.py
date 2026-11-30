@@ -174,8 +174,11 @@ class OwnerPorts:
         rows = row.get("items")
         if not isinstance(rows, list):
             raise OwnerUnavailable("roster_scope_unverified")
-        members = [_listing(item.get("entity_id"), item) if isinstance(item, dict) and
-                   isinstance(item.get("entity_id"), str) else None for item in rows]
+        members = [
+            _listing(entity_id, item) if isinstance(item, dict)
+            and isinstance(entity_id := item.get("entity_id"), str) else None
+            for item in rows
+        ]
         if any(item is None for item in members):
             raise OwnerUnavailable("roster_scope_unverified")
         return {"snapshot_id": row["snapshot_id"], "items": members, "next_cursor": None, "reason_codes": []}
@@ -207,7 +210,9 @@ class OwnerPorts:
         if result.get("request_id") != request["request_id"]:
             raise OwnerUnavailable("discovery_request_mismatch")
         scope = result.get("scope")
-        identity = scope.get("identity", scope) if isinstance(scope, dict) else None
+        if not isinstance(scope, dict):
+            raise OwnerUnavailable("discovery_scope_mismatch")
+        identity = scope.get("identity", scope)
         if (not isinstance(identity, dict) or any(
             identity.get(field) != request["identity"][field] for field in ("entity_id", "listing_id")
         ) or scope.get("source_market") != request["source_market"]):

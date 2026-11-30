@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ff_errors import FilingFetchError
-from ff_refresh_feedback import redeliver_refresh
+from ff_refresh_feedback import NativeRefreshFeedback, redeliver_refresh
 from ff_owner_paths import DEFAULT_CONFIG, configured_wiki_path, require_owner_path
 from ff_persistence import LockBusy
 from ff_refresh_deployment import load_deployment
@@ -22,7 +22,6 @@ from ff_refresh_policy import (
     slot_consumed,
     utc_text,
 )
-from ff_refresh_runner import run_tick
 from ff_refresh_store import ConfigConflict, RefreshStateError, RefreshStore, summarize_run
 from ff_runtime_feedback import (
     DEFAULT_JOBS_DIR,
@@ -31,6 +30,8 @@ from ff_runtime_feedback import (
     cli_failure,
     observed_cli,
 )
+
+from filing_fetch.usecases.scheduled_refresh import run_tick
 
 
 def _status(store: RefreshStore, deployment_path: Path | None, now: datetime) -> dict:
@@ -107,7 +108,8 @@ def run_command(args: argparse.Namespace, *, diagnostics=None) -> dict:
         config_path = configured_wiki_path(config_path)
         options = load_deployment(deployment)
         try:
-            run_tick(store, OwnerPorts(config_path, args.jobs_dir.resolve(), options), options, now=clock)
+            owners = OwnerPorts(config_path, args.jobs_dir.resolve(), options)
+            run_tick(store, owners, options, now=clock, feedback=NativeRefreshFeedback(store))
         except LockBusy:
             return {
                 **_status(store, deployment, clock),

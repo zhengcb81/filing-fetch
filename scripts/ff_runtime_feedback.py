@@ -201,7 +201,7 @@ def _cause_details(error, *, reason):
             code = trace.tb_frame.f_code
             filename = Path(code.co_filename)
             frame = {"file": filename.name, "function": code.co_name, "line": trace.tb_lineno}
-            if filename.parent == SCRIPTS:
+            if filename.is_relative_to(SCRIPTS):
                 try:
                     frame["source_sha256"] = hashlib.sha256(filename.read_bytes()).hexdigest()
                 except OSError:

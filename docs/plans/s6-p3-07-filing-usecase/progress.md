@@ -168,3 +168,12 @@ Windows 隔离组合 116 项通过，覆盖 stdout 和 stderr 额度、DB 查询
 ### 2026-11-30　总控补验提前断管
 
 独审复现两种未收全请求的非法拒绝，分别缺 schema_version 和 matches。原查询错误没有保留 ChildFailed 的原生管道原因。将解码、schema 与拒绝载荷的校验统一在原因绑定范围中，既有拒绝分类与退出码保持。两个原生红例见 C:/Temp/s6a/fr1130.xml，最终真实子进程、三表冷读和本地查询组合 66 项绿，见 C:/Temp/s6a/ffd1130.xml。
+
+### 2026-11-30　定时刷新宿主边界和时槽故障持久化
+
+基线 `f1ed9e8d6658ee28c1d3fdd810d02867080cf348`。隔离工区 `C:/Temp/s6a/ff-own`。独立进程在首次回告时强停，原时槽没有保留真实原因。纯调度也无法去除宿主依赖。两条原生 RED 见 `C:/Temp/s6a/ff-scheduler-owner-red.xml`。
+
+本切面保持定时状态、旧时槽及 F4 导出合同。调度只使用端口，异常和业务进度一并落盘后尝试发送。Windows 定向 `C:/Temp/s6a/ff-scheduler-owner-green.xml` 先通过 42 项，包括本机强停、F4 冷读、期限、同号和原费用口径；收口验证由对应的本地测试收据与独审另记。
+
+
+同版正式基线 [`f1ed9e8` 的 GitHub CI](https://github.com/zhengcb81/filing-fetch/actions/runs/46496054565) 已通过。本轮初验另有 architecture、日志与历史标签 64 项、洁净 wheel 与旧公开任务入口 11 项均过，见 `C:/Temp/s6a/ff-scheduler-owner-contract.xml` 和 `C:/Temp/s6a/ff-scheduler-owner-release.xml`。将 mypy 从两个常规入口扩到实际调度和 CLI 后，修正配置正数、来源范围及固定公司列表三处类型收窄，六文件组合通过，既有输入与拒绝规则保持。见 `C:/Temp/s6a/ff-scheduler-owner-type.runner.json`。

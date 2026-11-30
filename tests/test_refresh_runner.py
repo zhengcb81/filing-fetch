@@ -330,7 +330,7 @@ def test_slow_local_document_cannot_consume_the_other_documents_time(tmp_path, m
     store = RefreshStore(tmp_path)
     store.configure(_settings(transcripts_enabled=False), None)
     clock = SimpleNamespace(now=0.0)
-    monkeypatch.setattr("ff_refresh_runner.time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr("filing_fetch.usecases.scheduled_refresh.time", SimpleNamespace(monotonic=lambda: clock.now))
     siblings = [{**SOURCE, "document_id": name} for name in ("fast-transcript", "fast-filing")]
 
     class MixedFormats(Owners):
@@ -560,12 +560,191 @@ def test_native_slot_diagnostic_hashes_owner_code_from_empty_cwd(tmp_path, monke
     names = (
         "ff_scheduled_refresh.py", "ff_refresh_contracts.py", "ff_refresh_deployment.py",
         "ff_refresh_feedback.py", "ff_refresh_owners.py", "ff_refresh_policy.py",
-        "ff_refresh_runner.py",
+        "ff_refresh_runner.py", "ff_runtime_feedback.py",
+        "filing_fetch/usecases/refresh_ports.py", "filing_fetch/usecases/scheduled_refresh.py",
     )
     expected = hashlib.sha256(source.read_bytes())
     for name in names:
-        expected.update(name.encode("utf-8") + b"\0" + hashlib.sha256(source.with_name(name).read_bytes()).digest())
+        part = source.parent / name
+        expected.update(part.name.encode("utf-8") + b"\0" + hashlib.sha256(part.read_bytes()).digest())
     monkeypatch.chdir(tmp_path)
 
     assert implementation_version(str(source), "ff-scheduled-refresh/1", related=names) == expected.hexdigest()
     assert ff_refresh_store._RUNNER_VERSION == expected.hexdigest()
+
+
+def test_scheduled_core_has_no_store_transport_or_feedback_import(tmp_path):
+    # Execute in a fresh process so another test cannot accidentally preload an owner.
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+
+    from filing_fetch import __file__ as package_file
+
+    scripts = Path(package_file).resolve().parents[1]
+    command = r"""
+from contextlib import nullcontext
+from datetime import datetime, timezone
+from importlib.abc import MetaPathFinder
+import sys
+
+blocked = {
+    "ff_refresh_store", "ff_refresh_feedback", "ff_runtime_feedback",
+    "ff_process_transport", "ff_refresh_owners", "ff_job_runner", "ff_scheduled_refresh",
+}
+assert not blocked.intersection(sys.modules)
+
+class DenyOwners(MetaPathFinder):
+    def find_spec(self, fullname, *args):
+        if fullname in blocked:
+            raise AssertionError("HOST_OWNER_IMPORTED:" + fullname)
+        return None
+
+sys.meta_path.insert(0, DenyOwners())
+from ff_refresh_contracts import Deployment
+from ff_refresh_policy import default_settings
+from filing_fetch.usecases.scheduled_refresh import run_tick
+
+settings = default_settings()
+settings.update(enabled=True, reading_level="off", backlog_enabled=False)
+settings["roster"] = {"mode": "universe", "universe_id": "offline"}
+state = {"current": None, "last_slot": None, "settings": settings, "revision": 1}
+events = []
+
+class State:
+    def load(self):
+        return state
+
+    def execution(self):
+        return nullcontext()
+
+    def begin(self, slot, revision, now):
+        run = dict(settings=settings, run_id="original-slot", state="discovering",
+                   roster_snapshot_id=None, roster_cursor=None, members=[], work={}, suspended={},
+                   discovery_index=0, reason_codes=[], partial=False, counts={})
+        state["current"] = run
+        return run
+
+    def checkpoint(self, run, *, watermarks=None):
+        assert run is state["current"]
+
+    def finish(self, run, pending):
+        assert run is state["current"] and pending == {}
+        state["current"] = None
+        events.append(("persisted", run["run_id"]))
+
+class Owners:
+    def roster(self, scope, cursor, snapshot, *, timeout):
+        assert scope["universe_id"] == "offline" and timeout > 0
+        return {"snapshot_id": "owned", "items": [], "next_cursor": None}
+
+class Observation:
+    def retain_failure(self, *args, **kwargs):
+        raise AssertionError("unexpected failure")
+
+    def offer_failures(self, *args, **kwargs):
+        raise AssertionError("unexpected failure")
+
+    def offer_terminal(self, run):
+        assert state["current"] is None and run["state"] == "completed"
+        events.append(("offered", run["run_id"]))
+
+now = datetime(2026, 11, 23, 12, tzinfo=timezone.utc)
+run_tick(State(), Owners(), Deployment(), feedback=Observation(), now=now)
+assert not blocked.intersection(sys.modules)
+assert events == [("persisted", "original-slot"), ("offered", "original-slot")]
+"""
+    child = subprocess.run(
+        [sys.executable, "-B", "-c", command], cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(scripts)}, stdin=subprocess.DEVNULL,
+        capture_output=True, text=True, timeout=20, check=False,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    assert child.returncode == 0, (child.stdout, child.stderr)
+
+
+def test_scheduled_failure_survives_native_stop_at_first_feedback_offer(tmp_path, monkeypatch):
+    import json
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+
+    from test_feedback_ordinary_failures import packets
+
+    root = Path(__file__).resolve().parents[1]
+    scripts = root / "scripts"
+    jobs = tmp_path / "jobs"
+    feedback_dir = tmp_path / "feedback"
+    calls = tmp_path / "owner-calls.txt"
+    monkeypatch.setenv("RESEARCH_FEEDBACK_DIR", str(feedback_dir))
+    monkeypatch.setenv("RESEARCH_FEEDBACK_RUN_ID", "scheduled-crash")
+    monkeypatch.setenv("RESEARCH_FEEDBACK_ATTEMPT_ID", "first")
+    store = RefreshStore(jobs)
+    store.configure(_settings(), None)
+    command = r"""
+from datetime import datetime, timezone
+import os
+from pathlib import Path
+import sys
+
+import ff_refresh_feedback
+from ff_refresh_contracts import Deployment, OwnerUnavailable
+from ff_refresh_runner import run_tick
+from ff_refresh_store import RefreshStore
+
+class Roster:
+    def roster(self, *args, **kwargs):
+        with Path(sys.argv[2]).open("a", encoding="ascii") as count:
+            count.write("roster\n")
+        try:
+            raise TimeoutError("synthetic owner read lost")
+        except TimeoutError as error:
+            raise OwnerUnavailable("roster_unavailable") from error
+
+def stop(*args, **kwargs):
+    os._exit(39)
+
+ff_refresh_feedback._refresh_item = stop
+run_tick(RefreshStore(Path(sys.argv[1])), Roster(), Deployment(),
+         now=datetime(2026, 11, 23, 9, tzinfo=timezone.utc))
+"""
+    env = {**os.environ, "PYTHONPATH": str(scripts)}
+    child = subprocess.run(
+        [sys.executable, "-B", "-c", command, str(jobs), str(calls)],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=20, check=False,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    assert child.returncode == 39, (child.stdout, child.stderr)
+    assert not feedback_dir.exists()
+    before = store.load()["current"]
+    assert before["reason_codes"] == ["roster_unavailable"]
+    failure, = before["failures"].values()
+    assert failure["reason"] == "roster_unavailable"
+    assert before["usage"]["metadata_requests"] == 0
+
+    def feedback_command(*argv):
+        process = subprocess.run(
+            [sys.executable, "-B", str(scripts / "ff_job_feedback.py"), *argv, "--jobs-dir", str(jobs)],
+            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=20, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        assert process.returncode == 0, (process.stdout, process.stderr)
+        return json.loads(process.stdout)
+
+    assert feedback_command("flush-observations")["status"] == "ok"
+    assert feedback_command("flush-observations")["status"] == "ok"
+    observed, = (row for row in packets(feedback_dir) if row["check_id"] == "refresh-item-outcome")
+    assert (observed["run_id"], observed["attempt_id"], observed["actual"]) == (
+        "scheduled-crash", "first", "roster_unavailable",
+    )
+    detail = feedback_command("get-diagnostic", observed["details_ref"])
+    assert [frame["type"] for frame in detail["causes"]] == ["OwnerUnavailable", "TimeoutError"]
+    from hashlib import sha256
+    scheduler = scripts / "filing_fetch/usecases/scheduled_refresh.py"
+    assert any(frame["file"] == scheduler.name
+               and frame.get("source_sha256") == sha256(scheduler.read_bytes()).hexdigest()
+               for frame in detail["causes"][0]["frames"])
+    assert calls.read_text(encoding="ascii").splitlines() == ["roster"]
+    assert store.load()["current"] == before

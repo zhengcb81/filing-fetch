@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 import sys
+from typing import Literal, overload
 from urllib.parse import urlsplit
 
 from ff_deployment_files import expand_config_path, read_json_object
@@ -14,11 +15,18 @@ from ff_refresh_contracts import Deployment, IdentityDeployment
 from filing_contracts import validate_acquisition_limits
 
 
-def _positive(value: object, name: str, *, integer: bool = True):
-    ok_type = type(value) is int or (not integer and type(value) is float and math.isfinite(value))
-    if not ok_type or value <= 0:
-        raise ValueError(f"{name} must be positive and finite")
-    return value
+@overload
+def _positive(value: object, name: str, *, integer: Literal[True] = True) -> int: ...
+
+
+@overload
+def _positive(value: object, name: str, *, integer: Literal[False]) -> int | float: ...
+
+
+def _positive(value: object, name: str, *, integer: bool = True) -> int | float:
+    if (type(value) is int or (not integer and type(value) is float and math.isfinite(value))) and value > 0:
+        return value
+    raise ValueError(f"{name} must be positive and finite")
 
 
 def _limits(value: object, defaults: dict) -> dict:
