@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from ff_errors import FilingFetchError
-from filing_contracts import FILING_V2_RESPONSE_SCHEMA_VERSION, validate_companion_request
+from filing_fetch.domain.filing_protocol import FILING_V2_RESPONSE_SCHEMA_VERSION
+from filing_fetch.domain.filing_request import validate_companion_request
 from ff_source_ref import validate_source_ref as _reference
 from ff_source_candidate import ERROR_CANDIDATE_CODES, projected_error_candidates
 from ff_local_preparation_observation import validated_local_preparation_observation

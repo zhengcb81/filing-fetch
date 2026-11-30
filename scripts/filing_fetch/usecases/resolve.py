@@ -18,11 +18,11 @@ from ff_provider_cause import (
     source_condition,
     validated_acquisition_failure,
 )
-from filing_contracts import (
+from filing_fetch.domain.filing_protocol import (
     FILING_V2_REQUEST_SCHEMA_VERSION,
     SUPPORTED_COMPANY_WIKI_CONTRACTS,
-    validate_request,
 )
+from filing_fetch.domain.filing_request import validate_request
 from ff_source_candidate import validate_source_candidate
 from filing_fetch.domain.deadlines import filing_operation_deadline
 from filing_fetch.domain.identity import (

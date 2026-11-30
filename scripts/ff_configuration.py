@@ -12,7 +12,7 @@ from pathlib import Path
 from ff_deployment_files import expand_config_path as expand_config_path
 from ff_deployment_files import read_json_object as read_json_object
 from ff_errors import FilingFetchError
-from filing_contracts import COMPANY_WIKI_CONFIG_SCHEMA_VERSION
+from filing_fetch.domain.filing_protocol import COMPANY_WIKI_CONFIG_SCHEMA_VERSION
 from ff_company_wiki_connection import WikiConnection, WikiEndpoint
 
 def validate_company_wiki_root(root: Path) -> Path:

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from ff_company_wiki_connection import WikiEndpoint, legacy_handle_root
 from ff_errors import FilingFetchError
-from filing_contracts import validate_handle, validate_handle_metadata, validate_resolution_envelope
+from filing_fetch.adapters.legacy_filing_handle import validate_handle
+from filing_fetch.domain.filing_resolution import validate_handle_metadata, validate_resolution_envelope
 from filing_fetch.domain.resolutions import _resolution_trace, _source_candidate
 
 

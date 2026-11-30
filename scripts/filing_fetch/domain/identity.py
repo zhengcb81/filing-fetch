@@ -11,7 +11,7 @@ import re
 from typing import Any
 
 from ff_errors import FilingFetchError
-from filing_contracts import SUPPORTED_COMPANY_WIKI_CONTRACTS
+from filing_fetch.domain.filing_protocol import SUPPORTED_COMPANY_WIKI_CONTRACTS
 from ff_source_candidate import COMPANY_IDENTITY_FIELDS as _COMPANY_IDENTITY_FIELDS
 
 

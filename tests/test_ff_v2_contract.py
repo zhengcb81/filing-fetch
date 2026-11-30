@@ -282,3 +282,55 @@ def test_fy_only_companion_needs_no_caps_because_it_never_fetches() -> None:
     validate_request(request(companion={
         "intent": "fetch_if_missing", "fiscal_year": 2025,
     }))
+
+
+def test_pure_filing_contracts_load_without_legacy_handle_or_transport(tmp_path):
+    from pathlib import Path
+    import subprocess
+    import sys
+
+    scripts = Path(__file__).resolve().parents[1] / 'scripts'
+    program = """
+import sys
+
+sys.path.insert(0, sys.argv[1])
+
+class BlockLegacyEffects:
+    def find_spec(self, fullname, *_):
+        if fullname in {
+            'filing_contracts', 'filing_fetch.adapters.legacy_filing_handle',
+            'filing_fetch.adapters.transport',
+        }:
+            raise AssertionError(f'pure filing contract crossed into {fullname}')
+
+sys.meta_path.insert(0, BlockLegacyEffects())
+from filing_fetch.domain.filing_protocol import FILING_V2_REQUEST_SCHEMA_VERSION
+from filing_fetch.domain.filing_request import validate_request
+from filing_fetch.domain.filing_resolution import (
+    RESOLUTION_ENVELOPE_SCHEMA_VERSION, validate_resolution_envelope,
+)
+request = {
+    'schema_version': FILING_V2_REQUEST_SCHEMA_VERSION,
+    'company_query': 'Representative issuer',
+    'market': 'US',
+    'document_kind': 'annual_report',
+    'mode': 'exact',
+    'fiscal_year': 2025,
+    'as_of_date': '2026-11-01',
+    'filing_intent': 'reuse_only',
+}
+validate_request(request)
+prepared = validate_resolution_envelope({
+    'envelope_schema_version': RESOLUTION_ENVELOPE_SCHEMA_VERSION,
+    'outcome': 'gap',
+    'download_events': 0,
+    'prompt_injection_status': 'not_reviewed',
+})
+assert prepared['bundle_status'] == 'unavailable'
+"""
+    result = subprocess.run(
+        [sys.executable, '-I', '-S', '-B', '-c', program, str(scripts)],
+        cwd=tmp_path, capture_output=True, text=True, encoding='utf-8', timeout=25,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    assert result.returncode == 0, result.stderr

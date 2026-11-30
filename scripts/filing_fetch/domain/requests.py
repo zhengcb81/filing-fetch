@@ -13,7 +13,7 @@ import re
 from typing import Any
 
 from ff_errors import FilingFetchError
-from filing_contracts import FILING_V2_REQUEST_SCHEMA_VERSION, require_text
+from filing_fetch.domain.filing_protocol import FILING_V2_REQUEST_SCHEMA_VERSION, require_text
 
 # The opt-in v2 result contains only source/business facts. A path in the
 # upstream legacy match is a transient storage detail, never a consumer handle.

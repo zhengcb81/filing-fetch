@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from ff_errors import FilingFetchError
-from filing_contracts import validate_handle_metadata
+from filing_fetch.domain.filing_resolution import validate_handle_metadata
 from ff_pathless_payload import contains_physical_field
 from ff_source_ref import validate_source_ref
 

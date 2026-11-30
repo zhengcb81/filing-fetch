@@ -12,7 +12,7 @@ from ff_deployment_files import expand_config_path, read_json_object
 from ff_errors import FilingFetchError
 from ff_owner_paths import config_owner_base
 from ff_refresh_contracts import Deployment, IdentityDeployment
-from filing_contracts import validate_acquisition_limits
+from filing_fetch.domain.filing_request import validate_acquisition_limits
 
 
 @overload

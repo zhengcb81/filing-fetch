@@ -8,18 +8,16 @@ from importlib import import_module
 from typing import Any
 
 from ff_errors import FilingFetchError
-from filing_contracts import (
+from filing_fetch.domain.filing_protocol import (
     COMPANY_WIKI_CONFIG_SCHEMA_VERSION,
     COMPANY_WIKI_IDENTITY_SCHEMA_VERSION,
     FILING_RESPONSE_SCHEMA_VERSION,
     FILING_V2_REQUEST_SCHEMA_VERSION,
     SUPPORTED_COMPANY_WIKI_CONTRACTS,
     require_text,
-    validate_handle,
-    validate_handle_metadata,
-    validate_request,
-    validate_resolution_envelope,
 )
+from filing_fetch.domain.filing_request import validate_request
+from filing_fetch.domain.filing_resolution import validate_handle_metadata, validate_resolution_envelope
 from filing_fetch.usecases.catalog_port import CatalogPort
 
 
@@ -40,6 +38,7 @@ _RUNTIME_API = {
     "load_connection_root": "ff_configuration",
     "main": "filing_fetch.cli.short_filing",
     "resolve_filing": "filing_fetch.composition",
+    "validate_handle": "filing_fetch.adapters.legacy_filing_handle",
 }
 
 
@@ -64,7 +63,6 @@ __all__ = [
     "CatalogPort",
     "FilingFetchError",
     "require_text",
-    "validate_handle",
     "validate_handle_metadata",
     "validate_request",
     "validate_resolution_envelope",
