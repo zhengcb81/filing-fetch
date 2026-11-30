@@ -8,7 +8,7 @@ from pathlib import Path
 import time
 from urllib.parse import urlencode, urlsplit
 
-from ff_company_wiki_connection import command_for, connection_cwd, connection_environment
+from ff_company_wiki_connection import WikiConnection, WikiEndpoint, command_for, connection_cwd, connection_environment
 from ff_owner_paths import config_owner_base
 from ff_configuration import load_connection_root
 from ff_deployment_files import read_json_object
@@ -18,7 +18,7 @@ from ff_job_observation import load_observed_job
 from ff_job_store import JobStore
 from ff_process_transport import MAX_JSON_OUTPUT_BYTES, TransportError, run_bounded_json
 from ff_errors import FilingFetchError
-from ff_refresh_contracts import Deployment, IdentityDeployment as IdentityDeployment, OwnerUnavailable
+from ff_refresh_contracts import Deployment, IdentityDeployment as IdentityDeployment, OwnerUnavailable, ReadingResumeRefused
 from ff_refresh_contracts import stable_key as stable_key
 from ff_refresh_deployment import load_deployment as load_deployment
 
@@ -183,9 +183,12 @@ class OwnerPorts:
             raise OwnerUnavailable("roster_scope_unverified")
         return {"snapshot_id": row["snapshot_id"], "items": members, "next_cursor": None, "reason_codes": []}
 
-    def _cwp(self, operation: str, schema: str, request: dict, timeout: float) -> dict:
+    def _cwp(
+        self, operation: str, schema: str, request: dict, timeout: float, *, endpoint: WikiEndpoint | None = None,
+    ) -> dict:
         try:
-            endpoint = load_connection_root(self.config_path, skill_root=config_owner_base(self.config_path))
+            if endpoint is None:
+                endpoint = load_connection_root(self.config_path, skill_root=config_owner_base(self.config_path))
             stdout, stderr, code = run_bounded_json(
                 command_for(endpoint, operation), timeout_seconds=timeout, cwd=str(connection_cwd(endpoint)),
                 input_bytes=json.dumps(request, ensure_ascii=False).encode("utf-8"),
@@ -239,6 +242,29 @@ class OwnerPorts:
             "schema_version": "cwp-incremental-read-status-request/1", "run_id": run_id,
         }, timeout)
         return self._bound_read(result, run_id)
+
+
+    def resume_read(self, request: dict, *, timeout: float) -> dict | None:
+        """Use only the independently configured compare-before-create owner operation."""
+        try:
+            endpoint = load_connection_root(self.config_path, skill_root=config_owner_base(self.config_path))
+        except (FilingFetchError, ValueError, OSError) as exc:
+            raise OwnerUnavailable("reading_resume_unavailable") from exc
+        operation = "incremental_read_resume"
+        if not isinstance(endpoint, WikiConnection) or operation not in endpoint.commands:
+            return None
+        response = self._cwp(operation, "cwp-incremental-read/1", {
+            "schema_version": "cwp-incremental-read-resume-request/1", "request": request,
+        }, timeout, endpoint=endpoint)
+        result = self._bound_read(response, request["run_id"])
+        if result.get("reading_level") != request["reading_level"]:
+            raise OwnerUnavailable("reading_resume_scope_mismatch")
+        status = result.get("resume_status")
+        if status in ("not_found", "scope_mismatch", "ledger_unavailable"):
+            raise ReadingResumeRefused(f"reading_resume_{status}")
+        if status != "resumed":
+            raise OwnerUnavailable("reading_resume_incompatible")
+        return result
 
     @staticmethod
     def _bound_read(result: dict, run_id: str) -> dict:

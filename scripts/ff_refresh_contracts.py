@@ -14,6 +14,10 @@ class OwnerUnavailable(RuntimeError):
         self.reason = reason
 
 
+class ReadingResumeRefused(OwnerUnavailable):
+    """The read owner could not prove an existing run and did not dispatch."""
+
+
 @dataclass(frozen=True)
 class IdentityDeployment:
     root: Path

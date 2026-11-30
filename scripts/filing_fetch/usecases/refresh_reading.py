@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from ff_refresh_contracts import OwnerUnavailable, stable_key
+from ff_refresh_contracts import OwnerUnavailable, ReadingResumeRefused, stable_key
 from ff_refresh_policy import work_scope
 from filing_fetch.domain.refresh_sources import member_scope, source_reference, source_reference_key
 
-from .refresh_ports import RefreshReadOwner
+from .refresh_ports import RefreshReadOwner, ResumeExistingRead
 from .refresh_progress import RefreshProgress
 
 
@@ -19,9 +19,11 @@ class ScheduledReading:
     def __init__(
         self, progress: RefreshProgress, owner: RefreshReadOwner, *,
         max_documents: int, limits: dict, tick_seconds: float,
+        resume_read: ResumeExistingRead | None = None,
     ) -> None:
         self.__progress = progress
         self.__owner = owner
+        self.__resume_read = resume_read
         self.__reads_left = max_documents
         self.__limits = limits
         self.__tick_seconds = tick_seconds
@@ -71,11 +73,14 @@ class ScheduledReading:
                  and source_reference_key(work["source_ref"]) in keys]
         interrupted = (run.get("active_action") or {}).get("reference") == request["run_id"]
         prior_attempt = any(work.get("read_attempt") for work in group)
+        # A restored paid request may have started, including old persisted
+        # batches that predate the durable admission field.
+        paid_recovery = not local and (active.get("dispatch_admitted") is not False or interrupted or prior_attempt)
         share = min(self.__reads_left, len({source_reference_key(work["source_ref"]) for work in eligible})) if local else 1
         try:
             items = self._read_owner_receipt(
-                request, keys, share=share, status_only=legacy_local_batch or not same_scope,
-                check_status=interrupted or prior_attempt,
+                active, keys, share=share, status_only=legacy_local_batch or not same_scope,
+                check_status=interrupted or prior_attempt or paid_recovery, paid_recovery=paid_recovery,
             )
         except OwnerUnavailable as exc:
             self.__progress.record(exc.reason, error=exc)
@@ -114,7 +119,9 @@ class ScheduledReading:
         self.__progress.save()
         return True
 
-    def _read_owner_receipt(self, request, keys, *, share, status_only, check_status):
+    def _read_owner_receipt(self, batch, keys, *, share, status_only, check_status, paid_recovery):
+        request = batch["request"]
+
         def timeout() -> float:
             # Divide the remaining tick among waiting local sources. A slow
             # source cannot spend the time needed to admit its siblings.
@@ -144,12 +151,28 @@ class ScheduledReading:
             else:
                 if all(self._read_state(recovered.get(key, {})) is not None for key in keys):
                     return recovered
+        dispatch = self.__resume_read if paid_recovery else self.__owner.read
+        if dispatch is None:
+            return recovered
         timeout()
+        if request["reading_level"] == "summary" and not paid_recovery:
+            self._mark_dispatch_admitted(batch)
         self.__progress.admit("reading", request["run_id"])
-        self.__reads_left = max(0, self.__reads_left - len(keys))
+        if not paid_recovery:
+            self.__reads_left = max(0, self.__reads_left - len(keys))
         try:
-            return {**recovered, **items_of(self.__owner.read(request, timeout=timeout()))}
+            response = dispatch(request, timeout=timeout())
+            if response is None:
+                return recovered
+            if paid_recovery:
+                self.__reads_left = max(0, self.__reads_left - len(keys))
+            return {**recovered, **items_of(response)}
+        except ReadingResumeRefused as exc:
+            self.__progress.record(exc.reason, error=exc)
+            return recovered
         except OwnerUnavailable as exc:
+            if paid_recovery:
+                self.__reads_left = max(0, self.__reads_left - len(keys))
             self.__progress.record(exc.reason, error=exc)
             try:
                 return {**recovered, **read_status()}
@@ -158,6 +181,16 @@ class ScheduledReading:
                     raise
                 self.__progress.record(status_error.reason, error=status_error)
                 return recovered
+
+    def _mark_dispatch_admitted(self, active: dict) -> None:
+        active["dispatch_admitted"] = True
+        run = self.__progress.run
+        # JSON recovery can have made distinct copies of one frozen batch.
+        # Carry admission with every alias before _supersede can move it.
+        for work in (*run["work"].values(), *run["suspended"].values()):
+            batch = work.get("reading_batch")
+            if batch is not None and batch.get("request") == active["request"]:
+                batch["dispatch_admitted"] = True
 
     def _read_state(self, item: dict) -> str | None:
         status = item.get("state")
@@ -182,6 +215,7 @@ class ScheduledReading:
                 "reading_level": level, "sources": sources,
                 "limits": {**self.__limits, "max_sources": len(sources)},
             },
+            "dispatch_admitted": False,
             "listing_scopes": [work["listing_scope"] for work in pending if source_reference_key(work["source_ref"]) in keys],
             "scope": work_scope(self.__progress.run["settings"]),
         }

@@ -560,7 +560,7 @@ def test_native_slot_diagnostic_hashes_owner_code_from_empty_cwd(tmp_path, monke
     names = (
         "ff_scheduled_refresh.py", "ff_refresh_contracts.py", "ff_refresh_deployment.py",
         "ff_refresh_feedback.py", "ff_refresh_owners.py", "ff_refresh_policy.py",
-        "ff_refresh_runner.py", "ff_runtime_feedback.py",
+        "ff_refresh_runner.py", "ff_runtime_feedback.py", "ff_company_wiki_connection.py",
         "filing_fetch/domain/refresh_sources.py", "filing_fetch/usecases/refresh_ports.py",
         "filing_fetch/usecases/refresh_progress.py", "filing_fetch/usecases/refresh_reading.py",
         "filing_fetch/usecases/scheduled_refresh.py",
@@ -763,6 +763,7 @@ def test_next_slot_cold_reads_original_summary_before_resuming_paid_work(tmp_pat
     class PaidSummary(Owners):
         status_available = False
         paid_runs = 0
+        guarded_requests = []
 
         def discover(self, request, *, timeout):
             result = super().discover(request, timeout=timeout)
@@ -785,6 +786,11 @@ def test_next_slot_cold_reads_original_summary_before_resuming_paid_work(tmp_pat
                 raise OwnerUnavailable("reading_status_unavailable")
             return self.receipt
 
+        def resume_read(self, request, *, timeout):
+            assert timeout > 0 and request == self.read_calls[0]
+            self.guarded_requests.append(request)
+            return self.receipt
+
     owner = PaidSummary()
     run_tick(store, owner, Deployment(), now=TIME)
     first = store.load()["last_run"]
@@ -796,10 +802,11 @@ def test_next_slot_cold_reads_original_summary_before_resuming_paid_work(tmp_pat
     assert retained["read_attempt"] == first["run_id"]
 
     owner.status_available = status_recovers
-    run_tick(store, owner, Deployment(), now=TIME + timedelta(days=1))
+    run_tick(store, owner, Deployment(), now=TIME + timedelta(days=1), resume_read=owner.resume_read)
 
     assert owner.status_calls == [original["run_id"], original["run_id"]]
-    assert owner.read_calls == ([original] if status_recovers else [original, original])
+    assert owner.read_calls == [original]
+    assert owner.guarded_requests == ([] if status_recovers else [original])
     assert owner.paid_runs == 1
     assert not owner.jobs
     completed = store.load()["last_run"]
@@ -807,3 +814,62 @@ def test_next_slot_cold_reads_original_summary_before_resuming_paid_work(tmp_pat
     assert completed["usage"]["reading_runs"] == {original["run_id"]: settled}
     assert completed["usage"]["owner_cost_unknown"] == 0
     assert store.receipt(first["run_id"]) == first
+
+
+@pytest.mark.parametrize("scope_changed", [True, False])
+def test_saved_summary_dispatch_boundary_survives_stop_and_supersession(tmp_path, monkeypatch, scope_changed):
+    store = RefreshStore(tmp_path)
+    settings = _settings(reading_level="summary", transcripts_enabled=False, backlog_enabled=False)
+    store.configure(settings, None)
+
+    class SummaryOwner(Owners):
+        def discover(self, request, *, timeout):
+            result = super().discover(request, timeout=timeout)
+            return {**result, "candidates": result["candidates"][:1]}
+
+        def read(self, request, *, timeout):
+            result = super().read(request, timeout=timeout)
+            self.receipt = {**result, "items": [{**item, "state": "summarized"} for item in result["items"]]}
+            if scope_changed:
+                raise LostOwnerReceipt
+            return self.receipt
+
+        def read_status(self, run_id, *, timeout):
+            self.status_calls.append(run_id)
+            assert run_id == self.read_calls[0]["run_id"]
+            return self.receipt
+
+    owner = SummaryOwner()
+    if scope_changed:
+        with pytest.raises(LostOwnerReceipt):
+            run_tick(store, owner, Deployment(), now=TIME)
+        already_paid = store.load()["current"]
+        assert already_paid["reading_batch"]["dispatch_admitted"] is True
+        store.configure({**settings, "roster": {"mode": "universe", "universe_id": "new"}}, None)
+        run_tick(store, owner, Deployment(), now=TIME)
+        assert store.load()["last_run"]["state"] == "superseded"
+        saved, = store.load()["pending"].values()
+        assert not saved.get("read_attempt") and saved["reading_batch"]["dispatch_admitted"] is True
+        store.configure(settings, None)
+        run_tick(store, owner, Deployment(), now=TIME + timedelta(days=1))
+        assert owner.status_calls == [owner.read_calls[0]["run_id"]]
+    else:
+        # Stop after the frozen batch checkpoint, just before its native admission.
+        admit = store.admit
+
+        def stop_before_read(run, stage, *args):
+            if stage == "reading":
+                raise LostOwnerReceipt
+            return admit(run, stage, *args)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(store, "admit", stop_before_read)
+            with pytest.raises(LostOwnerReceipt):
+                run_tick(store, owner, Deployment(), now=TIME)
+        assert store.load()["current"]["reading_batch"]["dispatch_admitted"] is False
+        assert not owner.read_calls
+        run_tick(store, owner, Deployment(), now=TIME)
+        assert not owner.status_calls
+
+    assert len(owner.read_calls) == 1
+    assert store.load()["last_run"]["counts"]["summarized"] == 1

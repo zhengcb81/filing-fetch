@@ -109,7 +109,10 @@ def run_command(args: argparse.Namespace, *, diagnostics=None) -> dict:
         options = load_deployment(deployment)
         try:
             owners = OwnerPorts(config_path, args.jobs_dir.resolve(), options)
-            run_tick(store, owners, options, now=clock, feedback=NativeRefreshFeedback(store))
+            run_tick(
+                store, owners, options, now=clock, feedback=NativeRefreshFeedback(store),
+                resume_read=owners.resume_read,
+            )
         except LockBusy:
             return {
                 **_status(store, deployment, clock),

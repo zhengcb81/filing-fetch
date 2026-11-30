@@ -183,3 +183,11 @@ Windows 隔离组合 116 项通过，覆盖 stdout 和 stderr 额度、DB 查询
 独立工区 `C:/Temp/s6a/ff-read` 从 `30f03209b85e5f77c314b57fd273616e5d0c235f` 开工。真实调度状态和离线作者返回的已付费摘要收据复现旧流程在跨时槽时只在原时槽查过一次状态，新的时槽直接再次触发旧执行入口。回归收据 `C:/Temp/s6a/ff-refresh-reading-owner-red.xml`。
 
 调度协调文件减到约 420 行。读状态、恢复原阅读组和预算分配由独立读阶段完成，调度仍负责发现和采集，本时槽的持久状态与费用由共享进度层处理。只依赖状态查询和状态检查点的阶段测试可单独运行。原发布入口和存量时槽保留。Windows 54 项定向与 3 项新增定向用例通过，见 `C:/Temp/s6a/ff-refresh-reading-owner-green.xml` 和 `C:/Temp/s6a/ff-refresh-reading-owner-bounds.xml`。阅读和调度五份实际源码的 mypy 与 Ruff 通过。零外部调用或费用，待 ROOT 独审和正式 CI。
+
+### 2026-11-30　独审发现同号换账本可多付一次
+
+独立工区 `C:/Temp/s6a/ff-rpin` 从 `f1e3cc684edc2edbe589f16186b60dbb6b4577c8` 开工。实际 CWP 状态协议不返回稳定 AUTO 账本身份，FF 的相同启动配置不能证明账本未换。第二账本缺失时，旧 FF 实际派发普通 read，见 `C:/Temp/s6a/ff-read-owner-pin-red.xml`。CWP 真入口隔离双账本的独立复现见 `C:/Temp/s6a/ff-cwp-ordinary-summary-owner-repoint-44ad84b.xml`。
+
+实现保留当前目录中新文档的第一次阅读，未被允许执行的冻结组用原有公开状态，真正可能已入场的旧组只通过已配置的 CWP 精确原账本查回续跑。任何有名拒绝不冒充原费用。账本标记和原编号在强停、超时、时槽及配置切换下不改写。FF 不读取 CWP 底层文件。CWP 新公共能力由其 owner 在单独工区改造，组合验收及版本由总控协调。
+
+Windows 定向组合 60 项通过，见 C:/Temp/s6a/ff-read-owner-pin-green.xml。含同一 FF 启动配置后的两账本、已配置/未配置恢复口、拒绝零费用不覆盖旧支出、新工作和强停跨 scope。五份实际 owner 文件的 mypy 和 Ruff 通过。

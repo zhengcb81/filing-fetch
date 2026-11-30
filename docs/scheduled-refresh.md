@@ -94,3 +94,18 @@ The FF run log and existing FF job receipts hold the operational history. If the
 native feedback host supplies `RESEARCH_FEEDBACK_OUT`, the schedule's terminal
 observation joins the usual FF job observations. It is safe to start with recording
 only local reading before enabling the configured summary mode.
+
+Previously admitted summary groups keep their original read ID across ticks and
+scope changes. Recovery first calls `incremental_read_status`. If that lookup
+cannot settle the old group, a deployment with the new owner capability can
+explicitly configure `connection.commands.incremental_read_resume` to its
+CWP `read-incremental --request-stdin` command. The same command can handle
+initial and resume calls, distinguished by their request schemas.
+
+Resume sends `cwp-incremental-read-resume-request/1` with a `request` property
+containing the unchanged original request. A reply marked `resume_status:
+resumed` is the actual prior owner receipt. The original stays pending when
+the destination cannot prove it already holds the request and its ledger.
+Other documents can still start under the current configuration. Changing an
+endpoint, interpreter or directory does not turn an ambiguous old payment
+into permission to create a fresh read.

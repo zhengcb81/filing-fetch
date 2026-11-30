@@ -8,7 +8,7 @@ from ff_refresh_policy import due_slot, slot_consumed, work_scope
 from filing_contracts import CWP_TRANSCRIPT_DOCUMENT_KIND
 from filing_fetch.domain.refresh_sources import member_scope, source_reference, source_reference_key
 
-from .refresh_ports import RefreshObservation, RefreshOwners, RefreshState
+from .refresh_ports import RefreshObservation, RefreshOwners, RefreshState, ResumeExistingRead
 from .refresh_progress import AdmissionStopped, RefreshProgress
 from .refresh_reading import READ_FINISHED, ScheduledReading
 
@@ -48,7 +48,7 @@ def _published_date(candidate: dict) -> str | None:
 class _Refresh:
     def __init__(
         self, store: RefreshState, ports: RefreshOwners, options: Deployment,
-        run: dict, now: datetime, feedback: RefreshObservation,
+        run: dict, now: datetime, feedback: RefreshObservation, resume_read: ResumeExistingRead | None,
     ) -> None:
         self.store = store
         self.ports = ports
@@ -57,7 +57,7 @@ class _Refresh:
         self.progress = RefreshProgress(store, feedback, run, now, options.tick_seconds)
         self.reading = ScheduledReading(
             self.progress, ports, max_documents=options.reading_documents,
-            limits=options.reading, tick_seconds=options.tick_seconds,
+            limits=options.reading, tick_seconds=options.tick_seconds, resume_read=resume_read,
         )
         self.pages_left = options.metadata_pages
         self.acquires_left = options.acquisitions
@@ -405,7 +405,7 @@ class _Refresh:
 
 def run_tick(
     store: RefreshState, ports: RefreshOwners, options: Deployment, *,
-    now: datetime, feedback: RefreshObservation,
+    now: datetime, feedback: RefreshObservation, resume_read: ResumeExistingRead | None = None,
 ) -> None:
     """Continue one owned slot using only its declared capabilities."""
     state = store.load()
@@ -417,4 +417,4 @@ def run_tick(
     with store.execution():
         current = store.begin(slot, state["revision"], now)
         if current is not None:
-            _Refresh(store, ports, options, current, now, feedback).run_stages()
+            _Refresh(store, ports, options, current, now, feedback, resume_read).run_stages()
