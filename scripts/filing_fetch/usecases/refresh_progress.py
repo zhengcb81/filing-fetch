@@ -1,0 +1,113 @@
+"""Scheduled slot checkpoints, usage and dispatch deadlines."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+import time
+
+from ff_refresh_contracts import OwnerUnavailable
+from ff_refresh_policy import utc_text
+
+from .refresh_ports import RefreshObservation, RefreshState
+
+
+class AdmissionStopped(Exception):
+    """A settings change prevented work from being admitted."""
+
+
+class RefreshProgress:
+    """Keep the same slot coordinated across the scheduler's stages."""
+
+    def __init__(
+        self, store: RefreshState, feedback: RefreshObservation, run: dict,
+        now: datetime, tick_seconds: float,
+    ) -> None:
+        self.run = run
+        self.__store = store
+        self.__feedback = feedback
+        self.__now = now
+        self.__deadline = time.monotonic() + tick_seconds
+        self.__unoffered_failures: list[str] = []
+
+    def remaining_seconds(self) -> float:
+        return self.__deadline - time.monotonic()
+
+    def finish(self, pending: dict) -> None:
+        self.__store.finish(self.run, pending)
+        self.__feedback.offer_terminal(self.run)
+
+    def record(self, *reasons: str, partial: bool = False, error=None, item=None, stage=None) -> None:
+        if partial or error is not None:
+            action = self.run.get("active_action") or {}
+            reference = item or action.get("reference") or self.run["run_id"]
+            phase = stage or action.get("stage") or self.run["state"]
+            for reason in reasons:
+                key = self.__feedback.retain_failure(
+                    self.run, reason=reason, reference=reference, stage=phase, error=error,
+                )
+                if key is not None:
+                    self.__unoffered_failures.append(key)
+        self.run["reason_codes"] = list(dict.fromkeys([*self.run["reason_codes"], *reasons]))
+        self.run["partial"] |= partial
+
+    def owner_reasons(self, result: dict) -> list[str]:
+        reasons = result.get("reason_codes")
+        return [value for value in reasons if isinstance(value, str)] if isinstance(reasons, list) else []
+
+    def observe_usage(self, kind: str, owner_id: str, reported: object) -> None:
+        if not isinstance(reported, dict):
+            return
+        counts = ("model_requests", "model_attempts", "tokens", "estimated_micro_usd",
+                  "unknown_reservations", "unsettled_reservations")
+        snapshot: dict[str, int | str] = {
+            name: reported[name] for name in counts
+            if type(reported.get(name)) is int and reported[name] >= 0
+        }
+        state = reported.get("cost_state")
+        if state in ("known", "settled", "unknown", "not_applicable"):
+            snapshot["cost_state"] = state
+        amount = reported.get("cost_usd")
+        if isinstance(amount, str):
+            try:
+                dollars = Decimal(amount)
+            except InvalidOperation:
+                pass
+            else:
+                if dollars.is_finite() and dollars >= 0:
+                    snapshot["cost_usd"] = amount
+        if snapshot:
+            usage = self.run["usage"]
+            # Native values are cumulative snapshots of the same owner run/job.
+            usage.setdefault(kind, {}).setdefault(owner_id, {}).update(snapshot)
+            usage["owner_cost_unknown"] = sum(
+                value.get("cost_state") == "unknown"
+                for group in ("acquisition_jobs", "reading_runs")
+                for value in usage.get(group, {}).values()
+            )
+
+    def checkpoint(self, *, watermarks: dict[str, str] | None = None) -> None:
+        self.__store.checkpoint(self.run, watermarks=watermarks)
+        if self.__unoffered_failures:
+            self.__feedback.offer_failures(self.run, tuple(self.__unoffered_failures))
+            self.__unoffered_failures.clear()
+
+    def save(self, *, watermarks: dict[str, str] | None = None) -> None:
+        self.run["updated_at"] = utc_text(self.__now)
+        self.run["active_action"] = None
+        self.checkpoint(watermarks=watermarks)
+
+    def admit(self, stage: str, reference: str) -> None:
+        if not self.__store.admit(self.run, stage, reference, utc_text(self.__now)):
+            raise AdmissionStopped()
+
+    def advance(self, stage: str) -> bool:
+        self.run["state"] = stage
+        self.save()
+        return True
+
+    def timeout(self, cap: float) -> float:
+        remaining = self.remaining_seconds()
+        if remaining <= 0:
+            raise OwnerUnavailable("scheduled_tick_deadline")
+        return min(cap, remaining)

@@ -1,0 +1,192 @@
+"""Read-only status recovery and bounded document reading for scheduled slots."""
+
+from __future__ import annotations
+
+from ff_refresh_contracts import OwnerUnavailable, stable_key
+from ff_refresh_policy import work_scope
+from filing_fetch.domain.refresh_sources import member_scope, source_reference, source_reference_key
+
+from .refresh_ports import RefreshReadOwner
+from .refresh_progress import RefreshProgress
+
+
+READ_FINISHED = frozenset({"read", "summarized", "failed", "skipped"})
+
+
+class ScheduledReading:
+    """Recover original request identities before asking the reading owner to run."""
+
+    def __init__(
+        self, progress: RefreshProgress, owner: RefreshReadOwner, *,
+        max_documents: int, limits: dict, tick_seconds: float,
+    ) -> None:
+        self.__progress = progress
+        self.__owner = owner
+        self.__reads_left = max_documents
+        self.__limits = limits
+        self.__tick_seconds = tick_seconds
+
+    def run_stage(self) -> bool:
+        run = self.__progress.run
+        eligible = [work for work in run["work"].values() if work["acquire_state"] == "ready"
+                    and work.get("read_state") not in READ_FINISHED
+                    and work.get("read_attempt") != run["run_id"]]
+        if not eligible:
+            return self.__progress.advance("finalizing")
+        if self.__reads_left == 0:
+            return False
+        # A suspended paid group must retain its original ID. A suspended
+        # local group cannot bind a new alias back into an obsolete batch.
+        saved_groups = {
+            source_reference_key(work["source_ref"]): batch for work in run["suspended"].values()
+            if (batch := work.get("reading_batch")) is not None and batch["request"]["reading_level"] == "summary"
+        }
+        saved_groups.update({source_reference_key(work["source_ref"]): batch for work in eligible
+                             if (batch := work.get("reading_batch")) is not None})
+        for work in eligible:
+            if work.get("reading_batch") is None:
+                batch = saved_groups.get(source_reference_key(work["source_ref"]))
+                if batch is not None:
+                    work["reading_batch"] = batch
+        active = run["reading_batch"]
+        if active is None:
+            saved = eligible[0].get("reading_batch")
+            if saved is None:
+                saved = self._new_read_batch(eligible)
+            run["reading_batch"] = active = saved
+            group_keys = {source_reference_key(source) for source in active["request"]["sources"]}
+            for work in eligible:
+                if (work.get("reading_batch") is None
+                        and source_reference_key(work["source_ref"]) in group_keys):
+                    work["reading_batch"] = active
+            self.__progress.save()
+        request = active["request"]
+        keys = {source_reference_key(source) for source in request["sources"]}
+        local = request["reading_level"] == "local"
+        legacy_local_batch = local and len(keys) > 1
+        same_scope = self._same_read_range(active)
+        if not same_scope:
+            self.__progress.record("reading_scope_changed")
+        group = [work for work in eligible if work.get("reading_batch") == active
+                 and source_reference_key(work["source_ref"]) in keys]
+        interrupted = (run.get("active_action") or {}).get("reference") == request["run_id"]
+        prior_attempt = any(work.get("read_attempt") for work in group)
+        share = min(self.__reads_left, len({source_reference_key(work["source_ref"]) for work in eligible})) if local else 1
+        try:
+            items = self._read_owner_receipt(
+                request, keys, share=share, status_only=legacy_local_batch or not same_scope,
+                check_status=interrupted or prior_attempt,
+            )
+        except OwnerUnavailable as exc:
+            self.__progress.record(exc.reason, error=exc)
+            if self.__progress.remaining_seconds() <= 0:
+                # A later tick must read back the same admitted owner run.
+                # Discarding it here could delay recovery until the next slot.
+                self.__progress.checkpoint()
+                return False
+            items = {}
+        # Discovery and backlog can hold different work rows for one exact
+        # original. Keep every row's result while counting the source once,
+        # including when an alias was already completed before a restart.
+        counted = {source_reference_key(work["source_ref"])
+                   for work in (*run["work"].values(), *run["suspended"].values())
+                   if work.get("read_attempt") == run["run_id"] and work.get("read_state") in READ_FINISHED}
+        for work in group:
+            key = source_reference_key(work["source_ref"])
+            item = items.get(key, {})
+            status = self._read_state(item)
+            if status is None and legacy_local_batch and run["settings"]["reading_level"] == "local":
+                work["reading_batch"] = None
+                work.pop("read_attempt", None)
+                continue
+            work["read_attempt"] = run["run_id"]
+            if status is not None:
+                work.update(read_state=status, result_ref=item.get("result_ref"))
+                if key not in counted:
+                    run["counts"][status] += 1
+                    counted.add(key)
+                self.__progress.record(*(self.__progress.owner_reasons(item) or (["reading_failed"] if status == "failed" else [])),
+                             partial=status == "failed", item=key, stage="reading")
+            else:
+                work["read_state"] = "deferred"
+                self.__progress.record(*self.__progress.owner_reasons(item), "reading_pending", partial=True, item=key, stage="reading")
+        run["reading_batch"] = None
+        self.__progress.save()
+        return True
+
+    def _read_owner_receipt(self, request, keys, *, share, status_only, check_status):
+        def timeout() -> float:
+            # Divide the remaining tick among waiting local sources. A slow
+            # source cannot spend the time needed to admit its siblings.
+            return min(self.__limits["timeout_seconds"], self.__progress.timeout(self.__tick_seconds) / share)
+
+        def items_of(response: dict) -> dict:
+            self.__progress.observe_usage("reading_runs", request["run_id"], response.get("usage"))
+            self.__progress.record(*self.__progress.owner_reasons(response))
+            items = {}
+            for item in response["items"]:
+                ref = source_reference(item.get("source_ref")) if isinstance(item, dict) else None
+                if ref is not None and source_reference_key(ref) in keys:
+                    items[source_reference_key(ref)] = item
+            return items
+
+        def read_status() -> dict:
+            return items_of(self.__owner.read_status(request["run_id"], timeout=timeout()))
+
+        if status_only:
+            return read_status()
+        recovered = {}
+        if check_status:
+            try:
+                recovered = read_status()
+            except OwnerUnavailable as exc:
+                self.__progress.record(exc.reason, error=exc)
+            else:
+                if all(self._read_state(recovered.get(key, {})) is not None for key in keys):
+                    return recovered
+        timeout()
+        self.__progress.admit("reading", request["run_id"])
+        self.__reads_left = max(0, self.__reads_left - len(keys))
+        try:
+            return {**recovered, **items_of(self.__owner.read(request, timeout=timeout()))}
+        except OwnerUnavailable as exc:
+            self.__progress.record(exc.reason, error=exc)
+            try:
+                return {**recovered, **read_status()}
+            except OwnerUnavailable as status_error:
+                if not recovered or self.__progress.remaining_seconds() <= 0:
+                    raise
+                self.__progress.record(status_error.reason, error=status_error)
+                return recovered
+
+    def _read_state(self, item: dict) -> str | None:
+        status = item.get("state")
+        if status in ("read", "summarized") and not item.get("result_ref"):
+            self.__progress.record("reading_result_reference_missing")
+            return None
+        return status if isinstance(status, str) and status in READ_FINISHED else None
+
+    def _new_read_batch(self, eligible: list[dict]) -> dict:
+        pending = [work for work in eligible if work.get("reading_batch") is None]
+        unique = {source_reference_key(work["source_ref"]): work["source_ref"] for work in pending}
+        level = self.__progress.run["settings"]["reading_level"]
+        max_sources = 1 if level == "local" else min(
+            self.__reads_left, self.__limits.get("max_sources", self.__reads_left),
+        )
+        sources = list(unique.values())[:max_sources]
+        keys = {source_reference_key(ref) for ref in sources}
+        return {
+            "request": {
+                "schema_version": "cwp-incremental-read-request/1",
+                "run_id": "sr-read-" + stable_key([self.__progress.run["run_id"], level, sources])[:24],
+                "reading_level": level, "sources": sources,
+                "limits": {**self.__limits, "max_sources": len(sources)},
+            },
+            "listing_scopes": [work["listing_scope"] for work in pending if source_reference_key(work["source_ref"]) in keys],
+            "scope": work_scope(self.__progress.run["settings"]),
+        }
+
+    def _same_read_range(self, active: dict) -> bool:
+        allowed = {member_scope(member) for member in self.__progress.run["members"]}
+        return (active["scope"] == work_scope(self.__progress.run["settings"])
+                and all(tuple(member) in allowed for member in active["listing_scopes"]))

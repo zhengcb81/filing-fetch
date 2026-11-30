@@ -330,7 +330,7 @@ def test_slow_local_document_cannot_consume_the_other_documents_time(tmp_path, m
     store = RefreshStore(tmp_path)
     store.configure(_settings(transcripts_enabled=False), None)
     clock = SimpleNamespace(now=0.0)
-    monkeypatch.setattr("filing_fetch.usecases.scheduled_refresh.time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=lambda: clock.now))
     siblings = [{**SOURCE, "document_id": name} for name in ("fast-transcript", "fast-filing")]
 
     class MixedFormats(Owners):
@@ -561,7 +561,9 @@ def test_native_slot_diagnostic_hashes_owner_code_from_empty_cwd(tmp_path, monke
         "ff_scheduled_refresh.py", "ff_refresh_contracts.py", "ff_refresh_deployment.py",
         "ff_refresh_feedback.py", "ff_refresh_owners.py", "ff_refresh_policy.py",
         "ff_refresh_runner.py", "ff_runtime_feedback.py",
-        "filing_fetch/usecases/refresh_ports.py", "filing_fetch/usecases/scheduled_refresh.py",
+        "filing_fetch/domain/refresh_sources.py", "filing_fetch/usecases/refresh_ports.py",
+        "filing_fetch/usecases/refresh_progress.py", "filing_fetch/usecases/refresh_reading.py",
+        "filing_fetch/usecases/scheduled_refresh.py",
     )
     expected = hashlib.sha256(source.read_bytes())
     for name in names:
@@ -748,3 +750,60 @@ run_tick(RefreshStore(Path(sys.argv[1])), Roster(), Deployment(),
                for frame in detail["causes"][0]["frames"])
     assert calls.read_text(encoding="ascii").splitlines() == ["roster"]
     assert store.load()["current"] == before
+
+
+@pytest.mark.parametrize("status_recovers", [True, False])
+def test_next_slot_cold_reads_original_summary_before_resuming_paid_work(tmp_path, status_recovers):
+    store = RefreshStore(tmp_path)
+    store.configure(_settings(
+        reading_level="summary", transcripts_enabled=False, backlog_enabled=False,
+    ), None)
+    settled = {"cost_state": "known", "cost_usd": "0.000111", "model_requests": 1, "tokens": 92}
+
+    class PaidSummary(Owners):
+        status_available = False
+        paid_runs = 0
+
+        def discover(self, request, *, timeout):
+            result = super().discover(request, timeout=timeout)
+            return {**result, "candidates": result["candidates"][:1]}
+
+        def read(self, request, *, timeout):
+            result = super().read(request, timeout=timeout)
+            if not hasattr(self, "receipt"):
+                self.paid_runs += 1
+                self.receipt = {**result, "items": [
+                    {**item, "state": "summarized"} for item in result["items"]
+                ], "usage": settled}
+                raise OwnerUnavailable("original_read_reply_lost")
+            return self.receipt
+
+        def read_status(self, run_id, *, timeout):
+            self.status_calls.append(run_id)
+            assert run_id == self.read_calls[0]["run_id"]
+            if not self.status_available:
+                raise OwnerUnavailable("reading_status_unavailable")
+            return self.receipt
+
+    owner = PaidSummary()
+    run_tick(store, owner, Deployment(), now=TIME)
+    first = store.load()["last_run"]
+    assert first["state"] == "partial" and first["counts"]["pending"] == 1
+    original, = owner.read_calls
+    assert owner.status_calls == [original["run_id"]]
+    retained, = store.load()["pending"].values()
+    assert retained["reading_batch"]["request"] == original
+    assert retained["read_attempt"] == first["run_id"]
+
+    owner.status_available = status_recovers
+    run_tick(store, owner, Deployment(), now=TIME + timedelta(days=1))
+
+    assert owner.status_calls == [original["run_id"], original["run_id"]]
+    assert owner.read_calls == ([original] if status_recovers else [original, original])
+    assert owner.paid_runs == 1
+    assert not owner.jobs
+    completed = store.load()["last_run"]
+    assert completed["counts"]["pending"] == 0 and completed["counts"]["summarized"] == 1
+    assert completed["usage"]["reading_runs"] == {original["run_id"]: settled}
+    assert completed["usage"]["owner_cost_unknown"] == 0
+    assert store.receipt(first["run_id"]) == first

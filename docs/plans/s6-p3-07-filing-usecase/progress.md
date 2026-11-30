@@ -177,3 +177,9 @@ Windows 隔离组合 116 项通过，覆盖 stdout 和 stderr 额度、DB 查询
 
 
 同版正式基线 [`f1ed9e8` 的 GitHub CI](https://github.com/zhengcb81/filing-fetch/actions/runs/46496054565) 已通过。本轮初验另有 architecture、日志与历史标签 64 项、洁净 wheel 与旧公开任务入口 11 项均过，见 `C:/Temp/s6a/ff-scheduler-owner-contract.xml` 和 `C:/Temp/s6a/ff-scheduler-owner-release.xml`。将 mypy 从两个常规入口扩到实际调度和 CLI 后，修正配置正数、来源范围及固定公司列表三处类型收窄，六文件组合通过，既有输入与拒绝规则保持。见 `C:/Temp/s6a/ff-scheduler-owner-type.runner.json`。
+
+### 2026-11-30　定时阅读分层和已付摘要同号查回
+
+独立工区 `C:/Temp/s6a/ff-read` 从 `30f03209b85e5f77c314b57fd273616e5d0c235f` 开工。真实调度状态和离线作者返回的已付费摘要收据复现旧流程在跨时槽时只在原时槽查过一次状态，新的时槽直接再次触发旧执行入口。回归收据 `C:/Temp/s6a/ff-refresh-reading-owner-red.xml`。
+
+调度协调文件减到约 420 行。读状态、恢复原阅读组和预算分配由独立读阶段完成，调度仍负责发现和采集，本时槽的持久状态与费用由共享进度层处理。只依赖状态查询和状态检查点的阶段测试可单独运行。原发布入口和存量时槽保留。Windows 54 项定向与 3 项新增定向用例通过，见 `C:/Temp/s6a/ff-refresh-reading-owner-green.xml` 和 `C:/Temp/s6a/ff-refresh-reading-owner-bounds.xml`。阅读和调度五份实际源码的 mypy 与 Ruff 通过。零外部调用或费用，待 ROOT 独审和正式 CI。
