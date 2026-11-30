@@ -126,6 +126,42 @@ def test_two_real_cli_ticks_share_one_scope_and_read_each_source_once(tmp_path):
     assert not (store / "jobs").exists()
 
 
+@pytest.mark.windows_only
+def test_status_reads_original_state_across_windows_publication_sharing(tmp_path):
+    import ctypes
+    from ctypes import wintypes
+    from threading import Timer
+
+    from ff_persistence import owner_io_path
+    from ff_refresh_store import RefreshStore
+
+    store = RefreshStore(tmp_path)
+    store.root.mkdir()
+    state_path = store.root / "state.json"
+    state = store.load()
+    state["revision"] = 7
+    atomic_write_json(state_path, state)
+    original = state_path.read_bytes()
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    create = kernel.CreateFileW
+    create.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                       wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    create.restype = wintypes.HANDLE
+    close = kernel.CloseHandle
+    close.argtypes = [wintypes.HANDLE]
+    close.restype = wintypes.BOOL
+    exclusive = create(str(owner_io_path(state_path)), 0x80000000, 0, None, 3, 0x80, None)
+    assert exclusive not in (None, wintypes.HANDLE(-1).value), ctypes.get_last_error()
+    release = Timer(0.14, close, args=(exclusive,))
+    release.start()
+    try:
+        assert store.load() == state
+    finally:
+        release.join(timeout=2)
+    assert state_path.read_bytes() == original
+
+
 @pytest.mark.parametrize("accession", ["amd-2025-10k", "different-revision"])
 def test_native_scheduled_job_requires_the_requested_accession(accession, tmp_path, monkeypatch):
     fixture = Path(__file__).parent / "fixtures" / "short_feedback" / "connector.py"

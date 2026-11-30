@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from ff_runtime_feedback import ATTEMPT_ENV, RUN_ENV, implementation_version
 from ff_runtime_log import safe_identity
-from ff_persistence import acquire_file_lock, atomic_write_json, owner_io_path
+from ff_persistence import acquire_file_lock, atomic_write_json, owner_io_path, read_atomic_text
 from ff_refresh_policy import Slot, default_settings, slot_consumed, utc_text, work_scope
 
 
@@ -63,7 +63,7 @@ class RefreshStore:
 
     def host_receipt(self) -> dict | None:
         try:
-            receipt = json.loads((self.root / "windows-task.json").read_text(encoding="utf-8"))
+            receipt = json.loads(read_atomic_text(self.root / "windows-task.json"))
         except (OSError, UnicodeError, ValueError):
             # Diagnostic data does not decide whether a manual tick may run.
             return None
@@ -74,7 +74,7 @@ class RefreshStore:
 
     def load(self) -> dict:
         try:
-            state = json.loads(self._state_file.read_text(encoding="utf-8"))
+            state = json.loads(read_atomic_text(self._state_file))
         except FileNotFoundError:
             return {
                 "revision": 0, "settings": default_settings(), "current": None, "last_run": None,
@@ -253,7 +253,7 @@ class RefreshStore:
         rows = []
         for path in paths[:limit]:
             try:
-                rows.append(json.loads(path.read_text(encoding="utf-8")))
+                rows.append(json.loads(read_atomic_text(path)))
             except (OSError, UnicodeError, ValueError) as exc:
                 raise RefreshStateError("scheduled refresh history is unreadable") from exc
         next_cursor = paths[limit - 1].stem if len(paths) > limit else None

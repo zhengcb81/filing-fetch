@@ -51,6 +51,22 @@ def owner_io_path(path: Path) -> Path:
     return Path("\\\\?\\" + value)
 
 
+def read_atomic_text(path: Path) -> str:
+    """Read one fully published UTF-8 snapshot during native file contention."""
+    path = owner_io_path(path)
+    deadline = time.monotonic() + 0.7
+    while True:
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError as exc:
+            # CPython's file stream reports Windows sharing denial as EACCES
+            # without winerror. A permanent denial still propagates unchanged.
+            remaining = deadline - time.monotonic()
+            if os.name != "nt" or exc.errno != errno.EACCES or remaining <= 0:
+                raise
+            time.sleep(min(0.05, remaining))
+
+
 def _ordinary_file(metadata: os.stat_result) -> bool:
     attributes = getattr(metadata, "st_file_attributes", 0)
     return S_ISREG(metadata.st_mode) and not attributes & FILE_ATTRIBUTE_REPARSE_POINT

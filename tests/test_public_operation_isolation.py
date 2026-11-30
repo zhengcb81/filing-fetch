@@ -689,7 +689,7 @@ def test_one_request_resolves_one_connection_snapshot(tmp_path, monkeypatch):
 
     import fetch_filing
     from filing_fetch.adapters import catalog as catalog_adapter
-    import transcript_tool_transport
+    from filing_fetch import composition as filing_composition
 
     assert Path(fetch_filing.__file__).resolve() == (SCRIPTS / "fetch_filing.py").resolve()
     original = fetch_filing.load_connection_root
@@ -702,7 +702,7 @@ def test_one_request_resolves_one_connection_snapshot(tmp_path, monkeypatch):
         loaded_connections.append(connection)
         return connection
 
-    real_transport = transcript_tool_transport.EarningsTranscriptsTransport
+    real_transport = filing_composition.EarningsTranscriptsTransport
     seen: dict = {}
 
     class CapturingTransport(real_transport):
@@ -713,7 +713,7 @@ def test_one_request_resolves_one_connection_snapshot(tmp_path, monkeypatch):
     # The adapter namespace is where the connection loader is read.
     monkeypatch.setattr(catalog_adapter, "load_connection_root", counting)
     monkeypatch.setattr(
-        transcript_tool_transport, "EarningsTranscriptsTransport", CapturingTransport
+        filing_composition, "EarningsTranscriptsTransport", CapturingTransport
     )
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
     output = io.StringIO()
