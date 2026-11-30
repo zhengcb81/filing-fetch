@@ -39,23 +39,19 @@ from ff_source_failure import (
     decode_failure, decode_local_source_reply, invalid_result, source_request_id, validate_query_failure,
 )
 from filing_fetch import _clock
+from filing_fetch.domain.catalog_retry import (
+    CATALOG_LOCKED_BACKOFF_JITTER as CATALOG_LOCKED_BACKOFF_JITTER,
+    CATALOG_LOCKED_BACKOFF_MAX_SECONDS as CATALOG_LOCKED_BACKOFF_MAX_SECONDS,
+    CATALOG_LOCKED_BACKOFF_MULTIPLIER as CATALOG_LOCKED_BACKOFF_MULTIPLIER,
+    CATALOG_LOCKED_BACKOFF_SECONDS as CATALOG_LOCKED_BACKOFF_SECONDS,
+    catalog_contention,
+    catalog_retry_wait,
+    next_catalog_backoff,
+)
 from filing_fetch.domain.operations import (
     _pathless_operation_handle,
     _validated_operation,
 )
-
-# Exponential backoff for transient catalog lock contention (Phase 15.2,
-# ZR-205: jitter + cap + deadline bound, no sleep past the deadline).
-CATALOG_LOCKED_BACKOFF_SECONDS = 5.0
-CATALOG_LOCKED_BACKOFF_MULTIPLIER = 2.0
-CATALOG_LOCKED_BACKOFF_MAX_SECONDS = 60.0
-CATALOG_LOCKED_BACKOFF_JITTER = 0.2  # ±20% uniform jitter around the backoff
-
-# ZR-205: canonical error codes emitted by company-wiki's error taxonomy
-# (ZR-204).  These are the only codes the deadline-aware auto-retry loop
-# spins on; everything else (worker_paused, fatal, ...) is fail-closed.
-_CATALOG_RETRY_CODES = frozenset({"catalog_locked", "catalog_busy", "db_timeout"})
-
 
 def run_catalog_query(
     *, root: WikiEndpoint, query: dict[str, Any], deadline: float, stats: dict[str, int],
@@ -379,13 +375,12 @@ def run_catalog_request(
                 **({"source_request": source_request} if source_request is not None else {}),
             )
         except FilingFetchError as exc:
-            if exc.code not in _CATALOG_RETRY_CODES:
+            if not catalog_contention(exc.code):
                 raise
             last_cause = exc.upstream_cause
-            jittered = backoff * (
-                1.0 + random.uniform(-CATALOG_LOCKED_BACKOFF_JITTER, CATALOG_LOCKED_BACKOFF_JITTER)
-            )
-            wait = min(jittered, remaining)
+            remaining = deadline - _clock.time.monotonic()
+            jitter = random.uniform(-CATALOG_LOCKED_BACKOFF_JITTER, CATALOG_LOCKED_BACKOFF_JITTER)
+            wait = catalog_retry_wait(backoff, jitter, remaining)
             if wait <= 0:
                 raise FilingFetchError(
                     f"overall deadline exceeded retrying {action}: {exc}",
@@ -409,10 +404,7 @@ def run_catalog_request(
             )
             _clock.time.sleep(wait)
             attempt += 1
-            backoff = min(
-                backoff * CATALOG_LOCKED_BACKOFF_MULTIPLIER,
-                CATALOG_LOCKED_BACKOFF_MAX_SECONDS,
-            )
+            backoff = next_catalog_backoff(backoff)
 
 
 def _raise_operation_business_failure(

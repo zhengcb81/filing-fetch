@@ -312,7 +312,7 @@ def test_contention_retry_exhaustion_keeps_last_catalog_cause() -> None:
         args=[], returncode=1, stdout="", stderr=_structured("catalog_busy", "database is locked")
     )
     start = 1000.0
-    clock = iter((start, start + 100.0))  # pre-attempt, post-failure loop check
+    clock = iter((start, start + 100.0))  # before dispatch, then after the refusal
     with TemporaryDirectory() as temporary:
         root = _wiki_root(Path(temporary))
         with patch(
@@ -329,7 +329,7 @@ def test_contention_retry_exhaustion_keeps_last_catalog_cause() -> None:
                 )
     # Hard cutoff: exactly one producer request, no re-request past the deadline.
     assert run.call_count == 1
-    assert sleep.call_count == 1  # the bounded backoff waited once, then gave up
+    sleep.assert_not_called()  # the child used all remaining time
     exc = ctx.value
     assert exc.code == "upstream_error"
     assert exc.attempts == 1

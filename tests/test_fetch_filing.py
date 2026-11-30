@@ -2741,7 +2741,7 @@ class FilingFetchTests(unittest.TestCase):
             ) as run:
                 with patch("filing_fetch._clock.time.sleep") as sleep:
                     with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
-                        with patch_filing_clock(side_effect=[100.0, 100.0, 105.0, 108.0]
+                        with patch_filing_clock(side_effect=[100.0, 100.0, 100.0, 105.0, 105.0, 108.0]
                         ):
                             with self.assertRaises(FilingFetchError) as ctx:
                                 resolve_filing(
@@ -2928,8 +2928,10 @@ class FilingFetchTests(unittest.TestCase):
             sys.stdout = _io.StringIO()
             try:
                 with patch("filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(locked)):
-                    with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
-                        with patch_filing_clock(side_effect=[100.0, 100.0, 100.0, 105.0, 108.0],
+                    with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0), patch(
+                        "filing_fetch._clock.time.sleep"
+                    ):
+                        with patch_filing_clock(side_effect=[100.0, 100.0, 100.0, 100.0, 105.0, 105.0, 108.0],
                         ):
                             exit_code = __import__("fetch_filing").main(
                                 ["--config", str(config_path), "--timeout-seconds", "8"]

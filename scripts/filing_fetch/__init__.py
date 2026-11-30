@@ -16,6 +16,13 @@ from filing_fetch.domain.filing_protocol import (
     SUPPORTED_COMPANY_WIKI_CONTRACTS,
     require_text,
 )
+from filing_fetch.domain.catalog_retry import (
+    CATALOG_LOCKED_BACKOFF_JITTER,
+    CATALOG_LOCKED_BACKOFF_MAX_SECONDS,
+    CATALOG_LOCKED_BACKOFF_MULTIPLIER,
+    CATALOG_LOCKED_BACKOFF_SECONDS,
+)
+from filing_fetch.domain.deadlines import filing_operation_deadline
 from filing_fetch.domain.filing_request import validate_request
 from filing_fetch.domain.filing_resolution import validate_handle_metadata, validate_resolution_envelope
 from filing_fetch.usecases.catalog_port import CatalogPort
@@ -23,16 +30,11 @@ from filing_fetch.usecases.catalog_port import CatalogPort
 
 
 _RUNTIME_API = {
-    "CATALOG_LOCKED_BACKOFF_JITTER": "filing_fetch.adapters.transport",
-    "CATALOG_LOCKED_BACKOFF_MAX_SECONDS": "filing_fetch.adapters.transport",
-    "CATALOG_LOCKED_BACKOFF_MULTIPLIER": "filing_fetch.adapters.transport",
-    "CATALOG_LOCKED_BACKOFF_SECONDS": "filing_fetch.adapters.transport",
     "DEFAULT_COMPANY_WIKI_CONFIG": "filing_fetch._host",
     "SKILL_ROOT": "filing_fetch._host",
     "RequestContext": "ff_request_context",
     "WikiCatalogAdapter": "filing_fetch.adapters.catalog",
     "complete_filing_v2": "filing_fetch.composition",
-    "filing_operation_deadline": "filing_fetch.domain.deadlines",
     "identify_company": "filing_fetch.composition",
     "load_company_wiki_root": "filing_fetch.adapters.catalog",
     "load_connection_root": "ff_configuration",
@@ -54,6 +56,11 @@ def __dir__() -> list[str]:
     return sorted(set(globals()) | _RUNTIME_API.keys())
 
 __all__ = [
+    "CATALOG_LOCKED_BACKOFF_JITTER",
+    "CATALOG_LOCKED_BACKOFF_MAX_SECONDS",
+    "CATALOG_LOCKED_BACKOFF_MULTIPLIER",
+    "CATALOG_LOCKED_BACKOFF_SECONDS",
+    "filing_operation_deadline",
     *_RUNTIME_API,
     "COMPANY_WIKI_CONFIG_SCHEMA_VERSION",
     "COMPANY_WIKI_IDENTITY_SCHEMA_VERSION",
