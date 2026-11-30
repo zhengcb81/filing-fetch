@@ -215,3 +215,9 @@ Windows 定向组合 60 项通过，见 C:/Temp/s6a/ff-read-owner-pin-green.xml�
 ### P3-07 同一目录重试策略和最终验收复核
 
 从 `4a11d15` 的实际边界出发，替换一处纯策略时，原实现仍有两个独立判断告诉调用者可以重试。RED 2 项。自动重试、公开诊断和异常属性现共用一处判定。请求诊断与上游用量分开。现有 Python 和命令入口保留，新增文件纳入轮包及作业、直接调用的运行指纹。定向 139 项通过。Windows 收据 `C:/Temp/s6a/ff-cr-red.xml` 和 `C:/Temp/s6a/ff-cr-green.xml`。整卡未关闭，见[六项验收地图](review-phase3-exit.md)。
+
+### 作业冷读保留旧格式的原用量
+
+旧 `acquisition-failure/1` 以 `acquisition_usage.cost_usd` 记录原金额。短请求已有正确投影，durable 作业却读取顶层字段。复现的输入原金额 `0.35`，原输出为 `[null, "unknown"]`。用一个纯读取函数统一两处处理。现代 observation 明确未知保持未知，旧不完整用量仍是下界。原已落盘而没有原金额的历史回执保持其真实状态，不做猜测或重跑。
+
+四个本地受控案例通过，分别对比短请求回告、作业原状态和正式冷读。冷读按原 occurrence 查回，原文件逐字节不变，新的供应商请求、下载与成本为零。RED `C:/Temp/s6a/ff-us-red-projection.json`，GREEN `C:/Temp/s6a/ff-us-green.xml` SHA-256 `b880cf21a0042e0ebef09d402deb0e23e52849fd2655e420012bfd550a8ced23`。仍待同版正式组合 CI。

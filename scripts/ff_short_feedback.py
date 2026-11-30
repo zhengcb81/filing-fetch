@@ -23,6 +23,7 @@ from ff_provider_cause import (
     validated_acquisition_observation,
     validated_cause,
 )
+from ff_operation_usage import original_operation_usage
 from ff_request_diagnostic_contract import validated_request_diagnostic
 
 SCHEMA_VERSION = "feedback-observation/1"
@@ -367,18 +368,9 @@ def _usage_evidence(
     facts: _Facts,
 ) -> tuple[bool | None, bool | None, str | None]:
     """Read the validated producer values; never recount or infer a fee."""
-    observation = facts.observation
-    if isinstance(observation, dict):
-        return (
-            observation.get("provider_started"),
-            observation.get("usage_complete"),
-            observation.get("cost_usd"),
-        )
-    receipt = facts.receipt
-    if isinstance(receipt, dict):
-        usage = receipt.get("acquisition_usage")
-        cost = usage.get("cost_usd") if isinstance(usage, dict) else None
-        return receipt.get("provider_started"), receipt.get("usage_complete"), cost
+    original = original_operation_usage(facts.observation, facts.receipt)
+    if original is not None:
+        return original["provider_started"], original["usage_complete"], original["cost_usd"]
     cause = facts.cause
     if isinstance(cause, dict):
         started = cause.get("provider_started")

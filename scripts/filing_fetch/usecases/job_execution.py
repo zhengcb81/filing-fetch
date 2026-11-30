@@ -16,6 +16,7 @@ from ff_job_contracts import (
     filing_may_contact_provider,
     job_spend_intent,
 )
+from ff_operation_usage import original_operation_usage
 from .job_state import (
     JobDiagnostics, JobExecutor, JobState, NO_PROVIDER, RunCoordinates,
     commit_transition, empty_spend_evidence, record_event, timestamp_after,
@@ -166,8 +167,9 @@ def _envelope_observation(
         }
 
     filing = envelope.get("filing") or {}
-    observation = (envelope.get("acquisition_observation") or filing.get("acquisition_failure")
-                   or filing.get("upstream_cause"))
+    observation = original_operation_usage(
+        envelope.get("acquisition_observation"), filing.get("acquisition_failure"),
+    ) or filing.get("upstream_cause")
     if not filing_may_contact_provider(request):
         observation = NO_PROVIDER
     if not companion_may_acquire(request):
@@ -189,8 +191,9 @@ def _envelope_observation(
 
 
 def _observation_of(exc: FilingFetchError) -> dict[str, Any] | None:
-    if exc.acquisition_observation is not None or exc.acquisition_failure is not None:
-        return exc.acquisition_observation or exc.acquisition_failure
+    original = original_operation_usage(exc.acquisition_observation, exc.acquisition_failure)
+    if original is not None:
+        return original
     cause = exc.upstream_cause or {}
     if cause.get("operation", exc.stage) in {"identify", "query", "local_prepare", "resolve"}:
         return NO_PROVIDER
