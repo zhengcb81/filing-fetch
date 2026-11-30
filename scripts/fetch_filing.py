@@ -131,7 +131,6 @@ from filing_fetch.adapters.transport import (  # noqa: F401
     _classify_wiki_error,
     _run_bounded_json,
     _run_company_wiki_json,
-    _run_company_wiki_json_retry,
 )
 from filing_fetch.domain.operations import (  # noqa: F401
     _OPERATION_CANDIDATE_EXCLUSION_REASONS,

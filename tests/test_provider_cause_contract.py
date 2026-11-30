@@ -26,10 +26,10 @@ sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 sys.path.insert(0, str(SKILL_ROOT / "tests"))
 
 import fetch_filing  # noqa: E402
+from filing_fetch.adapters.transport import run_catalog_request  # noqa: E402
 from fetch_filing import (  # noqa: E402
     FilingFetchError,
     _run_company_wiki_json,
-    _run_company_wiki_json_retry,
 )
 from support import bounded_response, patch_filing_clock  # noqa: E402
 
@@ -293,7 +293,7 @@ def test_deadline_expired_before_first_attempt_is_an_honest_no_start() -> None:
         root = _wiki_root(Path(temporary))
         with patch("filing_fetch.adapters.transport._run_bounded_json") as run:
             with pytest.raises(FilingFetchError) as ctx:
-                _run_company_wiki_json_retry(
+                run_catalog_request(
                     command=["cli"], root=root, action="ensure",
                     deadline=time.monotonic() - 1.0,
                 )
@@ -326,7 +326,7 @@ def test_contention_retry_exhaustion_keeps_last_catalog_cause() -> None:
             "filing_fetch.adapters.transport.random.uniform", return_value=0.0
         ):
             with pytest.raises(FilingFetchError) as ctx:
-                _run_company_wiki_json_retry(
+                run_catalog_request(
                     command=["cli"], root=root, action="ensure", deadline=start + 10.0
                 )
     # Hard cutoff: exactly one producer request, no re-request past the deadline.
@@ -355,7 +355,7 @@ def test_catalog_contention_still_auto_retries_within_the_shared_deadline() -> N
         ) as run, patch("filing_fetch._clock.time.sleep") as sleep, patch(
             "filing_fetch.adapters.transport.random.uniform", return_value=0.0
         ):
-            payload = _run_company_wiki_json_retry(
+            payload = run_catalog_request(
                 command=["cli"], root=root, action="ensure",
                 deadline=time.monotonic() + 60.0,
             )

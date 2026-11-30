@@ -11,6 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import fetch_filing as fetch  # noqa: E402
+from filing_fetch.adapters.transport import run_catalog_request  # noqa: E402
 import ff_local_source_prepare as local  # noqa: E402
 import ff_v2_envelope as envelope  # noqa: E402
 
@@ -31,7 +32,7 @@ def test_actual_child_failure_keeps_scoped_receipt_without_replay(tmp_path, comp
     script.write_text("import sys\nfrom pathlib import Path\np=Path(" + repr(str(marker)) + ")\np.write_text(p.read_text()+'x' if p.exists() else 'x')\nsys.stderr.write(" + repr(json.dumps(output)) + ")\nraise SystemExit(1)\n", encoding="utf-8")
     stats = {"calls": 0, "downloads": 0}
     with pytest.raises(fetch.FilingFetchError) as caught:
-        fetch._run_company_wiki_json_retry(command=[sys.executable, "-B", str(script)], root=tmp_path,
+        run_catalog_request(command=[sys.executable, "-B", str(script)], root=tmp_path,
                                           action="ensure", deadline=time.monotonic() + 10, stats=stats)
     error = caught.value
     assert getattr(error, "acquisition_failure", None) == dto

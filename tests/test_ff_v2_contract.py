@@ -234,7 +234,7 @@ def test_v2_library_call_forwards_fetch_to_cwp_ensure(
             }
         return {"status": "gap"}
 
-    monkeypatch.setattr(ff_transport, "_run_company_wiki_json_retry", fake_call)
+    monkeypatch.setattr(ff_transport, "run_catalog_request", fake_call)
     monkeypatch.setattr(
         ff_resolve, "_pathless_operation_gap", lambda payload, **kwargs: {"status": "gap"},
     )

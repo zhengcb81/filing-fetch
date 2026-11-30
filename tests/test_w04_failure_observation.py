@@ -81,7 +81,7 @@ def test_public_failure_envelopes_keep_status_and_zero_calls(monkeypatch, versio
         value.pop("filing_intent")
     def forbidden(**kwargs):
         pytest.fail("request validation must finish before any CWP process or provider")
-    monkeypatch.setattr(ff_transport, "_run_company_wiki_json_retry", forbidden)
+    monkeypatch.setattr(ff_transport, "run_catalog_request", forbidden)
     monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(value)))
     output = StringIO()
     monkeypatch.setattr(sys, "stdout", output)

@@ -410,8 +410,8 @@ class ResolveFilingPolicyWiringTests(unittest.TestCase):
                 return resolution
             raise AssertionError(f"unexpected action {action}")
 
-        original = ff_transport._run_company_wiki_json_retry
-        ff_transport._run_company_wiki_json_retry = _fake_run
+        original = ff_transport.run_catalog_request
+        ff_transport.run_catalog_request = _fake_run
         try:
             result = resolve_filing(
                 request={
@@ -426,7 +426,7 @@ class ResolveFilingPolicyWiringTests(unittest.TestCase):
                 stats={},
             )
         finally:
-            ff_transport._run_company_wiki_json_retry = original
+            ff_transport.run_catalog_request = original
         self.assertEqual(calls, ["identify", "resolve"])
         self.assertEqual(result["canonical_path"], handle["canonical_path"])
         self.assertEqual(result["resolution_envelope"]["policy_hash"], policy["policy_hash"])
@@ -468,8 +468,8 @@ class ResolveFilingPolicyWiringTests(unittest.TestCase):
                 return resolution
             raise AssertionError(f"unexpected action {action}")
 
-        original = ff_transport._run_company_wiki_json_retry
-        ff_transport._run_company_wiki_json_retry = _fake_run
+        original = ff_transport.run_catalog_request
+        ff_transport.run_catalog_request = _fake_run
         try:
             with self.assertRaises(FilingFetchError) as ctx:
                 resolve_filing(
@@ -485,7 +485,7 @@ class ResolveFilingPolicyWiringTests(unittest.TestCase):
                     stats={},
                 )
         finally:
-            ff_transport._run_company_wiki_json_retry = original
+            ff_transport.run_catalog_request = original
         self.assertIn("outside the policy snapshot", str(ctx.exception))
 
 

@@ -24,7 +24,9 @@ from ff_process_transport import (
     OutputLimitExceeded as _ProcessOutputLimitExceeded,
     run_bounded_json as _run_bounded_json,
 )
-from ff_company_wiki_connection import WikiEndpoint, connection_cwd, connection_environment
+from ff_company_wiki_connection import WikiEndpoint, command_for, connection_cwd, connection_environment
+from ff_local_source_prepare import prepare_existing_local_source
+from ff_pathless_payload import contains_physical_field
 from ff_provider_cause import (
     classify_stderr,
     condition_cause,
@@ -33,7 +35,9 @@ from ff_provider_cause import (
 )
 from ff_runtime_log import redact_text
 from ff_errors import FilingFetchError
-from ff_source_failure import decode_failure, invalid_result, source_request_id
+from ff_source_failure import (
+    decode_failure, decode_local_source_reply, invalid_result, source_request_id, validate_query_failure,
+)
 from filing_fetch import _clock
 from filing_fetch.domain.operations import (
     _pathless_operation_handle,
@@ -51,6 +55,132 @@ CATALOG_LOCKED_BACKOFF_JITTER = 0.2  # ±20% uniform jitter around the backoff
 # (ZR-204).  These are the only codes the deadline-aware auto-retry loop
 # spins on; everything else (worker_paused, fatal, ...) is fail-closed.
 _CATALOG_RETRY_CODES = frozenset({"catalog_locked", "catalog_busy", "db_timeout"})
+
+
+def run_catalog_query(
+    *, root: WikiEndpoint, query: dict[str, Any], deadline: float, stats: dict[str, int],
+) -> dict[str, Any]:
+    """Transport one DB-only query and classify its result."""
+    remaining = deadline - _clock.time.monotonic()
+    if remaining <= 0:
+        raise FilingFetchError(
+            "overall deadline exceeded before source query",
+            code="upstream_error",
+            upstream_cause=condition_cause(
+                "query",
+                "producer_deadline_exceeded",
+                provider_started=False,
+                usage_complete=True,
+            )[1],
+        )
+    command = command_for(root, "query")
+    environment = connection_environment(root)
+    stats["calls"] += 1
+    child_failure: _ProcessChildFailed | None = None
+    try:
+        stdout, _, returncode = _run_bounded_json(
+            command,
+            timeout_seconds=remaining,
+            input_bytes=json.dumps(query, ensure_ascii=False).encode("utf-8"),
+            cwd=str(connection_cwd(root)),
+            env=environment,
+        )
+    except _ProcessChildTimeout as exc:
+        code, cause = condition_cause(
+            "query", "producer_deadline_exceeded"
+        )
+        raise FilingFetchError(
+            "company-wiki source query exceeded its deadline budget",
+            code=code,
+            upstream_cause=cause,
+        ) from exc
+    except _ProcessOutputLimitExceeded as exc:
+        code, cause = condition_cause(
+            "query", "producer_output_exceeded"
+        )
+        raise FilingFetchError(
+            "company-wiki source query exceeded the output byte cap",
+            code=code,
+            upstream_cause=cause,
+        ) from exc
+    except _ProcessChildFailed as exc:
+        child_failure = exc
+        stdout, returncode = exc.stdout, exc.returncode
+    except _ProcessChildStartFailed as exc:
+        _, cause = condition_cause("query", "producer_start_failed")
+        raise FilingFetchError(
+            "company-wiki source query could not be started",
+            code="upstream_error", upstream_cause=cause,
+        ) from exc
+    except ff_process_transport.TransportError as exc:
+        code, cause = condition_cause(
+            "query", "producer_transport_failure"
+        )
+        raise FilingFetchError(
+            "company-wiki source query transport failure",
+            code=code,
+            upstream_cause=cause,
+        ) from exc
+    except OSError as exc:
+        # A plain OSError may occur after execution; no usage/start guess.
+        _, cause = condition_cause("query", "producer_transport_failure")
+        raise FilingFetchError(
+            "company-wiki source query transport failed",
+            code="upstream_error", upstream_cause=cause,
+        ) from exc
+    input_incomplete = child_failure is not None and child_failure.input_incomplete
+    try:
+        payload = decode_local_source_reply(
+            stdout, action="query", returncode=returncode, input_incomplete=input_incomplete,
+        )
+        if not isinstance(payload, dict) or payload.get("schema_version") != "2.0":
+            raise FilingFetchError(
+                "company-wiki source query schema is unsupported",
+                code="upstream_error",
+                stage="source_query",
+                producer_exit_code=returncode,
+                upstream_cause=source_condition("query", "invalid_producer_schema"),
+            )
+        if returncode != 0:
+            validate_query_failure(payload, query, returncode=returncode)
+    except FilingFetchError as exc:
+        if input_incomplete:
+            raise exc from child_failure
+        raise
+    status = payload.get("status")
+    if status != "found":
+        errors = {
+            "not_found": "not_found",
+            "ambiguous": "ambiguous",
+            "blocked": "source_blocked",
+            "unavailable": "upstream_error",
+        }
+        if status not in errors:
+            raise FilingFetchError(
+                "company-wiki source query status is invalid", code="upstream_error"
+            )
+        raise FilingFetchError(
+            f"company-wiki source query {status}",
+            code=errors[status],
+            stage="source_query",
+            upstream_cause=source_condition("query", payload.get("reason")),
+            producer_exit_code=returncode,
+        ) from child_failure
+    if returncode != 0:
+        raise FilingFetchError(
+            "company-wiki source query returned found with nonzero exit",
+            code="upstream_error",
+        )
+    return payload
+
+def run_local_preparation(
+    *, root: WikiEndpoint, source_request: dict[str, Any], deadline: float, stats: dict[str, int],
+) -> None:
+    """Hand the no-download intake request to the same bounded process owner."""
+    prepare_existing_local_source(
+        root=root, source_request=source_request, deadline=deadline, stats=stats,
+        transport=_run_bounded_json, physical_fields=contains_physical_field,
+    )
 
 
 def _run_company_wiki_json(
@@ -195,7 +325,7 @@ def _classify_wiki_error(stderr_text: str) -> str:
     return classify_stderr(stderr_text)
 
 
-def _run_company_wiki_json_retry(
+def run_catalog_request(
     *,
     command: list[str],
     root: WikiEndpoint,

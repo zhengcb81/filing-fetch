@@ -443,7 +443,7 @@ def test_legacy_scope_argv_carries_the_same_limits(tmp_path: Path, monkeypatch) 
         captured["scope"] = json.loads(scope_path.read_text(encoding="utf-8"))
         return {"status": "gap"}
 
-    monkeypatch.setattr(ff_transport, "_run_company_wiki_json_retry", fake_run)
+    monkeypatch.setattr(ff_transport, "run_catalog_request", fake_run)
     request = _v2_request()
     normalized = dict(request, entity="Acme Inc.", market="US", security_id="ACME",
         authorization={"provider": "sec", "allowed_accessions": ["x"], "max_items": 1,

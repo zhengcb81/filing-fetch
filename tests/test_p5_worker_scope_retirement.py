@@ -57,7 +57,7 @@ def _fake_inproc_mocks():
     return (
         mock.patch.object(
             ff_transport,
-            "_run_company_wiki_json_retry",
+            "run_catalog_request",
             side_effect=_fake_payload_reply,
         ),
         mock.patch.object(

@@ -15,21 +15,14 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-import ff_process_transport
 
 from ff_errors import FilingFetchError
 from ff_company_wiki_connection import (
     WikiEndpoint,
     acquisition_arguments,
     command_for,
-    connection_cwd,
-    connection_environment,
 )
 from ff_configuration import load_connection_root, validate_company_wiki_root
-from ff_local_source_prepare import prepare_existing_local_source
-from ff_pathless_payload import contains_physical_field as _contains_physical_field
-from ff_provider_cause import condition_cause, source_condition
-from ff_source_failure import decode_local_source_reply, validate_query_failure
 from filing_fetch import _clock
 from ff_owner_paths import config_owner_base, configured_wiki_path
 from filing_fetch.adapters import transport
@@ -73,7 +66,7 @@ class WikiCatalogAdapter:
         stats: dict[str, int] | None = None,
         source_request: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        return transport._run_company_wiki_json_retry(
+        return transport.run_catalog_request(
             command=command, root=self.root, action=action, deadline=deadline, stats=stats,
             # The request binding rides only the operations that carry one, so
             # identify and the legacy commands keep their exact call shape.
@@ -109,119 +102,9 @@ class WikiCatalogAdapter:
         self, normalized_request: dict[str, Any], *, deadline: float,
         stats: dict[str, int],
     ) -> dict[str, Any]:
-        """Transport one DB-only query and classify its result."""
-        remaining = deadline - _clock.time.monotonic()
-        if remaining <= 0:
-            raise FilingFetchError(
-                "overall deadline exceeded before source query",
-                code="upstream_error",
-                upstream_cause=condition_cause(
-                    "query",
-                    "producer_deadline_exceeded",
-                    provider_started=False,
-                    usage_complete=True,
-                )[1],
-            )
-        query = _source_query_request(normalized_request)
-        command = command_for(self.root, "query")
-        environment = connection_environment(self.root)
-        stats["calls"] += 1
-        child_failure: transport._ProcessChildFailed | None = None
-        try:
-            stdout, _, returncode = transport._run_bounded_json(
-                command,
-                timeout_seconds=remaining,
-                input_bytes=json.dumps(query, ensure_ascii=False).encode("utf-8"),
-                cwd=str(connection_cwd(self.root)),
-                env=environment,
-            )
-        except transport._ProcessChildTimeout as exc:
-            code, cause = condition_cause(
-                "query", "producer_deadline_exceeded"
-            )
-            raise FilingFetchError(
-                "company-wiki source query exceeded its deadline budget",
-                code=code,
-                upstream_cause=cause,
-            ) from exc
-        except transport._ProcessOutputLimitExceeded as exc:
-            code, cause = condition_cause(
-                "query", "producer_output_exceeded"
-            )
-            raise FilingFetchError(
-                "company-wiki source query exceeded the output byte cap",
-                code=code,
-                upstream_cause=cause,
-            ) from exc
-        except transport._ProcessChildFailed as exc:
-            child_failure = exc
-            stdout, returncode = exc.stdout, exc.returncode
-        except transport._ProcessChildStartFailed as exc:
-            _, cause = condition_cause("query", "producer_start_failed")
-            raise FilingFetchError(
-                "company-wiki source query could not be started",
-                code="upstream_error", upstream_cause=cause,
-            ) from exc
-        except ff_process_transport.TransportError as exc:
-            code, cause = condition_cause(
-                "query", "producer_transport_failure"
-            )
-            raise FilingFetchError(
-                "company-wiki source query transport failure",
-                code=code,
-                upstream_cause=cause,
-            ) from exc
-        except OSError as exc:
-            # A plain OSError may occur after execution; no usage/start guess.
-            _, cause = condition_cause("query", "producer_transport_failure")
-            raise FilingFetchError(
-                "company-wiki source query transport failed",
-                code="upstream_error", upstream_cause=cause,
-            ) from exc
-        input_incomplete = child_failure is not None and child_failure.input_incomplete
-        try:
-            payload = decode_local_source_reply(
-                stdout, action="query", returncode=returncode, input_incomplete=input_incomplete,
-            )
-            if not isinstance(payload, dict) or payload.get("schema_version") != "2.0":
-                raise FilingFetchError(
-                    "company-wiki source query schema is unsupported",
-                    code="upstream_error",
-                    stage="source_query",
-                    producer_exit_code=returncode,
-                    upstream_cause=source_condition("query", "invalid_producer_schema"),
-                )
-            if returncode != 0:
-                validate_query_failure(payload, query, returncode=returncode)
-        except FilingFetchError as exc:
-            if input_incomplete:
-                raise exc from child_failure
-            raise
-        status = payload.get("status")
-        if status != "found":
-            errors = {
-                "not_found": "not_found",
-                "ambiguous": "ambiguous",
-                "blocked": "source_blocked",
-                "unavailable": "upstream_error",
-            }
-            if status not in errors:
-                raise FilingFetchError(
-                    "company-wiki source query status is invalid", code="upstream_error"
-                )
-            raise FilingFetchError(
-                f"company-wiki source query {status}",
-                code=errors[status],
-                stage="source_query",
-                upstream_cause=source_condition("query", payload.get("reason")),
-                producer_exit_code=returncode,
-            ) from child_failure
-        if returncode != 0:
-            raise FilingFetchError(
-                "company-wiki source query returned found with nonzero exit",
-                code="upstream_error",
-            )
-        return payload
+        return transport.run_catalog_query(
+            root=self.root, query=_source_query_request(normalized_request), deadline=deadline, stats=stats,
+        )
 
     def legacy_operation(
         self, action: str, normalized_request: dict[str, Any], *, deadline: float,
@@ -256,7 +139,7 @@ class WikiCatalogAdapter:
                                ("provider", "allowed_accessions", "max_items", "max_bytes")},
                               scope_file)
                 command.extend(("--binding-file", str(scope_path)))
-            return transport._run_company_wiki_json_retry(
+            return transport.run_catalog_request(
                 command=command, root=self.root, action=action, deadline=deadline,
                 stats=stats,
             )
@@ -267,12 +150,8 @@ class WikiCatalogAdapter:
     def prepare_local_source(
         self, source_request: dict[str, Any], *, deadline: float, stats: dict[str, int],
     ) -> None:
-        prepare_existing_local_source(
-            root=self.root,
-            source_request=source_request,
-            deadline=deadline, stats=stats,
-            transport=transport._run_bounded_json,
-            physical_fields=_contains_physical_field,
+        transport.run_local_preparation(
+            root=self.root, source_request=source_request, deadline=deadline, stats=stats,
         )
 
 
