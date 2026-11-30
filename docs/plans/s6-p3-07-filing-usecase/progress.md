@@ -201,3 +201,10 @@ Windows 定向组合 60 项通过，见 C:/Temp/s6a/ff-read-owner-pin-green.xml�
 - 固定 CWP 公开端口与隔离 ET 进程的四个样本通过。原件已有与日期未知均零下载；显式 FMP 仍按 provider 约束；同一实例只产生一次 ET 调用，之后回查同一来源。未使用外部 API。
 - 洁净 wheel 安装后，七种现有公开命令、历史模块入口和回告冷读测试通过。
 - 根目录电话会适配器为 451 非空行，查询范围和来源投影归入包内纯域。集成前余下两个超过 500 非空行的根模块为 `filing_contracts.py`（619）与 `ff_job_feedback.py`（559，ROOT 正在单独处理冷读归属）。完整 Phase 3 还须组合独审与并线。
+
+## Phase 3 owner integration
+
+- The released scheduler 30f0320 passed all seven hosted jobs. The source integration combines original scheduled receipt and usage, one scoped transcript miss, pure filing validation, optional companion ports and the bounded catalog process owner. The composed Windows 35-case contract and installed seven-command wheel passed. One broader local group exceeded wall time and was replaced by targeted runtime evidence and the hosted full suite.
+- The actual CWP 3c171499 process answers resume-only against two independent native ledgers. The original response was lost, a later different ledger did not launch a model call, and the original ledger resolved its same ID, receipt and usage. The local model fixture observed one POST for the original dispatch. No vendor call, charge or original filing mutation occurred.
+- Current package and file CLIs retain public contracts. Job diagnostics record installed owner source hashes. Independent review checked true resume-only and compatible legacy wire. Remaining whole-card work covers legacy private aliases, the lasting store/execution seam and final boundary exit. Full production T3 handoff belongs to its own phase.
+- [Composed runtime](C:/Temp/s6a/ffphase3-af0477-contract.xml) · [Original CWP process](C:/Temp/s6a/ffphase3-original.xml) · [Wheel](C:/Temp/s6a/ffphase3-wheel.xml)
