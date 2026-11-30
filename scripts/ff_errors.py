@@ -3,14 +3,15 @@ from __future__ import annotations
 
 from typing import Any
 
+from ff_catalog_retry import caller_may_retry_filing_error
 from ff_local_preparation_observation import validated_local_preparation_observation
 from ff_provider_cause import (
     STAGES,
     validated_acquisition_failure,
     validated_acquisition_observation,
     validated_cause,
-    validated_request_diagnostic,
 )
+from ff_request_diagnostic_contract import validated_request_diagnostic
 
 
 class FilingFetchError(RuntimeError):
@@ -39,13 +40,7 @@ class FilingFetchError(RuntimeError):
         # busy/locked) and db_timeout join catalog_locked/worker_paused; the
         # deadline-aware auto-retry loop in fetch_filing only spins on the
         # bounded catalog-contention codes (worker_paused stays caller-side).
-        self.retryable = code in {
-            "upstream_error",
-            "worker_paused",
-            "catalog_locked",
-            "catalog_busy",
-            "db_timeout",
-        }
+        self.retryable = caller_may_retry_filing_error(code)
         # Candidate identities surfaced by company-wiki when the query is
         # ambiguous, so callers can disambiguate from the error response alone.
         self.candidates = candidates

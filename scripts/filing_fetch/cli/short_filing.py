@@ -17,7 +17,7 @@ from typing import Any
 import ff_short_feedback
 from ff_direct_run import SHORT
 from ff_errors import FilingFetchError
-from ff_provider_cause import validated_request_diagnostic
+from ff_request_diagnostic_contract import validated_request_diagnostic
 from ff_request_context import RequestContext
 from ff_run_input import read_request_bytes
 from ff_runtime_feedback import OwnerArgumentParser, cli_failure, observed_cli

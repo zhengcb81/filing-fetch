@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 from ff_errors import FilingFetchError
-from ff_provider_cause import build_request_diagnostic
+from ff_request_diagnostic_contract import build_request_diagnostic
 from filing_fetch.domain.filing_protocol import (
     FILING_REQUEST_SCHEMA_VERSION,
     FILING_V2_REQUEST_SCHEMA_VERSION,

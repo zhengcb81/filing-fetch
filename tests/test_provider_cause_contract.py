@@ -366,6 +366,38 @@ def test_catalog_contention_still_auto_retries_within_the_shared_deadline() -> N
 # Direct parser/builder contracts
 # ---------------------------------------------------------------------------
 
+def test_published_cause_and_exception_share_catalog_contention_policy(monkeypatch) -> None:
+    from ff_provider_cause import diagnose_stderr
+    from filing_fetch.domain.catalog_retry import catalog_contention
+
+    # Substitute a narrower policy at its owner to expose drift across consumers.
+    monkeypatch.setattr(sys.modules[catalog_contention.__module__], "_CONTENTION", frozenset())
+    code, cause = diagnose_stderr("ensure", _structured("catalog_busy"))
+    assert (code, cause["retry_scope"]) == ("catalog_busy", "none")
+    assert FilingFetchError("named refusal", code=code).retryable is False
+
+
+def test_no_replay_when_the_shared_contention_policy_excludes_producer_code(monkeypatch, tmp_path) -> None:
+    from filing_fetch.domain.catalog_retry import catalog_contention
+
+    monkeypatch.setattr(sys.modules[catalog_contention.__module__], "_CONTENTION", frozenset())
+    root = _wiki_root(tmp_path)
+    locked = subprocess.CompletedProcess(
+        args=[], returncode=1, stdout="", stderr=_structured("catalog_busy"),
+    )
+    ok = subprocess.CompletedProcess(args=[], returncode=0, stdout="{}", stderr="")
+    with patch(
+        "filing_fetch.adapters.transport._run_bounded_json",
+        side_effect=[bounded_response(locked), bounded_response(ok)],
+    ) as run, patch("filing_fetch._clock.time.sleep") as sleep:
+        with pytest.raises(FilingFetchError) as caught:
+            run_catalog_request(command=["cli"], root=root, action="ensure", deadline=time.monotonic() + 60)
+    assert caught.value.code == "catalog_busy"
+    assert caught.value.retryable is False
+    assert caught.value.upstream_cause == _expected_cause("ensure", "catalog_busy", "none")
+    assert run.call_count == 1
+    sleep.assert_not_called()
+
 def test_diagnose_stderr_direct_contract() -> None:
     import ff_provider_cause
 

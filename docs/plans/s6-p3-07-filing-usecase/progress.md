@@ -211,3 +211,7 @@ Windows 定向组合 60 项通过，见 C:/Temp/s6a/ff-read-owner-pin-green.xml�
 
 - First hosted combination found an obsolete test patch target and contention in a real repeated Windows tick. The exact former config snapshot assertion now traces the real composition constructor. Actual Windows file sharing causes PermissionError when the otherwise valid state is read during publication; a native file-handle RED reproduced the public unavailability. The shared atomic record reader retries only that sharing class, preserving the original complete state and error out on persistent denial. Sixteen local cases including the original concurrent three-market tick and lookup pass, with exactly one read per source.
 - [Hosted first run](https://github.com/zhengcb81/filing-fetch/actions/runs/46518772322) · [Actual Windows RED](C:/Temp/s6a/ff-scheduled-sharing-red.xml) · [Combined native recheck](C:/Temp/s6a/ff-scheduled-sharing-green.xml)
+
+### P3-07 同一目录重试策略和最终验收复核
+
+从 `4a11d15` 的实际边界出发，替换一处纯策略时，原实现仍有两个独立判断告诉调用者可以重试。RED 2 项。自动重试、公开诊断和异常属性现共用一处判定。请求诊断与上游用量分开。现有 Python 和命令入口保留，新增文件纳入轮包及作业、直接调用的运行指纹。定向 139 项通过。Windows 收据 `C:/Temp/s6a/ff-cr-red.xml` 和 `C:/Temp/s6a/ff-cr-green.xml`。整卡未关闭，见[六项验收地图](review-phase3-exit.md)。

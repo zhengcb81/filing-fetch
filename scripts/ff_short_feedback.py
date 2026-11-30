@@ -22,8 +22,8 @@ from ff_provider_cause import (
     validated_acquisition_failure,
     validated_acquisition_observation,
     validated_cause,
-    validated_request_diagnostic,
 )
+from ff_request_diagnostic_contract import validated_request_diagnostic
 
 SCHEMA_VERSION = "feedback-observation/1"
 OWNER = "filing-fetch"

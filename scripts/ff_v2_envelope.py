@@ -15,8 +15,8 @@ from ff_provider_cause import (
     validated_acquisition_failure,
     validated_acquisition_observation,
     validated_cause,
-    validated_request_diagnostic,
 )
+from ff_request_diagnostic_contract import validated_request_diagnostic
 
 
 # FF-1: candidate details ride the filing block only on the disambiguation

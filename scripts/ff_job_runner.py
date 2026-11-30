@@ -22,6 +22,7 @@ _RUNNER_VERSION = implementation_version(
         "ff_transcript_entrypoint.py", "transcript_companion.py", "transcript_tool_transport.py",
         "ff_et_process.py", "ff_et_configuration.py", "ff_deployment_files.py",
         "transcript_reuse_selection.py",
+        "ff_catalog_retry.py", "ff_provider_cause.py", "ff_request_diagnostic_contract.py",
         "ff_financial_statements.py", "ff_statement_usecase.py", "ff_statement_feedback.py",
     ),
     packages=("filing_fetch",),

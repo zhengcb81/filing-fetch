@@ -1,22 +1,11 @@
-"""Pure retry policy for a verified CWP catalog-contention response."""
+"""Import the shared pure policy from the filing domain's existing path."""
 
-CATALOG_LOCKED_BACKOFF_SECONDS = 5.0
-CATALOG_LOCKED_BACKOFF_MULTIPLIER = 2.0
-CATALOG_LOCKED_BACKOFF_MAX_SECONDS = 60.0
-CATALOG_LOCKED_BACKOFF_JITTER = 0.2
-
-_CONTENTION = frozenset({"catalog_locked", "catalog_busy", "db_timeout"})
-
-
-def catalog_contention(code: str) -> bool:
-    """Only published contention responses can repeat an attempt."""
-    return code in _CONTENTION
-
-
-def catalog_retry_wait(backoff: float, jitter: float, remaining: float) -> float:
-    """Bound the proposed backoff by the time remaining after the attempt."""
-    return max(0.0, min(backoff * (1.0 + jitter), remaining))
-
-
-def next_catalog_backoff(backoff: float) -> float:
-    return min(backoff * CATALOG_LOCKED_BACKOFF_MULTIPLIER, CATALOG_LOCKED_BACKOFF_MAX_SECONDS)
+from ff_catalog_retry import (
+    CATALOG_LOCKED_BACKOFF_JITTER as CATALOG_LOCKED_BACKOFF_JITTER,
+    CATALOG_LOCKED_BACKOFF_MAX_SECONDS as CATALOG_LOCKED_BACKOFF_MAX_SECONDS,
+    CATALOG_LOCKED_BACKOFF_MULTIPLIER as CATALOG_LOCKED_BACKOFF_MULTIPLIER,
+    CATALOG_LOCKED_BACKOFF_SECONDS as CATALOG_LOCKED_BACKOFF_SECONDS,
+    catalog_contention as catalog_contention,
+    catalog_retry_wait as catalog_retry_wait,
+    next_catalog_backoff as next_catalog_backoff,
+)
