@@ -24,3 +24,9 @@
 在原 `ensure` / `close-gap` 新格式连接上，识别退出码 `1` 或 `2`、stdout `source-operation-failure/1`、`operation` 与 `request_id`。错误标识沿原机器码，原 `acquisition-failure/1` 和 `acquisition-observation/1` 各自验明后保留。未绑定或矛盾的资料不会为重新获取提供证明。强停仍使用既有原作业和费用证据。旧 stdout 业务拒绝和现有 stderr-only 调用保持原协议。配置不主动向未声明能力的 CWP 传递新 flag。必须等 CWP 生产端和跨仓验收方确认同版后，才启用新通道。
 
 FF 公共适配器通过真实本地子进程覆盖长诊断、绑定错误、目录忙且实际已启动、明确未启动的有限重试、证据缺失和相互矛盾。RED 五例已证实旧解释形态误将异请求用量带入错误。GREEN 组合 139 项通过，包含旧业务失败和费用诊断。XML `C:/Temp/s6a/ff-er-red.xml` 和 `C:/Temp/s6a/ff-er-green.xml`。新通道仍需 CWP 支持和组合运行，旧接口继续独立可用。
+
+### 双仓公开接口组合验收
+
+FF `5fb32b53c54cf7769b26a708aef5855780a2b4c6` 与 CWP `b95ab76416ccdeb5a9e2bb6997f122fd2faa4c31` 通过本机真实进程组合。公开 `ensure --source-ref-v2` 的失败结果绑定相同 `SourceRequest.request_id`。短诊断 794 字节和长诊断 72,770 字节都保留原 code、92 字节已验证用量、模拟费用 0.02 和 `usage_complete=true`。每路只有一次 FF owner 调用，模拟供应商发现和获取各一次，原件先入库再触发同一投影错误。无真实网络、付费或部署。组合证据 `C:/Temp/s6a/ff-cr-long/bound-evidence.json`，SHA-256 `a4641c3aef006ad582a2aa7ab2565726a6709599dd5dcc6dd3ddbfabd7a58ff1`。正式同版 CI 和部署启用仍未验收。
+
+以 FF `5fb32b5` 为准，物理行数超过 500 的运行文件还有 `ff_runtime_feedback.py` 527 行、`ff_job_contracts.py` 518 行。`ff_short_feedback.py` 499 行、`ff_provider_cause.py` 486 行。上述闭环解决已复现的原始计费丢失，整卡剩余边界和布局决定仍按表验收。
