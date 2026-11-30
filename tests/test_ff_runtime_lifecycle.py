@@ -687,3 +687,20 @@ def test_killed_job_cold_reads_observed_process_loss(tmp_path, recovery):
     assert {p.name: p.read_bytes() for p in case.inbox.glob("*.jsonl")} == offered
     assert case.get_job(jid)["cost_state"] == "unknown"
     assert case.count() == 1
+
+
+def test_job_version_tracks_source_owner_in_an_installed_package(tmp_path):
+    from ff_runtime_feedback import implementation_version
+
+    entry = tmp_path / "ff_job_runner.py"
+    entry.write_text("entry", encoding="utf-8")
+    owner = tmp_path / "filing_fetch" / "usecases"
+    owner.mkdir(parents=True)
+    completion = owner / "complete.py"
+    completion.write_text("original completion", encoding="utf-8")
+    before = implementation_version(str(entry), "ff-job/1", packages=("filing_fetch",))
+    assert before != "ff-job/1"
+
+    completion.write_text("refined completion", encoding="utf-8")
+    after = implementation_version(str(entry), "ff-job/1", packages=("filing_fetch",))
+    assert after not in (before, "ff-job/1")

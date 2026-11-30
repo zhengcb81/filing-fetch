@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from ff_refresh_contracts import Deployment, OwnerUnavailable, stable_key
 from ff_refresh_policy import due_slot, slot_consumed, work_scope
-from filing_contracts import CWP_TRANSCRIPT_DOCUMENT_KIND
+from filing_fetch.domain.filing_protocol import CWP_TRANSCRIPT_DOCUMENT_KIND
 from filing_fetch.domain.refresh_sources import member_scope, source_reference, source_reference_key
 
 from .refresh_ports import RefreshObservation, RefreshOwners, RefreshState, ResumeExistingRead

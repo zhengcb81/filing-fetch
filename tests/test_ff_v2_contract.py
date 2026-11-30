@@ -327,6 +327,23 @@ prepared = validate_resolution_envelope({
     'prompt_injection_status': 'not_reviewed',
 })
 assert prepared['bundle_status'] == 'unavailable'
+
+from filing_fetch.domain.transcripts import TranscriptScope
+from transcript_companion import validate_standalone_transcript_request
+
+companion = {
+    'identity': {'canonical_name': 'Representative issuer', 'market': 'US', 'security_id': 'EX'},
+    'fiscal_year': 2025,
+    'fiscal_quarter': 4,
+    'as_of_date': request['as_of_date'],
+}
+assert TranscriptScope.from_request(companion).source_request()['document_kind'] == 'investor_call_transcript'
+validate_standalone_transcript_request({
+    **companion,
+    'schema_version': 'ff-transcript-request/1',
+    'identity': {'entity_id': 'entity:example', 'listing_id': 'listing:example', 'ticker': 'EX', 'market': 'US'},
+    'intent': 'reuse_only',
+})
 """
     result = subprocess.run(
         [sys.executable, '-I', '-S', '-B', '-c', program, str(scripts)],

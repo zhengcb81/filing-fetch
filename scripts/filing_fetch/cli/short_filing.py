@@ -23,15 +23,14 @@ from ff_run_input import read_request_bytes
 from ff_runtime_feedback import OwnerArgumentParser, cli_failure, observed_cli
 from ff_runtime_log import redact_text
 from ff_v2_envelope import error_envelope
-from filing_contracts import (
-    FILING_RESPONSE_SCHEMA_VERSION,
-    FILING_V2_REQUEST_SCHEMA_VERSION,
-    validate_request,
-)
-
 from filing_fetch import _clock
 from filing_fetch.composition import resolve_filing
 from filing_fetch.domain.deadlines import filing_operation_deadline
+from filing_fetch.domain.filing_protocol import (
+    FILING_RESPONSE_SCHEMA_VERSION,
+    FILING_V2_REQUEST_SCHEMA_VERSION,
+)
+from filing_fetch.domain.filing_request import validate_request
 from filing_fetch.domain.requests import _download_intent
 from filing_fetch.usecases.complete import complete_filing_v2
 

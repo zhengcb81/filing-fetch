@@ -16,7 +16,7 @@ from ff_runtime_log import caller_coordinates
 from ff_process_tree import pid_is_alive
 from ff_runtime_feedback import (
     FeedbackRouting, identity, observation_directories, publish, start_was_offered, terminal_was_offered,
-    warn_diagnostic_unavailable,
+    source_package_hashes, warn_diagnostic_unavailable,
 )
 
 
@@ -41,11 +41,8 @@ class Surface:
         try:
             for name in (*self.sources, *shared):
                 digest.update(hashlib.sha256((_OWNER_SOURCE / name).read_bytes()).digest())
-            for package in self.packages:
-                for path in sorted((_OWNER_SOURCE / package).rglob("*.py")):
-                    logical_path = path.relative_to(_OWNER_SOURCE).as_posix().encode("utf-8")
-                    digest.update(logical_path + b"\0")
-                    digest.update(hashlib.sha256(path.read_bytes()).digest())
+            for package_hash in source_package_hashes(_OWNER_SOURCE, self.packages):
+                digest.update(package_hash)
         except OSError:
             return self.schema
         return digest.hexdigest()

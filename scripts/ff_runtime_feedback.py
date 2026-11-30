@@ -83,13 +83,25 @@ class CliDiagnostics:
             self.described_error = id(error)
 
 
-def implementation_version(source: str, fallback: str, *, related: tuple[str, ...] = ()) -> str:
+def source_package_hashes(root: Path, packages: tuple[str, ...]):
+    """Hash a package's installed source with stable relative path identity."""
+    for package in packages:
+        for path in sorted((root / package).rglob("*.py")):
+            logical_path = path.relative_to(root).as_posix().encode("utf-8")
+            yield logical_path + b"\0" + hashlib.sha256(path.read_bytes()).digest()
+
+
+def implementation_version(
+    source: str, fallback: str, *, related: tuple[str, ...] = (), packages: tuple[str, ...] = (),
+) -> str:
     try:
         owner_source = Path(source)
         digest = hashlib.sha256(owner_source.read_bytes())
         for filename in related:
             part = owner_source.parent / filename
             digest.update(part.name.encode("utf-8") + b"\0" + hashlib.sha256(part.read_bytes()).digest())
+        for package_hash in source_package_hashes(owner_source.parent, packages):
+            digest.update(package_hash)
         return digest.hexdigest()
     except OSError:
         return fallback

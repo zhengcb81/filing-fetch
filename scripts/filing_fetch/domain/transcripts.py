@@ -7,7 +7,7 @@ import json
 from typing import Any
 
 from ff_errors import FilingFetchError
-from filing_contracts import CWP_TRANSCRIPT_DOCUMENT_KIND, validate_iso_date
+from filing_fetch.domain.filing_protocol import CWP_TRANSCRIPT_DOCUMENT_KIND, validate_iso_date
 from transcript_reuse_selection import Selection
 
 
