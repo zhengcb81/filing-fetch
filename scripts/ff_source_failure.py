@@ -12,7 +12,7 @@ import json
 from typing import Any
 
 from ff_errors import FilingFetchError
-from ff_provider_cause import source_condition
+from ff_provider_cause import condition_cause, source_condition
 from ff_pathless_payload import contains_physical_field
 
 _REQUEST_FIELDS = (
@@ -72,6 +72,46 @@ def decode_failure(stdout: bytes, *, action: str, returncode: int) -> dict[str, 
     if not isinstance(result, dict) or returncode not in (1, 2):
         raise invalid_result(action, returncode)
     return result
+
+
+def _incomplete_source_input(action: str, stage: str, returncode: int) -> FilingFetchError:
+    code, cause = condition_cause(action, "producer_transport_failure")
+    return FilingFetchError(
+        "company-wiki child closed request input early", code=code, stage=stage,
+        producer_exit_code=returncode, upstream_cause=cause,
+    )
+
+
+def decode_local_source_reply(
+    stdout: bytes, *, action: str, returncode: int, input_incomplete: bool = False,
+) -> Any:
+    """Decode local producer replies and retain only explicit early refusals.
+
+    The query and preparation owners still validate their own message shape.
+    An incomplete write cannot supply a match or an authoritative lookup miss.
+    """
+    stage = "source_query" if action == "query" else action
+    if input_incomplete and returncode not in (1, 2):
+        raise _incomplete_source_input(action, stage, returncode)
+    try:
+        payload = json.loads(stdout.decode("utf-8", errors="strict"))
+    except (ValueError, RecursionError) as exc:
+        if input_incomplete:
+            raise _incomplete_source_input(action, stage, returncode) from exc
+        if action == "query":
+            message = "company-wiki source query stdout is not JSON"
+        else:
+            message = "invalid local preparation receipt"
+        raise FilingFetchError(
+            message, code="upstream_error", stage=stage,
+            producer_exit_code=returncode if action == "query" else None,
+            upstream_cause=source_condition(action, "invalid_producer_schema"),
+        ) from exc
+    if input_incomplete and (
+        not isinstance(payload, dict) or payload.get("status") not in ("blocked", "unavailable")
+    ):
+        raise _incomplete_source_input(action, stage, returncode)
+    return payload
 
 
 def validate_query_failure(

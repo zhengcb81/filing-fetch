@@ -79,6 +79,10 @@ class ChildFailed(TransportError):
         self.input_incomplete = input_incomplete
         self.stderr_truncated = stderr_truncated
 
+    def permits_nonzero_reply(self, *, early_refusal: bool = False) -> bool:
+        """An incomplete write can carry a validated refusal, never a result."""
+        return self.returncode not in (None, 0) and (not self.input_incomplete or early_refusal)
+
 
 def _assign_windows_job(proc: subprocess.Popen) -> WindowsJob:
     return assign_windows_job(proc)
@@ -184,7 +188,7 @@ class _IOState:
         self.retained = {"stdout": 0, "stderr": 0}
         self.finished: set[str] = set()
         self.error: TransportError | None = None
-        self.write_error = False
+        self.write_error: OSError | ValueError | None = None
         self.stderr_truncated = False
         self.threads: list[threading.Thread] = []
 
@@ -260,8 +264,8 @@ class _IOState:
                 if not size:
                     raise OSError("incomplete stdin write")
                 view = view[size:]
-        except (OSError, ValueError):
-            self.write_error = True
+        except (OSError, ValueError) as error:
+            self.write_error = error
         finally:
             stream.close()
             self.finish("stdin")
@@ -365,15 +369,19 @@ def _cleanup(proc, job, state: _IOState) -> list[tuple[str, Exception]]:
 
 def _result(proc, state: _IOState) -> dict[str, object]:
     stdout, stderr = b"".join(state.chunks["stdout"]), state.stderr_window()
-    if proc.returncode != 0 or state.write_error:
-        raise ChildFailed(
-            "child closed stdin early" if state.write_error else f"child exited {proc.returncode}",
+    input_incomplete = state.write_error is not None
+    if proc.returncode != 0 or input_incomplete:
+        failure = ChildFailed(
+            "child closed stdin early" if input_incomplete else f"child exited {proc.returncode}",
             returncode=proc.returncode,
             stdout=stdout,
             stderr=stderr,
-            input_incomplete=bool(state.write_error),
+            input_incomplete=input_incomplete,
             stderr_truncated=state.stderr_truncated,
         )
+        if state.write_error is not None:
+            raise failure from state.write_error
+        raise failure
     return dict(
         stdout=stdout,
         stderr=stderr,
@@ -462,7 +470,7 @@ def run_bounded_json(
     except ChildFailed as exc:
         # Protocol owners classify named nonzero business envelopes; actual
         # write failures and absent exits remain transport failures.
-        if not allow_nonzero_exit or exc.input_incomplete or exc.returncode in (None, 0):
+        if not allow_nonzero_exit or not exc.permits_nonzero_reply():
             raise
         result = {"stdout": exc.stdout, "stderr": exc.stderr, "returncode": exc.returncode}
     stdout, stderr = cast(bytes, result["stdout"]), cast(bytes, result["stderr"])

@@ -51,7 +51,7 @@ def _valid_error_envelope(stdout: bytes) -> dict[str, Any] | None:
     """Parse a child stdout that carries a structured error envelope."""
     try:
         envelope = json.loads(stdout.decode("utf-8", errors="strict"))
-    except (UnicodeError, json.JSONDecodeError, AttributeError):
+    except (UnicodeError, json.JSONDecodeError, AttributeError, RecursionError):
         return None
     if not isinstance(envelope, dict):
         return None
@@ -101,16 +101,21 @@ class _StatementsTransport:
                 stdout_cap_bytes=MAX_STDOUT_BYTES,
             )
         except ChildFailed as exc:
+            # A named producer refusal may accompany a closed input pipe.
+            # Only an actual nonzero exit can make that refusal admissible.
+            passthrough = (
+                _valid_error_envelope(exc.stdout)
+                if exc.permits_nonzero_reply(early_refusal=True)
+                else None
+            )
             if on_child_exit is not None:
-                on_child_exit(exc.returncode, bool(exc.stdout))
-            # W19-R3: a CWP-side request/config refusal is a business answer, not
-            # an upstream fault — pass its envelope through with the true status
-            # instead of mislabeling it upstream_error/retryable.
-            passthrough = _valid_error_envelope(exc.stdout)
+                received = bool(exc.stdout) and (not exc.input_incomplete or passthrough is not None)
+                on_child_exit(exc.returncode, received)
             if passthrough is not None:
                 return passthrough
             raise FilingFetchError(
-                "company-wiki financial statements child exited nonzero",
+                "company-wiki financial statements child closed request input early"
+                if exc.input_incomplete else "company-wiki financial statements child exited nonzero",
                 code="upstream_error",
                 producer_exit_code=exc.returncode,
             ) from exc

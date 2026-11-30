@@ -156,3 +156,11 @@ On the exact isolated candidate the four public operation, transcript launch, tr
 正式 PR #13 第一版暴露两类已证实回归。旧配置调用方仍消费 Path，强行返回 WikiConnection 破坏配置医生和兼容入口。对已安装的 CWP 使用 Python 隔离模式会静默切到另一个系统安装，独审通过用户级安装原生子进程复现。公司目录下的旧平铺 checkout 同样是已用的公开接线。
 
 新版只在子进程适配器区分 checkout 和数据根，保留原 Path API、显式公开命令与数据根的配置解释器环境。checkout 只在所选源码位置启动，数据根保留用户 site，且只作为工作目录而不从那里隐式导入代码。原路径句柄仍以数据根验证。新增原生测试覆盖两种来源。旧三表、公开拒绝、配置医生、冷读、用户 site 合计 70 项过，见 ff-file-config-owner-process-compatibility.xml。本轮两次后续洁净安装和更宽三市场组合的宿主运行器超时，没有新的准确收据，现冻结本地候选。恢复后按同一源码送正式 PR，再核对独审、双平台与洁净安装。
+
+### 进程请求完成与冷读（2026-11-30）
+
+从 74f3aae 建立 C:/Temp/s6a/ff-prt。真实断管复现五项红，三个合法提前拒绝对照保持通过。收据 C:/Temp/s6a/ff-process-request-completion-red.xml，SHA-256 2808C62D9F4D22779AA69ED86568A7CC8280497AC635D42D1A5555EF54252F20。
+
+Windows 隔离组合 116 项通过，覆盖 stdout 和 stderr 额度、DB 查询、本地准备、三表协议和基本回执。收据 C:/Temp/s6a/ff-process-request-completion-green.xml，SHA-256 7280794B29EDD97F3D61758CA1B956AAE1CF274D99B3653EEFB4D3BF7FEAEF9B。独立运行最终新增回归 10 项，直接读取原三表 run 和 attempt，真实管道异常保留到冷回执，合法拒绝保留已知用量。收据 C:/Temp/s6a/ff-process-request-completion-cold.xml，SHA-256 15E998F1A96A3C936D70AF7FEF4710F757841651AD5E57FAE8DA6F436D90D42C。另运行进程树、共享期限和跨进程恢复 48 项。收据 C:/Temp/s6a/ff-process-request-completion-lifetime.xml，SHA-256 8154AE355A488FE0CA0553C14E1D482DCF283B438454008624FEDECB00DA69E3。
+
+所有原生执行使用核验无窗宿主、独立合成资料与回执目录。Ruff 和 mypy 公共合同通过。未运行真实采集、产生付款或部署。候选待 ROOT 检查同版本并送双平台 CI。

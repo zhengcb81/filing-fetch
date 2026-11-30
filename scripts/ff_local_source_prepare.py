@@ -9,6 +9,7 @@ from typing import Any
 import ff_process_transport
 from ff_provider_cause import condition_cause, source_condition
 from ff_source_ref import validate_source_ref
+from ff_source_failure import decode_local_source_reply
 from ff_local_preparation_observation import local_preparation_observation
 from ff_errors import FilingFetchError
 from ff_company_wiki_connection import WikiEndpoint, command_for, connection_cwd, connection_environment
@@ -68,6 +69,7 @@ def prepare_existing_local_source(
     command = [*command_for(root, "local_prepare"), "--request", "-"]
     environment = connection_environment(root)
     stats["calls"] += 1
+    child_failure: ff_process_transport.ChildFailed | None = None
     try:
         stdout, _, returncode = transport(
             command, timeout_seconds=remaining,
@@ -75,6 +77,7 @@ def prepare_existing_local_source(
             cwd=str(connection_cwd(root)), env=environment,
         )
     except ff_process_transport.ChildFailed as exc:
+        child_failure = exc
         stdout, returncode = exc.stdout, exc.returncode
     except ff_process_transport.ChildTimeout as exc:
         raise FilingFetchError("local preparation exceeded deadline", code="upstream_error", stage="local_prepare",
@@ -88,15 +91,21 @@ def prepare_existing_local_source(
     except (ff_process_transport.TransportError, OSError) as exc:
         raise FilingFetchError("local preparation transport failed", code="upstream_error",
                                stage="local_prepare", upstream_cause=condition_cause("local_prepare", "producer_transport_failure")[1]) from exc
+    input_incomplete = child_failure is not None and child_failure.input_incomplete
     try:
-        payload = json.loads(stdout.decode("utf-8", errors="strict"))
-    except (UnicodeError, ValueError) as exc:
-        raise FilingFetchError("invalid local preparation receipt", code="upstream_error", stage="local_prepare",
-                               upstream_cause=source_condition("local_prepare", "invalid_producer_schema")) from exc
+        payload = decode_local_source_reply(
+            stdout, action="local_prepare", returncode=returncode, input_incomplete=input_incomplete,
+        )
+    except FilingFetchError as exc:
+        if input_incomplete:
+            raise exc from child_failure
+        raise
     try:
         _validated(payload, physical_fields, limits=request["limits"])
     except FilingFetchError as exc:
         exc.producer_exit_code = returncode
+        if child_failure is not None:
+            raise exc from child_failure
         raise
     if returncode != 0:
         raise FilingFetchError("ready local preparation returned nonzero exit",

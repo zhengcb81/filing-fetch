@@ -29,7 +29,7 @@ from ff_configuration import load_connection_root, validate_company_wiki_root
 from ff_local_source_prepare import prepare_existing_local_source
 from ff_pathless_payload import contains_physical_field as _contains_physical_field
 from ff_provider_cause import condition_cause, source_condition
-from ff_source_failure import validate_query_failure
+from ff_source_failure import decode_local_source_reply, validate_query_failure
 from filing_fetch import _clock
 from ff_owner_paths import config_owner_base, configured_wiki_path
 from filing_fetch.adapters import transport
@@ -126,8 +126,9 @@ class WikiCatalogAdapter:
         command = command_for(self.root, "query")
         environment = connection_environment(self.root)
         stats["calls"] += 1
+        child_failure: transport._ProcessChildFailed | None = None
         try:
-            stdout, stderr, returncode = transport._run_bounded_json(
+            stdout, _, returncode = transport._run_bounded_json(
                 command,
                 timeout_seconds=remaining,
                 input_bytes=json.dumps(query, ensure_ascii=False).encode("utf-8"),
@@ -153,6 +154,7 @@ class WikiCatalogAdapter:
                 upstream_cause=cause,
             ) from exc
         except transport._ProcessChildFailed as exc:
+            child_failure = exc
             stdout, returncode = exc.stdout, exc.returncode
         except transport._ProcessChildStartFailed as exc:
             _, cause = condition_cause("query", "producer_start_failed")
@@ -176,16 +178,15 @@ class WikiCatalogAdapter:
                 "company-wiki source query transport failed",
                 code="upstream_error", upstream_cause=cause,
             ) from exc
+        input_incomplete = child_failure is not None and child_failure.input_incomplete
         try:
-            payload = json.loads(stdout.decode("utf-8", errors="strict"))
-        except (UnicodeError, json.JSONDecodeError) as exc:
-            raise FilingFetchError(
-                "company-wiki source query stdout is not JSON",
-                code="upstream_error",
-                stage="source_query",
-                producer_exit_code=returncode,
-                upstream_cause=source_condition("query", "invalid_producer_schema"),
-            ) from exc
+            payload = decode_local_source_reply(
+                stdout, action="query", returncode=returncode, input_incomplete=input_incomplete,
+            )
+        except FilingFetchError as exc:
+            if input_incomplete:
+                raise exc from child_failure
+            raise
         if not isinstance(payload, dict) or payload.get("schema_version") != "2.0":
             raise FilingFetchError(
                 "company-wiki source query schema is unsupported",
@@ -214,7 +215,7 @@ class WikiCatalogAdapter:
                 stage="source_query",
                 upstream_cause=source_condition("query", payload.get("reason")),
                 producer_exit_code=returncode,
-            )
+            ) from child_failure
         if returncode != 0:
             raise FilingFetchError(
                 "company-wiki source query returned found with nonzero exit",
