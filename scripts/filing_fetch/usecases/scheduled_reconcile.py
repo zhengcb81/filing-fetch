@@ -201,7 +201,6 @@ def lookup_refresh_observation(
     open_runs: Callable[[Path], _RefreshHistory],
     open_jobs: Callable[[Path], _AcquisitionHistory],
     identify: Callable[[dict, str], dict],
-    native_status: str | None = None,
 ) -> dict:
     """Prefer the exact terminal receipt over an active copy of the same slot."""
     reference = observation["evidence_ref"]
@@ -211,6 +210,14 @@ def lookup_refresh_observation(
     if not _SLOT_RUN.fullmatch(run_id):
         return {"state": "unknown"}
 
+    observed = observation.get("actual")
+    native_status = (
+        observed
+        if observation.get("check_id") == "refresh-outcome"
+        and isinstance(observed, str)
+        and observed in _FINISHED_REFRESH
+        else None
+    )
     pending = False
     for root in roots:
         result = _lookup_in_root(root, run_id, observation, open_runs, open_jobs, identify)

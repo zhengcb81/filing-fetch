@@ -11,3 +11,4 @@
 - 定时回执解释及采集用量校验移入 `filing_fetch.usecases.scheduled_reconcile`。通过只读历史、原采集作业和原回执身份端口读取。reconcile 和 triage 共用此所有者。原始作业、证据和调用费用无写入，运行入口的原协议继续沿用。
 - 31 项定向、冷读、架构及洁净 wheel 通过，另有一项既有 POSIX 符号链接用例在 Windows 跳过。两个实际修改文件的 mypy 通过。初版组合反馈发现 triage 仍指旧函数，现两个命令均通过原生回归。 [精确测试](C:/Temp/s6a/fffr-final.xml)
 - FF 摘要读的原 CWP 账本恢复是另一个隔离分支。此切片只调整本仓证据冷读，不触发新的工作、下载或收费。
+- 独审复现同号、同调用坐标的另一个终态也可能挡住原终态。已按原 refresh-outcome 的原生状态查询对应只读记录，仍让其他回执继续正常对账。新增原生命令反例转绿，并复验冷读、分诊和架构 31 项，1 项原 POSIX 专属跳过。 [回归](C:/Temp/s6a/fffr-outcome-green.xml)

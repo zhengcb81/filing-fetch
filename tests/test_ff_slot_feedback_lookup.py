@@ -447,3 +447,22 @@ def test_current_slot_cannot_shadow_the_exact_terminal_in_another_root(
     assert _reconcile(first, observation) == {"state": "pending" if same_origin else "unknown"}
     for root in (first, second):
         _assert_untouched(root, before[root])
+
+def test_cold_lookup_keeps_original_outcome_when_another_root_has_the_same_coordinates(
+    tmp_path, monkeypatch
+):
+    original = _undispatched()
+    newer = dict(original, state="completed", counts=_counts(candidates=1), reason_codes=[])
+    first, second = tmp_path / "other-outcome", tmp_path / "original-outcome"
+    _ledger(first, [newer], [_original_jobs()[0]])
+    _ledger(second, [original], [_original_jobs()[0]])
+    observation = _offered(original, second, tmp_path, monkeypatch, "refresh-outcome")
+    before = {root: _snapshot(root) for root in (first, second)}
+
+    result = _reconcile(first, observation, extra_roots=(second,))
+    assert result == _reconcile(second, observation)
+    assert result["result"]["native_status"] == "partial"
+    assert result["result"]["job_status"] == "failed"
+    assert _reconcile(first, observation) == {"state": "unknown"}
+    for root in (first, second):
+        _assert_untouched(root, before[root])

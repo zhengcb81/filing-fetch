@@ -157,11 +157,10 @@ def _lookup_job(args: argparse.Namespace, request: dict, *, observation=None) ->
     }}
 
 
-def _scheduled_observation(observation: dict, roots: list[Path], *, native_status: str | None = None) -> dict:
+def _scheduled_observation(observation: dict, roots: list[Path]) -> dict:
     return lookup_refresh_observation(
         observation, roots, open_runs=RefreshStore,
         open_jobs=partial(JobStore, initialize=False), identify=refresh_feedback_identity,
-        native_status=native_status,
     )
 
 
@@ -212,7 +211,7 @@ def _triage_original(args: argparse.Namespace, observation: dict) -> dict | None
         return result
     if (observation["check_id"] == "refresh-outcome" and observation.get("actual") == "partial"
             and isinstance(reference, str) and reference.startswith(REFRESH_REFERENCE_PREFIX)):
-        reply = _scheduled_observation(observation, roots, native_status=observation["actual"])
+        reply = _scheduled_observation(observation, roots)
         facts = reply.get("result")
         if isinstance(facts, dict):
             missing = ["original_item_failures"]
