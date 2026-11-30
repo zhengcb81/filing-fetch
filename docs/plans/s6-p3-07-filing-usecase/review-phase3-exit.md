@@ -18,3 +18,9 @@
 修复需要两个公开 owner 配合。CWP 在新增的公开能力下把基于原请求 ID、版本和原计量的失败 DTO 写入 stdout 或返回原作业的稳定收据引用。可选文字、栈和脱敏细节进入本仓可冷读日志。FF 优先读取并验证原绑定结果，继续读旧 stderr 合同，没有完整历史值时保持 unknown。验收用原公开 `ensure` 或 `close-gap` 命令，触发一次模拟提供者完成及一次原件提交后的结果投影失败，配置短、长诊断和损坏绑定各一例。重新冷读时检验完整原用量和原件哈希，重试和提供者请求计数不增加。把结果改成新的授权闸门、抬大 64 KiB 或从半段字符串拼造回执都不会完成这项验收。
 
 已用当前公开 CWP `cd7ec043` 命令做隔离故障注入。`ensure --source-ref-v2` 实际从本地替身发现和获取各一次，原件按哈希入库，再在投影处抛出同类异常。794 字节 stderr 时，两仓保留证据相同，92 字节和模拟成本 0.02。72,770 字节 stderr 时，CWP 仍给出原有完整记录，但 FF 变成 `unknown` 且无用量。每例 FF 只调用一次 CWP，无自动重试或真实付费。证据 `C:/Temp/s6a/ff-cr-long/evidence.json` SHA-256 `8c6831a8115e855ca11639ee0a2df8b7d8bb54260e3dc74913da5150db2929c3`，探针 `C:/Temp/s6a/ff-cr-long/probe.py`。
+
+### FF 回执消费端
+
+在原 `ensure` / `close-gap` 新格式连接上，识别退出码 `1` 或 `2`、stdout `source-operation-failure/1`、`operation` 与 `request_id`。错误标识沿原机器码，原 `acquisition-failure/1` 和 `acquisition-observation/1` 各自验明后保留。未绑定或矛盾的资料不会为重新获取提供证明。强停仍使用既有原作业和费用证据。旧 stdout 业务拒绝和现有 stderr-only 调用保持原协议。配置不主动向未声明能力的 CWP 传递新 flag。必须等 CWP 生产端和跨仓验收方确认同版后，才启用新通道。
+
+FF 公共适配器通过真实本地子进程覆盖长诊断、绑定错误、目录忙且实际已启动、明确未启动的有限重试、证据缺失和相互矛盾。RED 五例已证实旧解释形态误将异请求用量带入错误。GREEN 组合 139 项通过，包含旧业务失败和费用诊断。XML `C:/Temp/s6a/ff-er-red.xml` 和 `C:/Temp/s6a/ff-er-green.xml`。新通道仍需 CWP 支持和组合运行，旧接口继续独立可用。

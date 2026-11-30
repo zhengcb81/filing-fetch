@@ -7,12 +7,13 @@ only the small producer error shape (no matches or candidates) is admissible.
 
 from __future__ import annotations
 
+from decimal import Decimal
 import hashlib
 import json
 from typing import Any
 
 from ff_errors import FilingFetchError
-from ff_provider_cause import condition_cause, source_condition
+from ff_provider_cause import condition_cause, diagnose_producer_failure, source_condition
 from ff_pathless_payload import contains_physical_field
 
 _REQUEST_FIELDS = (
@@ -29,6 +30,7 @@ _REQUEST_FIELDS = (
     "as_of_date",
     "mode",
 )
+SOURCE_OPERATION_FAILURE_SCHEMA = "source-operation-failure/1"
 _QUERY_FAILURE_FIELDS = {"schema_version", "status", "reason", "matches", "candidates"}
 
 
@@ -72,6 +74,43 @@ def decode_failure(stdout: bytes, *, action: str, returncode: int) -> dict[str, 
     if not isinstance(result, dict) or returncode not in (1, 2):
         raise invalid_result(action, returncode)
     return result
+
+
+def operation_failure_error(
+    payload: dict[str, Any], request: dict[str, Any], *, action: str, returncode: int,
+) -> FilingFetchError:
+    """Bind the returned failure to the original request before using accounting."""
+    if payload.get("operation") != action or payload.get("request_id") != source_request_id(request):
+        return FilingFetchError(
+            "company-wiki failure receipt does not name the original request", code="fatal", stage=action,
+            producer_exit_code=returncode, upstream_cause=source_condition(action, "invalid_producer_schema"),
+        )
+    machine = {name: payload.get(name) for name in (
+        "error_type", "acquisition_failure", "acquisition_observation",
+    )}
+    code, cause, receipt, observation = diagnose_producer_failure(action, machine)
+    if cause["retry_scope"] != "none" and not _proved_no_provider_start(receipt, observation):
+        code = "fatal"
+        cause["retry_scope"] = "none"
+    return FilingFetchError(
+        f"company-wiki {action} exited {returncode}", code=code, stage=action,
+        attempts=1, producer_exit_code=returncode, upstream_cause=cause,
+        acquisition_failure=receipt, acquisition_observation=observation,
+    )
+
+
+def _proved_no_provider_start(receipt: dict[str, Any] | None, observation: dict[str, Any] | None) -> bool:
+    known = tuple(value for value in (receipt, observation) if value is not None)
+    if any(value["provider_started"] is True for value in known):
+        return False
+    usage = receipt["acquisition_usage"] if receipt is not None else None
+    if usage and (usage["response_bytes"] != 0 or Decimal(usage["cost_usd"]) != 0):
+        return False
+    if observation and any(observation[name] for name in ("wire_body_bytes", "entity_body_bytes", "http_exchanges")):
+        return False
+    if observation and observation["cost_usd"] is not None and Decimal(observation["cost_usd"]) != 0:
+        return False
+    return any(value["provider_started"] is False and value["usage_complete"] is True for value in known)
 
 
 def _incomplete_source_input(action: str, stage: str, returncode: int) -> FilingFetchError:

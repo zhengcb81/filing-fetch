@@ -36,7 +36,8 @@ from ff_provider_cause import (
 from ff_runtime_log import redact_text
 from ff_errors import FilingFetchError
 from ff_source_failure import (
-    decode_failure, decode_local_source_reply, invalid_result, source_request_id, validate_query_failure,
+    SOURCE_OPERATION_FAILURE_SCHEMA, decode_failure, decode_local_source_reply, invalid_result,
+    operation_failure_error, source_request_id, validate_query_failure,
 )
 from filing_fetch import _clock
 from filing_fetch.domain.catalog_retry import (
@@ -411,6 +412,8 @@ def _raise_operation_business_failure(
     stdout: bytes, *, action: str, returncode: int, source_request: dict[str, Any],
 ) -> None:
     payload = decode_failure(stdout, action=action, returncode=returncode)
+    if payload.get("schema_version") == SOURCE_OPERATION_FAILURE_SCHEMA:
+        raise operation_failure_error(payload, source_request, action=action, returncode=returncode)
     try:
         result = _validated_operation(payload, action)
         if (result.get("status") not in {"blocked", "unavailable", "ambiguous", "not_found"}

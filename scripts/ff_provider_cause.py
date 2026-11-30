@@ -376,7 +376,13 @@ def diagnose_stderr(operation: str, stderr_text: str) -> tuple[str, dict[str, An
 
 def diagnose_stderr_observation(operation: str, stderr_text: str) -> tuple[str, dict[str, Any], dict[str, Any] | None, dict[str, Any] | None]:
     """Decode cause, producer receipt and the usage observation in one parse."""
-    payload = _parse_structured(stderr_text)
+    return diagnose_producer_failure(operation, _parse_structured(stderr_text))
+
+
+def diagnose_producer_failure(
+    operation: str, payload: dict[str, Any] | None,
+) -> tuple[str, dict[str, Any], dict[str, Any] | None, dict[str, Any] | None]:
+    """Project a decoded producer failure without including diagnostic text."""
     ff_code, legacy_cause = _map_structured(payload)
     evidence = _acquisition_evidence(payload.get("acquisition_failure")) if payload else None
     receipt = validated_acquisition_failure(payload.get("acquisition_failure")) if payload else None
@@ -474,6 +480,7 @@ __all__ = [
     "classify_stderr",
     "condition_cause",
     "diagnose_stderr",
+    "diagnose_producer_failure",
     "diagnose_acquisition_failure",
     "validated_cause",
 ]
