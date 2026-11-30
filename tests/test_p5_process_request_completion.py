@@ -90,6 +90,21 @@ def test_incomplete_stdin_retains_an_explicit_producer_refusal(tmp_path, operati
     assert stats == {"calls": 1, "downloads": 0}
 
 
+@pytest.mark.parametrize("missing_field", ["schema_version", "matches"])
+def test_query_keeps_pipe_failure_after_an_invalid_early_refusal(tmp_path, missing_field):
+    stats = {"calls": 0, "downloads": 0}
+    payload = _source_response("query", "blocked")
+    payload.pop(missing_field)
+    with pytest.raises(FilingFetchError) as caught:
+        _run_local_source(tmp_path, "query", payload, 2, stats)
+    assert caught.value.code == "upstream_error"
+    assert caught.value.producer_exit_code == 2
+    transport_failure = caught.value.__cause__
+    assert isinstance(transport_failure, ChildFailed) and transport_failure.input_incomplete
+    assert isinstance(transport_failure.__cause__, OSError)
+    assert stats == {"calls": 1, "downloads": 0}
+
+
 def _statements_inputs(tmp_path, exit_code):
     refusal = {
         "schema_version": "financial-statements-response/1",

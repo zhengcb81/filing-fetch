@@ -164,3 +164,7 @@ On the exact isolated candidate the four public operation, transcript launch, tr
 Windows 隔离组合 116 项通过，覆盖 stdout 和 stderr 额度、DB 查询、本地准备、三表协议和基本回执。收据 C:/Temp/s6a/ff-process-request-completion-green.xml，SHA-256 7280794B29EDD97F3D61758CA1B956AAE1CF274D99B3653EEFB4D3BF7FEAEF9B。独立运行最终新增回归 10 项，直接读取原三表 run 和 attempt，真实管道异常保留到冷回执，合法拒绝保留已知用量。收据 C:/Temp/s6a/ff-process-request-completion-cold.xml，SHA-256 15E998F1A96A3C936D70AF7FEF4710F757841651AD5E57FAE8DA6F436D90D42C。另运行进程树、共享期限和跨进程恢复 48 项。收据 C:/Temp/s6a/ff-process-request-completion-lifetime.xml，SHA-256 8154AE355A488FE0CA0553C14E1D482DCF283B438454008624FEDECB00DA69E3。
 
 所有原生执行使用核验无窗宿主、独立合成资料与回执目录。Ruff 和 mypy 公共合同通过。未运行真实采集、产生付款或部署。候选待 ROOT 检查同版本并送双平台 CI。
+
+### 2026-11-30　总控补验提前断管
+
+独审复现两种未收全请求的非法拒绝，分别缺 schema_version 和 matches。原查询错误没有保留 ChildFailed 的原生管道原因。将解码、schema 与拒绝载荷的校验统一在原因绑定范围中，既有拒绝分类与退出码保持。两个原生红例见 C:/Temp/s6a/fr1130.xml，最终真实子进程、三表冷读和本地查询组合 66 项绿，见 C:/Temp/s6a/ffd1130.xml。

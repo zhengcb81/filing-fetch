@@ -183,21 +183,21 @@ class WikiCatalogAdapter:
             payload = decode_local_source_reply(
                 stdout, action="query", returncode=returncode, input_incomplete=input_incomplete,
             )
+            if not isinstance(payload, dict) or payload.get("schema_version") != "2.0":
+                raise FilingFetchError(
+                    "company-wiki source query schema is unsupported",
+                    code="upstream_error",
+                    stage="source_query",
+                    producer_exit_code=returncode,
+                    upstream_cause=source_condition("query", "invalid_producer_schema"),
+                )
+            if returncode != 0:
+                validate_query_failure(payload, query, returncode=returncode)
         except FilingFetchError as exc:
             if input_incomplete:
                 raise exc from child_failure
             raise
-        if not isinstance(payload, dict) or payload.get("schema_version") != "2.0":
-            raise FilingFetchError(
-                "company-wiki source query schema is unsupported",
-                code="upstream_error",
-                stage="source_query",
-                producer_exit_code=returncode,
-                upstream_cause=source_condition("query", "invalid_producer_schema"),
-            )
         status = payload.get("status")
-        if returncode != 0:
-            validate_query_failure(payload, query, returncode=returncode)
         if status != "found":
             errors = {
                 "not_found": "not_found",
