@@ -16,6 +16,7 @@ import ff_process_transport as transport
 from filing_contracts import FilingFetchError
 from test_r1_source_business_failure import child
 from test_source_ref_v2_db_query import DOCUMENT, _identity, _query, _wiki
+import ff_pathless_payload as ff_pathless  # noqa: E402
 
 
 def receipt():
@@ -40,7 +41,7 @@ def test_real_child_preserves_local_receipt_and_actual_distinct_request_limits(t
     with pytest.raises(FilingFetchError) as caught:
         local.prepare_existing_local_source(root=tmp_path, source_request={'entity': 'Fixture'},
             deadline=time.monotonic()+20, stats={'calls': 0, 'downloads': 0},
-            transport=actual, physical_fields=ff._contains_physical_field)
+            transport=actual, physical_fields=ff_pathless.contains_physical_field)
     error = caught.value
     assert error.producer_exit_code == exit_code
     assert error.upstream_cause['code'] == 'budget_exceeded'

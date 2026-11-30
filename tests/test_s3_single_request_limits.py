@@ -30,6 +30,8 @@ from filing_fetch.adapters import transport as ff_transport  # noqa: E402
 import ff_process_transport  # noqa: E402
 from filing_contracts import FilingFetchError  # noqa: E402
 from ff_company_wiki_connection import WikiConnection  # noqa: E402
+import filing_fetch.adapters.catalog as ff_catalog  # noqa: E402
+import filing_fetch.domain.requests as ff_requests  # noqa: E402
 
 FIXTURE_CLI = Path(__file__).parent / "fixtures" / "s3_fake_cwp" / "fake_source_catalog_cli.py"
 GOLDEN_DIR = Path(__file__).parent / "golden"
@@ -291,8 +293,8 @@ def test_reuse_only_intent_never_emits_limit_argv() -> None:
     flag may ever reach the producer for it."""
     reuse = _v2_request(filing_intent="reuse_only")
     del reuse["acquisition_limits"]
-    assert fetch_filing._download_intent(reuse, None) is False
-    argv = fetch_filing._command_arguments(
+    assert ff_requests._download_intent(reuse, None) is False
+    argv = ff_requests._command_arguments(
         {"entity": "Acme Inc.", "document_kind": "annual_report",
          "as_of_date": "2026-09-29"}
     )
@@ -448,7 +450,7 @@ def test_legacy_scope_argv_carries_the_same_limits(tmp_path: Path, monkeypatch) 
     normalized = dict(request, entity="Acme Inc.", market="US", security_id="ACME",
         authorization={"provider": "sec", "allowed_accessions": ["x"], "max_items": 1,
                        "max_bytes": 1000, "expires_at": "2000-01-01T00:00:00Z"})
-    payload = fetch_filing._run_legacy_filing_command(action="ensure",
+    payload = ff_catalog._run_legacy_filing_command(action="ensure",
         command_prefix=[sys.executable, "-m", "fixture"], normalized_request=normalized,
         root=_wiki_root(tmp_path), deadline=time.monotonic() + 30, allow_download=True,
         stats={"calls": 0, "downloads": 0})
@@ -475,16 +477,16 @@ def _argv_golden() -> dict:
         "mode": "exact",
     }
     return {
-        "v1_reuse": fetch_filing._command_arguments(dict(base)),
-        "v2_fetch_if_missing": fetch_filing._command_arguments(
+        "v1_reuse": ff_requests._command_arguments(dict(base)),
+        "v2_fetch_if_missing": ff_requests._command_arguments(
             {**base, "acquisition_limits": dict(LIMITS)}
         ),
-        "v2_fetch_fractional_seconds": fetch_filing._command_arguments(
+        "v2_fetch_fractional_seconds": ff_requests._command_arguments(
             {**base, "acquisition_limits": {
                 "max_bytes": 1, "timeout_seconds": 12.5, "max_cost_usd": "0.05",
             }}
         ),
-        "full_options": fetch_filing._command_arguments(
+        "full_options": ff_requests._command_arguments(
             {**base, "market": "US", "security_id": "ACME", "provider": "sec",
              "form_type": "10-K", "fiscal_period": "FY", "language": "en"}
         ),

@@ -21,6 +21,7 @@ from test_source_ref_v2_db_query import (
     _v2_request,
     _wiki,
 )
+import ff_configuration as ff_config  # noqa: E402
 
 
 @pytest.mark.parametrize("date", ["2026-02-30", "2025-02-29", "2026-13-01", "0000-01-01"])
@@ -326,5 +327,5 @@ def test_root_resolution_failure_is_consistently_a_config_error(tmp_path, failur
 
     with patch.object(Path, "resolve", side_effect=failure("synthetic invalid physical root")):
         with pytest.raises(FilingFetchError) as caught:
-            fetch_filing._validate_company_wiki_root(tmp_path)
+            ff_config.validate_company_wiki_root(tmp_path)
     assert caught.value.code == "config_error"

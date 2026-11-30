@@ -9,13 +9,15 @@ import time
 
 import pytest
 
-import fetch_filing as ff
 from filing_fetch.adapters import transport as ff_transport
 import ff_local_source_prepare as local
 import ff_process_transport as transport
 from ff_v2_envelope import error_envelope
 from filing_contracts import FilingFetchError
 from test_source_ref_v2_db_query import _operation_v2
+import ff_pathless_payload as ff_pathless  # noqa: E402
+import filing_fetch.adapters.catalog as ff_catalog  # noqa: E402
+import filing_fetch.domain.operations as ff_operations  # noqa: E402
 
 
 def request():
@@ -95,7 +97,7 @@ def test_real_nonzero_query_retains_named_cold_catalog_reason(tmp_path, monkeypa
         lambda command, **kwargs: real_transport(child(payload), **{**kwargs, "input_bytes": None}),
     )
     with pytest.raises(FilingFetchError) as caught:
-        ff._run_source_query(
+        ff_catalog._run_source_query(
             root=tmp_path,
             normalized_request={"entity": "Fixture Co"},
             deadline=time.monotonic() + 20,
@@ -117,7 +119,7 @@ def test_real_nonzero_local_prepare_preserves_limit(tmp_path):
             deadline=time.monotonic() + 20,
             stats={"calls": 0, "downloads": 0},
             transport=actual_transport,
-            physical_fields=ff._contains_physical_field,
+            physical_fields=ff_pathless.contains_physical_field,
         )
     assert caught.value.upstream_cause["code"] == "local_candidate_limit"
     assert caught.value.producer_exit_code == 1
@@ -131,9 +133,9 @@ def test_operation_accepts_current_closed_local_preparation():
         "blocks_download": True,
         "causes": ["publication_date_unknown"],
     }
-    assert ff._validated_operation(payload, "ensure") == payload
+    assert ff_operations._validated_operation(payload, "ensure") == payload
     with pytest.raises(FilingFetchError) as caught:
-        ff._pathless_operation_handle(
+        ff_operations._pathless_operation_handle(
             payload,
             operation="ensure",
             request=request(),
@@ -152,9 +154,9 @@ def test_ensure_local_read_budget_reaches_existing_local_observation_envelope():
         "status": "blocked", "reason": "local_source_group_limit",
         "blocks_download": True, "causes": [], "local_read_budget": operation,
     }
-    assert ff._validated_operation(payload, "ensure") == payload
+    assert ff_operations._validated_operation(payload, "ensure") == payload
     with pytest.raises(FilingFetchError) as caught:
-        ff._pathless_operation_handle(
+        ff_operations._pathless_operation_handle(
             payload,
             operation="ensure",
             request=request(),
@@ -196,13 +198,13 @@ def test_local_preparation_extension_stays_closed(change):
     }
     payload["local_preparation"].update(change)
     if 'local_read_budget' in change:
-        checked = ff._validated_operation(payload, 'ensure')
+        checked = ff_operations._validated_operation(payload, 'ensure')
         assert checked['status'] == 'blocked'
         assert checked['local_preparation']['reason'] == 'local_metadata_gap'
         assert 'local_read_budget' not in checked['local_preparation']
     else:
         with pytest.raises(FilingFetchError):
-            ff._validated_operation(payload, 'ensure')
+            ff_operations._validated_operation(payload, 'ensure')
 
 
 def test_requested_companion_is_not_run_when_filing_failed():
@@ -276,7 +278,7 @@ def test_nonzero_query_never_accepts_wrong_schema_request_or_storage(
         ),
     )
     with pytest.raises(FilingFetchError) as caught:
-        ff._run_source_query(
+        ff_catalog._run_source_query(
             root=tmp_path,
             normalized_request={"entity": "Fixture Co"},
             deadline=time.monotonic() + 5,
@@ -307,7 +309,7 @@ def test_real_nonzero_ensure_retains_business_failure_and_request_binding(tmp_pa
         "causes": [],
     }
     with pytest.raises(FilingFetchError) as caught:
-        ff._run_company_wiki_json(
+        ff_transport._run_company_wiki_json(
             command=child(payload),
             root=tmp_path,
             timeout_seconds=20,
@@ -319,7 +321,7 @@ def test_real_nonzero_ensure_retains_business_failure_and_request_binding(tmp_pa
     assert caught.value.producer_exit_code == 2
     payload["request_id"] = "urn:company-wiki:source-request:sha256:" + "0" * 64
     with pytest.raises(FilingFetchError) as invalid:
-        ff._run_company_wiki_json(
+        ff_transport._run_company_wiki_json(
             command=child(payload),
             root=tmp_path,
             timeout_seconds=20,
@@ -345,7 +347,7 @@ def test_nonzero_ensure_does_not_accept_wrong_action_or_success(tmp_path, change
     payload["request_id"] = source_request_id(current)
     payload.update(change)
     with pytest.raises(FilingFetchError) as caught:
-        ff._run_company_wiki_json(
+        ff_transport._run_company_wiki_json(
             command=child(payload),
             root=tmp_path,
             timeout_seconds=20,
@@ -364,7 +366,7 @@ def test_real_malformed_and_truncated_query_json_is_contract_failure(tmp_path, m
         lambda original, **kwargs: real(command, **{**kwargs, "input_bytes": None}),
     )
     with pytest.raises(FilingFetchError) as caught:
-        ff._run_source_query(
+        ff_catalog._run_source_query(
             root=tmp_path,
             normalized_request={"entity": "Fixture Co"},
             deadline=time.monotonic() + 20,
@@ -389,7 +391,7 @@ def test_synthetic_nonzero_success_local_prepare_is_not_reused(tmp_path):
             deadline=time.monotonic() + 10,
             stats={"calls": 0, "downloads": 0},
             transport=command,
-            physical_fields=ff._contains_physical_field,
+            physical_fields=ff_pathless.contains_physical_field,
         )
 
 
@@ -421,7 +423,7 @@ def test_nonzero_operation_accounting_must_be_consistent(tmp_path, change):
     }
     payload.update(change)
     with pytest.raises(FilingFetchError) as caught:
-        ff._run_company_wiki_json(
+        ff_transport._run_company_wiki_json(
             command=child(payload),
             root=tmp_path,
             timeout_seconds=20,

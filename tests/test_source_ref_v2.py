@@ -9,6 +9,8 @@ import pytest
 
 import fetch_filing
 from filing_contracts import FilingFetchError
+import filing_fetch.adapters.legacy_resolution as ff_legacy_resolution  # noqa: E402
+import filing_fetch.domain.stats as ff_stats  # noqa: E402
 
 
 BODY = b"%PDF-1.4 candidate only"
@@ -98,7 +100,7 @@ def test_v2_candidate_preserves_source_metadata_without_reading_bytes(
         lambda **kwargs: read_calls.append(kwargs),
         raising=False,
     )
-    handle = fetch_filing._handle_from_resolution(
+    handle = ff_legacy_resolution._handle_from_resolution(
         resolution, _request(), tmp_path, source_ref_v2=True
     )
     assert read_calls == []
@@ -134,7 +136,7 @@ def test_v2_reuse_keeps_partial_capture_as_diagnostic_only(tmp_path):
         "collector_name", "collector_version",
     ):
         raw.pop(field)
-    handle = fetch_filing._handle_from_resolution(
+    handle = ff_legacy_resolution._handle_from_resolution(
         resolution, _request(), tmp_path, source_ref_v2=True
     )
     assert handle["source_ref"]["content_sha256"] == SHA
@@ -155,7 +157,7 @@ def test_v2_candidate_rejects_unusable_identity_without_opening_bytes(
         raising=False,
     )
     with pytest.raises(FilingFetchError, match="snapshot_sha256"):
-        fetch_filing._handle_from_resolution(
+        ff_legacy_resolution._handle_from_resolution(
             resolution, _request(), tmp_path, source_ref_v2=True
         )
 
@@ -164,10 +166,10 @@ def test_v2_candidate_preserves_committed_download_event(tmp_path):
     resolution = _resolution(tmp_path)
     resolution["resolution_envelope"]["outcome"] = "downloaded_new"
     resolution["resolution_envelope"]["download_events"] = 1
-    candidate = fetch_filing._handle_from_resolution(
+    candidate = ff_legacy_resolution._handle_from_resolution(
         resolution, _request(), tmp_path, source_ref_v2=True
     )
     stats = {"calls": 2, "downloads": 0}
-    fetch_filing._record_download_events(stats, candidate)
+    ff_stats._record_download_events(stats, candidate)
     assert candidate["download_events"] == stats["downloads"] == 1
     assert candidate["resolution_outcome"] == "downloaded_new"

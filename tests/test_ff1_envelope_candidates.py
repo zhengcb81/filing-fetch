@@ -18,6 +18,7 @@ from filing_contracts import FilingFetchError
 from ff_job_contracts import FFJobError, build_job_view, error_view_from_exception
 from ff_v2_envelope import error_envelope
 from test_source_ref_v2_db_query import _operation_v2
+import filing_fetch.domain.operations as ff_operations  # noqa: E402
 
 
 def _candidate(n: int = 1, **overrides) -> dict:
@@ -67,7 +68,7 @@ class TestC1OperationContract:
     def test_ambiguous_operation_mounts_validated_candidates(self):
         payload = _operation_with_candidates(status="ambiguous", reason="multiple_candidates")
         with pytest.raises(FilingFetchError) as caught:
-            ff._pathless_operation_handle(
+            ff_operations._pathless_operation_handle(
                 payload, operation="ensure", request=_request(),
                 company_identity={}, stats={"calls": 0, "downloads": 0},
             )
@@ -80,7 +81,7 @@ class TestC1OperationContract:
         payload = _operation_with_candidates(
             status="not_found", reason="published_date_unknown")
         with pytest.raises(FilingFetchError) as caught:
-            ff._pathless_operation_handle(
+            ff_operations._pathless_operation_handle(
                 payload, operation="ensure", request=_request(),
                 company_identity={}, stats={"calls": 0, "downloads": 0},
             )
@@ -89,9 +90,9 @@ class TestC1OperationContract:
 
     def test_legacy_payload_without_new_fields_is_unchanged(self):
         payload = _operation_v2(status="not_found", outcome=None)
-        assert ff._validated_operation(payload, "ensure") == payload
+        assert ff_operations._validated_operation(payload, "ensure") == payload
         with pytest.raises(FilingFetchError) as caught:
-            ff._pathless_operation_handle(
+            ff_operations._pathless_operation_handle(
                 payload, operation="ensure", request=_request(),
                 company_identity={}, stats={"calls": 0, "downloads": 0},
             )
@@ -107,7 +108,7 @@ class TestC1OperationContract:
         if status == "completed":
             payload["source_ref"] = _operation_v2(status="completed")["source_ref"]
         with pytest.raises(FilingFetchError) as caught:
-            ff._validated_operation(payload, "ensure")
+            ff_operations._validated_operation(payload, "ensure")
         assert caught.value.code == "upstream_error"
         assert caught.value.upstream_cause["code"] == "invalid_producer_schema"
 
@@ -115,7 +116,7 @@ class TestC1OperationContract:
         payload = _operation_v2(status="completed")
         payload["reason"] = "multiple_candidates"
         with pytest.raises(FilingFetchError) as caught:
-            ff._validated_operation(payload, "ensure")
+            ff_operations._validated_operation(payload, "ensure")
         assert caught.value.code == "upstream_error"
 
     @pytest.mark.parametrize(
@@ -124,7 +125,7 @@ class TestC1OperationContract:
     def test_bad_reason_token_fails_closed(self, bad_reason):
         payload = _operation_with_candidates(status="not_found", reason=bad_reason)
         with pytest.raises(FilingFetchError) as caught:
-            ff._validated_operation(payload, "ensure")
+            ff_operations._validated_operation(payload, "ensure")
         assert caught.value.code == "upstream_error"
 
     @pytest.mark.parametrize(
@@ -155,7 +156,7 @@ class TestC1OperationContract:
         payload = _operation_with_candidates(status="ambiguous", reason=None)
         payload["candidates"][0].update(overrides)
         with pytest.raises(FilingFetchError) as caught:
-            ff._validated_operation(payload, "ensure")
+            ff_operations._validated_operation(payload, "ensure")
         assert caught.value.code == "upstream_error"
         assert caught.value.upstream_cause["code"] == "invalid_producer_schema"
 
@@ -172,25 +173,25 @@ class TestC1OperationContract:
         payload = _operation_with_candidates(status="ambiguous", reason=None)
         mutation(payload["candidates"][0])
         with pytest.raises(FilingFetchError) as caught:
-            ff._validated_operation(payload, "ensure")
+            ff_operations._validated_operation(payload, "ensure")
         assert caught.value.code == "upstream_error"
 
     def test_more_than_five_candidates_fail_closed(self):
         payload = _operation_with_candidates(status="ambiguous", count=6, reason=None)
         with pytest.raises(FilingFetchError) as caught:
-            ff._validated_operation(payload, "ensure")
+            ff_operations._validated_operation(payload, "ensure")
         assert caught.value.code == "upstream_error"
 
     def test_five_candidates_are_accepted(self):
         payload = _operation_with_candidates(status="ambiguous", count=5, reason=None)
-        validated = ff._validated_operation(payload, "ensure")
+        validated = ff_operations._validated_operation(payload, "ensure")
         assert len(validated["candidates"]) == 5
 
     def test_candidates_not_a_list_fails_closed(self):
         payload = _operation_with_candidates(status="ambiguous", reason=None)
         payload["candidates"] = {"document_id": "urn:x"}
         with pytest.raises(FilingFetchError) as caught:
-            ff._validated_operation(payload, "ensure")
+            ff_operations._validated_operation(payload, "ensure")
         assert caught.value.code == "upstream_error"
 
     def test_nullable_candidate_fields_accept_null(self):
@@ -199,7 +200,7 @@ class TestC1OperationContract:
             "provider": None, "provider_document_id": None, "form_type": None,
             "fiscal_year": None, "fiscal_period": None, "language": None,
         })
-        validated = ff._validated_operation(payload, "ensure")
+        validated = ff_operations._validated_operation(payload, "ensure")
         assert validated["candidates"][0]["provider"] is None
         assert validated["candidates"][0]["fiscal_year"] is None
 
@@ -537,7 +538,7 @@ class TestFF1ChainAcceptance:
 
     def _raised(self, payload):
         with pytest.raises(FilingFetchError) as caught:
-            ff._pathless_operation_handle(
+            ff_operations._pathless_operation_handle(
                 payload, operation="ensure", request=_request(),
                 company_identity={}, stats={"calls": 0, "downloads": 0},
             )

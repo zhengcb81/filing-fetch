@@ -16,6 +16,7 @@ from filing_fetch.adapters import transport as ff_transport  # noqa: E402
 from filing_fetch.cli import short_filing  # noqa: E402
 import ff_provider_cause as cause  # noqa: E402
 from filing_contracts import FilingFetchError, validate_request  # noqa: E402
+import filing_fetch.domain.requests as ff_requests  # noqa: E402
 
 
 def request(**updates):
@@ -138,8 +139,8 @@ def test_diagnostic_does_not_expand_the_old_six_field_cause():
 def test_valid_latest_reuse_limits_preserve_discovery_route():
     value = request(mode="latest_as_of", fiscal_year=None, acquisition_limits=limits())
     validate_request(value)
-    assert fetch._use_source_query(True, False, value) is False
-    assert fetch._use_source_query(True, False, request()) is True
+    assert ff_requests._use_source_query(True, False, value) is False
+    assert ff_requests._use_source_query(True, False, request()) is True
 
 
 def test_companion_limits_do_not_impersonate_filing_limits():

@@ -4,11 +4,11 @@ import json
 
 import pytest
 
-import fetch_filing as ff
 from ff_configuration import read_json_object
 from ff_local_preparation_observation import local_preparation_observation, validated_local_preparation_observation
 from filing_contracts import FilingFetchError
 from test_local_preparation_observation import receipt
+import filing_fetch.domain.operations as ff_operations  # noqa: E402
 
 
 def test_explicit_local_configuration_is_read_complete(tmp_path):
@@ -44,7 +44,7 @@ def test_bad_optional_budget_does_not_replace_primary_blocked_operation(budget):
                'local_preparation': {'status': 'blocked', 'reason': 'budget_exceeded',
                                      'blocks_download': True, 'causes': [], 'local_read_budget': budget}}
     original = deepcopy(payload)
-    observed = ff._validated_operation(payload, 'ensure')
+    observed = ff_operations._validated_operation(payload, 'ensure')
     assert observed['status'] == 'blocked'
     assert observed['local_preparation']['reason'] == 'budget_exceeded'
     assert 'local_read_budget' not in observed['local_preparation']

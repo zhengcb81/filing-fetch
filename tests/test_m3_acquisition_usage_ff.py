@@ -20,6 +20,7 @@ import fetch_filing as fetch  # noqa: E402
 from filing_fetch.adapters.transport import run_catalog_request  # noqa: E402
 import ff_provider_cause as cause  # noqa: E402
 import ff_v2_envelope as envelope  # noqa: E402
+import filing_fetch.domain.operations as ff_operations  # noqa: E402
 
 
 def observation(**overrides):
@@ -118,7 +119,7 @@ class TestValidatedObservation:
 class TestEnvelopeProjection:
     def test_gap_envelope_keeps_observation_alongside_receipt(self):
         dto, obs = diagnostic(), observation(outcome="gap_plan")
-        handle = fetch._pathless_operation_gap(gap_payload(dto, obs), operation="ensure")
+        handle = ff_operations._pathless_operation_gap(gap_payload(dto, obs), operation="ensure")
         assert handle["acquisition_observation"] == obs
         result = envelope.success_envelope({}, handle, {"status": "not_applicable"},
                                            {"calls": 2, "downloads": 0})
@@ -127,7 +128,7 @@ class TestEnvelopeProjection:
 
     def test_source_candidate_envelope_keeps_observation(self):
         obs = observation()
-        handle = fetch._pathless_operation_handle(
+        handle = ff_operations._pathless_operation_handle(
             completed_payload(obs), operation="ensure", request=REQUEST,
             company_identity=IDENTITY, stats={"calls": 0, "downloads": 0})
         assert handle["acquisition_observation"] == obs
@@ -137,7 +138,7 @@ class TestEnvelopeProjection:
         assert result["filing"]["download_events"] == 1
 
     def test_absent_observation_adds_no_key(self):
-        handle = fetch._pathless_operation_handle(
+        handle = ff_operations._pathless_operation_handle(
             completed_payload(None), operation="ensure", request=REQUEST,
             company_identity=IDENTITY, stats={"calls": 0, "downloads": 0})
         result = envelope.success_envelope(REQUEST, handle, {"status": "not_requested"},
@@ -156,7 +157,7 @@ class TestEnvelopeProjection:
 
     def test_malformed_observation_never_rides_the_envelope(self):
         obs = observation(cost_usd="Infinity")
-        handle = fetch._pathless_operation_gap(gap_payload(None, obs), operation="ensure")
+        handle = ff_operations._pathless_operation_gap(gap_payload(None, obs), operation="ensure")
         assert "acquisition_observation" not in handle
         result = envelope.success_envelope({}, handle, {"status": "not_applicable"},
                                            {"calls": 2, "downloads": 0})

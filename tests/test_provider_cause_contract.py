@@ -25,13 +25,11 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 sys.path.insert(0, str(SKILL_ROOT / "tests"))
 
-import fetch_filing  # noqa: E402
 from filing_fetch.adapters.transport import run_catalog_request  # noqa: E402
-from fetch_filing import (  # noqa: E402
-    FilingFetchError,
-    _run_company_wiki_json,
-)
+from fetch_filing import FilingFetchError  # noqa: E402
+from filing_fetch.adapters.transport import _run_company_wiki_json  # noqa: E402
 from support import bounded_response, patch_filing_clock  # noqa: E402
+import ff_process_transport as ff_process_transport  # noqa: E402
 
 
 def _wiki_root(parent: Path, name: str = "company-wiki") -> Path:
@@ -244,7 +242,7 @@ def test_producer_conditions_map_to_honest_causes() -> None:
         root = _wiki_root(Path(temporary))
         cases = [
             (
-                fetch_filing._ProcessChildTimeout("deadline went past"),
+                ff_process_transport.ChildTimeout("deadline went past"),
                 "upstream_error",
                 "producer_deadline_exceeded",
                 None,
@@ -252,7 +250,7 @@ def test_producer_conditions_map_to_honest_causes() -> None:
                 "caller_decision",
             ),
             (
-                fetch_filing._ProcessOutputLimitExceeded("huge stdout"),
+                ff_process_transport.OutputLimitExceeded("huge stdout"),
                 "upstream_error",
                 "producer_output_exceeded",
                 None,
@@ -260,7 +258,7 @@ def test_producer_conditions_map_to_honest_causes() -> None:
                 "caller_decision",
             ),
             (
-                fetch_filing.ff_process_transport.TransportError("pipe broke"),
+                ff_process_transport.TransportError("pipe broke"),
                 "upstream_error",
                 "producer_transport_failure",
                 None,
@@ -268,7 +266,7 @@ def test_producer_conditions_map_to_honest_causes() -> None:
                 "caller_decision",
             ),
             (
-                fetch_filing._ProcessChildStartFailed("no such file or directory"),
+                ff_process_transport.ChildStartFailed("no such file or directory"),
                 "fatal",
                 "producer_start_failed",
                 False,

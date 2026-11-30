@@ -14,6 +14,8 @@ import fetch_filing as fetch  # noqa: E402
 from filing_fetch.adapters.transport import run_catalog_request  # noqa: E402
 import ff_local_source_prepare as local  # noqa: E402
 import ff_v2_envelope as envelope  # noqa: E402
+import filing_fetch.adapters.transport as ff_transport  # noqa: E402
+import filing_fetch.domain.operations as ff_operations  # noqa: E402
 
 
 def diagnostic(*, complete=True, count=17, code="upstream_unavailable"):
@@ -50,7 +52,7 @@ def gap(dto):
 
 def test_returned_gap_keeps_same_producer_receipt_in_v2():
     dto = diagnostic(complete=False, count=36)
-    handle = fetch._pathless_operation_gap(gap(dto), operation="ensure")
+    handle = ff_operations._pathless_operation_gap(gap(dto), operation="ensure")
     result = envelope.success_envelope({}, handle, {"status": "not_applicable"}, {"calls": 2, "downloads": 0})
     assert result["filing"].get("acquisition_failure") == dto
     assert result["filing"]["upstream_cause"]["usage_complete"] is False
@@ -96,7 +98,7 @@ def test_local_condition_is_safe_machine_subtype(reason, expected):
 
 def test_invalid_operation_schema_has_finite_condition_without_usage_inference():
     with pytest.raises(fetch.FilingFetchError) as caught:
-        fetch._validated_operation({"operation_schema_version": "new-unsupported"}, "ensure")
+        ff_operations._validated_operation({"operation_schema_version": "new-unsupported"}, "ensure")
     assert caught.value.upstream_cause["code"] == "invalid_producer_schema"
     assert caught.value.upstream_cause["provider_started"] is None
     assert caught.value.upstream_cause["usage_complete"] is None
@@ -112,7 +114,7 @@ def test_malformed_observation_never_published(tmp_path, alteration):
     script = tmp_path / "producer.py"
     script.write_text("import sys\nsys.stderr.write(" + repr(raw) + ")\nraise SystemExit(1)\n", encoding="utf-8")
     with pytest.raises(fetch.FilingFetchError) as caught:
-        fetch._run_company_wiki_json(command=[sys.executable, "-B", str(script)], root=tmp_path, action="ensure", timeout_seconds=10)
+        ff_transport._run_company_wiki_json(command=[sys.executable, "-B", str(script)], root=tmp_path, action="ensure", timeout_seconds=10)
     assert getattr(caught.value, "acquisition_failure", None) is None
     assert "synthetic-w08-secret" not in str(caught.value)
 
@@ -122,8 +124,8 @@ def test_invalid_provider_wire_keeps_named_schema_diagnostic(tmp_path, body):
     script = tmp_path / "producer.py"
     script.write_text("print(" + repr(body) + ")\n", encoding="utf-8")
     with pytest.raises(fetch.FilingFetchError) as caught:
-        result = fetch._run_company_wiki_json(command=[sys.executable, "-B", str(script)], root=tmp_path, action="ensure", timeout_seconds=10)
-        fetch._validated_operation(result, "ensure")
+        result = ff_transport._run_company_wiki_json(command=[sys.executable, "-B", str(script)], root=tmp_path, action="ensure", timeout_seconds=10)
+        ff_operations._validated_operation(result, "ensure")
     assert caught.value.upstream_cause["code"] == "invalid_producer_schema"
     assert getattr(caught.value, "acquisition_failure", None) is None
 

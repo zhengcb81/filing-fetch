@@ -19,10 +19,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from filing_contracts import FilingFetchError, validate_handle  # noqa: E402
-from fetch_filing import (  # noqa: E402
-    _handle_from_resolution,
-    resolve_filing,
-)
+from filing_fetch.adapters.legacy_resolution import _handle_from_resolution  # noqa: E402
+from fetch_filing import resolve_filing  # noqa: E402
 from filing_fetch.adapters import transport as ff_transport  # noqa: E402
 
 

@@ -12,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import fetch_filing
 import ff_process_transport as transport
 import ff_provider_cause as cause
+import filing_fetch.adapters.transport as ff_transport  # noqa: E402
+import filing_fetch.domain.operations as ff_operations  # noqa: E402
 
 CODES = {
     "adapter_process_failed", "adapter_timeout", "adapter_output_limit",
@@ -129,7 +131,7 @@ def test_untrusted_cause_values_never_raise_typeerror(field):
 def test_arbitrary_oserror_after_start_never_claims_no_start_or_zero(tmp_path):
     with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=OSError("cleanup failed after execution")):
         with pytest.raises(fetch_filing.FilingFetchError) as caught:
-            fetch_filing._run_company_wiki_json(command=["fake"], root=tmp_path,
+            ff_transport._run_company_wiki_json(command=["fake"], root=tmp_path,
                                                timeout_seconds=3, action="ensure")
     assert caught.value.code == "fatal"  # old retry semantics stay unchanged
     projected = caught.value.upstream_cause
@@ -147,7 +149,7 @@ def test_actual_popen_failure_has_typed_pre_start_proof():
 def test_typed_start_failure_preserves_honest_no_provider_start(tmp_path):
     with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=transport.ChildStartFailed("could not start")):
         with pytest.raises(fetch_filing.FilingFetchError) as caught:
-            fetch_filing._run_company_wiki_json(command=["fake"], root=tmp_path,
+            ff_transport._run_company_wiki_json(command=["fake"], root=tmp_path,
                                                timeout_seconds=3, action="ensure")
     assert caught.value.code == "fatal"
     assert caught.value.upstream_cause["code"] == "producer_start_failed"
@@ -163,7 +165,7 @@ def test_real_child_executed_before_cleanup_oserror_is_not_no_start(tmp_path):
         raise OSError("post-start cleanup failed")
     with patch.object(transport, "_cleanup", side_effect=fail_after_cleanup):
         with pytest.raises(fetch_filing.FilingFetchError) as caught:
-            fetch_filing._run_company_wiki_json(
+            ff_transport._run_company_wiki_json(
                 command=[sys.executable, "-B", "-c",
                          "from pathlib import Path; Path('executed').write_text('done'); print('{}')"],
                 root=tmp_path, timeout_seconds=10, action="ensure")
@@ -188,7 +190,7 @@ def operation_gap(diag=None):
 def test_returned_failure_gap_keeps_status_and_safe_cause_in_public_v2_envelope():
     from ff_v2_envelope import success_envelope
     payload = operation_gap(diagnostic(usage_complete=False))
-    result = fetch_filing._pathless_operation_gap(payload, operation="ensure")
+    result = ff_operations._pathless_operation_gap(payload, operation="ensure")
     assert result["status"] == "gap"
     expected = dict(schema_version="filing-upstream-cause/1", operation="ensure",
                     code="provider_failed", provider_started=True, usage_complete=False,
@@ -206,7 +208,7 @@ def test_returned_failure_gap_keeps_status_and_safe_cause_in_public_v2_envelope(
                                   {**diagnostic(), "physical_path": "secret"}])
 def test_normal_or_malformed_diagnostic_gap_stays_a_normal_gap(diag):
     from ff_v2_envelope import success_envelope
-    result = fetch_filing._pathless_operation_gap(operation_gap(diag), operation="ensure")
+    result = ff_operations._pathless_operation_gap(operation_gap(diag), operation="ensure")
     envelope = success_envelope({}, result, {}, {"calls": 2, "downloads": 0})
     assert envelope["status"] == "gap"
     assert "upstream_cause" not in result
@@ -217,7 +219,7 @@ def test_normal_or_malformed_diagnostic_gap_stays_a_normal_gap(diag):
 def test_failure_body_reads_only_top_level_diagnostic_not_nested_gap_data():
     payload = operation_gap()
     payload["gap_plan"]["acquisition_failure"] = diagnostic()
-    result = fetch_filing._pathless_operation_gap(payload, operation="ensure")
+    result = ff_operations._pathless_operation_gap(payload, operation="ensure")
     assert "upstream_cause" not in result
 
 
@@ -225,7 +227,7 @@ def test_returned_unavailable_attaches_safe_diagnostic_without_retry_upgrade():
     payload = operation_gap(diagnostic(code="canonical_import_failed"))
     payload.update(status="unavailable", outcome=None, gap_plan=None)
     with pytest.raises(fetch_filing.FilingFetchError) as caught:
-        fetch_filing._pathless_operation_handle(payload, operation="ensure", request={},
+        ff_operations._pathless_operation_handle(payload, operation="ensure", request={},
                                                 company_identity={}, stats={"downloads": 0, "calls": 2})
     assert caught.value.code == "upstream_error"
     assert caught.value.upstream_cause["code"] == "canonical_import_failed"
@@ -234,7 +236,7 @@ def test_returned_unavailable_attaches_safe_diagnostic_without_retry_upgrade():
 
 def test_public_gap_serializer_ignores_an_unvalidated_cause():
     from ff_v2_envelope import success_envelope
-    result = fetch_filing._pathless_operation_gap(operation_gap(), operation="ensure")
+    result = ff_operations._pathless_operation_gap(operation_gap(), operation="ensure")
     result["upstream_cause"] = {"code": "secret"}
     envelope = success_envelope({}, result, {}, {"calls": 2, "downloads": 0})
     assert "upstream_cause" not in envelope["filing"]

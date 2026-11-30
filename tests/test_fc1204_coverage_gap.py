@@ -16,7 +16,8 @@ import pytest
 FILING_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FILING_ROOT / "scripts"))
 
-from fetch_filing import _command_arguments, resolve_filing  # noqa: E402
+from filing_fetch.domain.requests import _command_arguments  # noqa: E402
+from fetch_filing import resolve_filing  # noqa: E402
 from filing_contracts import (  # noqa: E402
     FilingFetchError,
     validate_handle,

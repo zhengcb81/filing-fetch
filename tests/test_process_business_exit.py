@@ -15,6 +15,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import ff_process_transport as transport  # noqa: E402
+import filing_fetch.adapters.transport as ff_transport  # noqa: E402
 
 DIAGNOSTIC_CAP = 64 * 1024
 FLOOD_BYTES = DIAGNOSTIC_CAP + 1
@@ -149,7 +150,7 @@ def test_incomplete_stdout_still_fails_as_invalid_json_under_a_stderr_flood():
 
     command = _command(_flood_after_stdout(b'{"status":"source_candidate"'))
     with pytest.raises(fetch_filing.FilingFetchError, match="not JSON"):
-        fetch_filing._run_company_wiki_json(
+        ff_transport._run_company_wiki_json(
             command=command,
             root=Path(tempfile.gettempdir()),
             timeout_seconds=30,

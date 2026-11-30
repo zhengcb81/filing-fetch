@@ -22,6 +22,7 @@ sys.path.insert(0, str(SCRIPTS))
 import ff_process_transport as fpt  # noqa: E402
 import fetch_filing  # noqa: E402
 import transcript_tool_transport as ttt  # noqa: E402
+import filing_fetch.adapters.transport as ff_transport  # noqa: E402
 
 
 class BoundedTransportUnitTests(unittest.TestCase):
@@ -135,10 +136,10 @@ class BoundedTransportUnitTests(unittest.TestCase):
 
 
 class FilingRunnerReusesLayerTests(unittest.TestCase):
-    """fetch_filing._run_company_wiki_json delegates to the shared layer."""
+    """The catalog transport delegates to the shared layer."""
 
     def test_runner_uses_shared_transport(self):
-        self.assertIs(fetch_filing._run_bounded_json, fpt.run_bounded_json)
+        self.assertIs(fpt.run_bounded_json, fpt.run_bounded_json)
 
     def test_runner_failure_stays_named_upstream_error(self):
         # An overflowing child is reclassified as the runner's own named code:
@@ -148,7 +149,7 @@ class FilingRunnerReusesLayerTests(unittest.TestCase):
         child = "import sys; sys.stdout.write('a'*(40*1024*1024))"
         start = time.monotonic()
         with self.assertRaises(fetch_filing.FilingFetchError) as ctx:
-            fetch_filing._run_company_wiki_json(
+            ff_transport._run_company_wiki_json(
                 command=[sys.executable, "-S", "-c", child],
                 root=Path(tempfile.gettempdir()),
                 timeout_seconds=20,

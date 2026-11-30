@@ -13,6 +13,7 @@ import pytest
 
 import fetch_filing
 from filing_contracts import FilingFetchError
+import filing_fetch.domain.identity as ff_identity  # noqa: E402
 
 
 SHA = hashlib.sha256(b"isolated metadata-only source").hexdigest()
@@ -111,14 +112,14 @@ def _completed(payload: dict, rc: int = 0) -> subprocess.CompletedProcess[str]:
 def test_company_wiki_identity_contract_accepts_compatible_versions(version: str) -> None:
     payload = _identity()
     payload["schema_version"] = version
-    assert fetch_filing._resolved_company_identity(payload)["security_id"] == "AMD"
+    assert ff_identity._resolved_company_identity(payload)["security_id"] == "AMD"
 
 
 def test_company_wiki_identity_contract_rejects_unsupported_version() -> None:
     payload = _identity()
     payload["schema_version"] = "1.2"
     with pytest.raises(FilingFetchError, match="schema_version is unsupported"):
-        fetch_filing._resolved_company_identity(payload)
+        ff_identity._resolved_company_identity(payload)
 
 
 def test_reuse_queries_db_only_without_resolve_or_source_bytes(tmp_path: Path) -> None:

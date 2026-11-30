@@ -20,18 +20,11 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 sys.path.insert(0, str(SKILL_ROOT / "tests"))
 
-from fetch_filing import (  # noqa: E402
-    FilingFetchError,
-    _classify_wiki_error,
-    _command_arguments,
-    _has_acquisition_identity,
-    _resolution_trace,
-    _run_company_wiki_json,
-    _run_source_query,
-    load_company_wiki_root,
-    main,
-    resolve_filing,
-)
+from fetch_filing import FilingFetchError, load_company_wiki_root, main, resolve_filing  # noqa: E402
+from filing_fetch.adapters.transport import _classify_wiki_error, _run_company_wiki_json  # noqa: E402
+from filing_fetch.domain.requests import _command_arguments, _has_acquisition_identity  # noqa: E402
+from filing_fetch.domain.resolutions import _resolution_trace  # noqa: E402
+from filing_fetch.adapters.catalog import _run_source_query  # noqa: E402
 from support import bounded_response, bounded_side_effect, patch_filing_clock  # noqa: E402
 
 
