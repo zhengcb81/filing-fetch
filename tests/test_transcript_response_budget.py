@@ -53,14 +53,20 @@ def test_post_fetch_import_failures_keep_measured_usage_and_never_retry(tmp_path
                 "security_id": "MSFT", "exchange": "NASDAQ"}
     kwargs = {"identity": identity, "fiscal_year": 2026, "fiscal_quarter": 3,
               "as_of_date": "2026-10-09"}
-    transport._pending = {"source_request": {}, "request_id": "post-fetch", "kwargs": kwargs}
+    monkeypatch.setattr(transport, "_query_local", lambda request: {
+        "schema_version": "2.0", "status": "not_found", "request_id": "post-fetch",
+        "excluded_candidates": [],
+    })
+    assert transport.lookup_exact(**kwargs) is None
     usage = {"provider_requests": 1, "provider_response_bytes": 1024,
              "provider_usage_complete": True}
 
     def et_result(**ignored):
         transport._last_provider_usage = usage
         return {"status": "fetched", "request_id": "post-fetch",
-                "provider_payload_sha256": "a" * 64}
+                "provider_payload_sha256": "a" * 64,
+                "provider_document_id": "offline-document",
+                "source_url": "https://fixture.invalid/offline-document"}
 
     def import_result(*ignored, **ignored_kwargs):
         if failure == "child":
@@ -73,7 +79,6 @@ def test_post_fetch_import_failures_keep_measured_usage_and_never_retry(tmp_path
                 "status": "imported", "source_ref": {}}, 0
 
     monkeypatch.setattr(transport, "_et_result", et_result)
-    monkeypatch.setattr(transport, "_candidate", lambda *ignored: {})
     monkeypatch.setattr(transport, "_run_json", import_result)
     if failure == "open":
         monkeypatch.setattr(transport, "_valid_ref", lambda ignored: {"content_sha256": "a" * 64})

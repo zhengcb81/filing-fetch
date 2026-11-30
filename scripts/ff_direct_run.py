@@ -63,7 +63,7 @@ SHORT = Surface(
     (
         "ff_short_feedback.py", "ff_runtime_feedback.py", "transcript_companion.py",
         "transcript_tool_transport.py", "ff_et_process.py", "ff_et_configuration.py",
-        "ff_deployment_files.py",
+        "ff_deployment_files.py", "transcript_reuse_selection.py",
     ),
     packages=("filing_fetch",),
 )

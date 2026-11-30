@@ -40,6 +40,7 @@ _RUNNER_VERSION = implementation_version(
         ff_job_engines.__file__, ff_job_recovery.__file__,
         "ff_transcript_entrypoint.py", "transcript_companion.py", "transcript_tool_transport.py",
         "ff_et_process.py", "ff_et_configuration.py", "ff_deployment_files.py",
+        "transcript_reuse_selection.py", "filing_fetch/domain/transcripts.py",
     ),
 )
 _MAX_ACTIONS = 50

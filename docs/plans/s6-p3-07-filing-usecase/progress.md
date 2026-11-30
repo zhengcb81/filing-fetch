@@ -193,3 +193,11 @@ Windows 隔离组合 116 项通过，覆盖 stdout 和 stderr 额度、DB 查询
 Windows 定向组合 60 项通过，见 C:/Temp/s6a/ff-read-owner-pin-green.xml。含同一 FF 启动配置后的两账本、已配置/未配置恢复口、拒绝零费用不覆盖旧支出、新工作和强停跨 scope。五份实际 owner 文件的 mypy 和 Ruff 通过。
 
 独立根碰撞 RED 见 C:/Temp/s6a/ff-read-identity-red.xml。改造后 Windows 61 项通过，C:/Temp/s6a/ff-read-identity-green.xml。含同钟、同来源双原始组各自查回、未知金额跨新账本、原状态暂不可用时的旧号保持和既有公开入口。
+
+### P3-07 · 电话会复用和采集切面
+
+- RED 4 项失败。真实 CWP 固定发布源上的重复 ET 调用与三种短路径都可复现。
+- 本机 266 项通过。覆盖原文和发布日校验、ET 超时/限额、导入失败时费用回执、协议兼容和包职责。
+- 固定 CWP 公开端口与隔离 ET 进程的四个样本通过。原件已有与日期未知均零下载；显式 FMP 仍按 provider 约束；同一实例只产生一次 ET 调用，之后回查同一来源。未使用外部 API。
+- 洁净 wheel 安装后，七种现有公开命令、历史模块入口和回告冷读测试通过。
+- 根目录电话会适配器为 451 非空行，查询范围和来源投影归入包内纯域。集成前余下两个超过 500 非空行的根模块为 `filing_contracts.py`（619）与 `ff_job_feedback.py`（559，ROOT 正在单独处理冷读归属）。完整 Phase 3 还须组合独审与并线。

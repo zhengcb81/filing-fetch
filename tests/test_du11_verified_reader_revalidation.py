@@ -1,6 +1,7 @@
 """Current verified reader metadata must requalify an old query hit."""
 import pytest
 
+from filing_fetch.domain.transcripts import manifest_conflicts
 from transcript_companion import resolve_companion_transcript
 from test_du11_transcript_reuse_contract import (
     FakeCWP, LOCAL_RAW, build, companion_request, filing, query_found, reader_entry,
@@ -82,9 +83,8 @@ def test_explicit_provider_constraint_requires_current_provider_proof(tmp_path, 
 
 @pytest.mark.parametrize("expected,actual", [("MSFT", "0MSFT"), ("000001", "1"), ("000001", "0000001")])
 def test_security_prefixes_are_not_a_generic_equivalence_rule(expected, actual):
-    from transcript_tool_transport import EarningsTranscriptsTransport
     market = "US" if expected == "MSFT" else "CN"
-    assert EarningsTranscriptsTransport._manifest_conflicts(
+    assert manifest_conflicts(
         {"manifest": {"market": market, "security_id": actual}},
         {"market": market, "security_id": expected})
 
@@ -107,8 +107,7 @@ def test_canonical_projection_is_owned_by_reader_not_renormalized_in_ff(tmp_path
 
 
 def test_direct_noncanonical_verified_fixture_is_not_silently_padded():
-    from transcript_tool_transport import EarningsTranscriptsTransport
-    assert EarningsTranscriptsTransport._manifest_conflicts(
+    assert manifest_conflicts(
         {"manifest": {"market": "HK", "security_id": "9896"},
          "canonical_identity": {"schema_version": "source-canonical-identity/1", "market": "HK", "security_id": "09896"}},
         {"market": "HK", "security_id": "9896"})
@@ -117,7 +116,6 @@ def test_direct_noncanonical_verified_fixture_is_not_silently_padded():
 @pytest.mark.parametrize("projection", [None, {}, {"schema_version": "wrong", "market": "US", "security_id": "MSFT"},
     {"schema_version": "source-canonical-identity/1", "market": "US", "security_id": "0MSFT"}])
 def test_bad_current_identity_projection_cannot_fall_back_to_manifest(projection):
-    from transcript_tool_transport import EarningsTranscriptsTransport
-    assert EarningsTranscriptsTransport._manifest_conflicts(
+    assert manifest_conflicts(
         {"manifest": {"market": "US", "security_id": "MSFT"}, "canonical_identity": projection},
         {"market": "US", "security_id": "MSFT"})

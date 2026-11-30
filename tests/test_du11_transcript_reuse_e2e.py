@@ -534,3 +534,39 @@ def test_real_ff_cli_reuses_the_registered_transcript_end_to_end(
     assert str(owner.root) not in json.dumps(payload)
     assert payload["downloads"] == 0
 
+
+
+def test_real_cwp_same_transport_rechecks_before_another_et_acquisition(
+    owned_wiki: OwnedWiki,
+) -> None:
+    owned_wiki.run_scan()
+    owned_wiki.checkpoint()
+    owned_wiki.expect_canonical_imports()
+    held = transport(owned_wiki, KNOWN_FIXTURE)
+    request = companion_request()
+    scope = {
+        "identity": filing_handle()["company_identity"],
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "as_of_date": request["as_of_date"],
+    }
+    limits = request["companion_transcript"]["acquisition_limits"]
+
+    assert held.lookup_exact(**scope) is None
+    downloaded = held.acquire_exact(**scope, acquisition_limits=limits)
+    assert downloaded["status"] == "downloaded", downloaded
+    assert held.company_wiki_calls == 3
+    original_lookup = held.lookup_exact(**scope)
+    assert original_lookup is not None
+    assert original_lookup["source_ref"] == downloaded["source_ref"]
+
+    before = held.company_wiki_calls
+    result = held.acquire_exact(**scope, acquisition_limits=limits)
+    assert result == {
+        "status": "upstream_error",
+        "reason": "transcript_lookup_changed",
+        "retryable": False,
+        "provider_calls": 0,
+    }
+    assert held.company_wiki_calls == before + 1
+    assert len(et_calls(owned_wiki)) == 1
