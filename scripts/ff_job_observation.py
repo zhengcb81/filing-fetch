@@ -10,6 +10,7 @@ from ff_runtime_feedback import (
     OUT_ENV,
     RULE_CODES,
     FeedbackRouting,
+    cause_details,
     feedback_wire,
     publish,
     record_runtime_failure,
@@ -18,8 +19,8 @@ from ff_runtime_feedback import (
     terminal_was_offered,
     warn_diagnostic_unavailable,
 )
-from ff_runtime_log import execution_view
-from ff_statement_feedback import statement_rows
+from ff_runtime_log import execution_view, redact_text
+from ff_statement_feedback import statement_rows, statement_snapshot
 
 OUTCOME = "job-outcome"
 
@@ -100,6 +101,25 @@ def publish_job_observation(
     return publish(rows, file=file, jobs_dir=jobs_dir, context=start, detail=detail,
                    recoverable=recoverable, detail_for_all=bool(statements),
                    execution=record.get("diagnostic_execution"), routing=routing)
+
+
+class JobObservations:
+    """Write job diagnostics through the same owner as the original state."""
+
+    def __init__(self, store: JobStore) -> None:
+        self._store = store
+
+    def transition(self, record: dict, entry: dict) -> None:
+        append_job_diagnostic(self._store, record, entry)
+
+    def publish(self, record: dict, *, started: bool) -> None:
+        publish_job_observation(record, started=started, jobs_dir=self._store.jobs_dir)
+
+    def failure(self, error: Exception, *, reason: str) -> tuple[dict, str]:
+        return cause_details(error, reason=reason), redact_text(f"{type(error).__name__}: {error}")
+
+    def statement_detail(self, envelope: dict) -> dict | None:
+        return statement_snapshot(envelope)
 
 
 def flush_job_observations(store: JobStore, *, routing: FeedbackRouting | None = None) -> list[bool]:

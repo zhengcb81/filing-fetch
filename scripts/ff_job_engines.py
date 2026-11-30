@@ -56,6 +56,27 @@ def run_statements(
 
 
 @dataclass(frozen=True, slots=True)
+class ConfiguredJobExecutor:
+    """Send the declared job only through its configured acquisition engine."""
+
+    config_path: Path | None
+
+    def execute(
+        self, kind: str, request: dict[str, Any], *, timeout_seconds: float, stats: dict[str, int],
+    ) -> tuple[dict[str, Any], dict[str, int]]:
+        if kind == "filing.acquire":
+            return run_filing(
+                request, config_path=self.config_path, timeout_seconds=timeout_seconds, stats=stats,
+            )
+        if kind == "statements.acquire":
+            return run_statements(request, config_path=self.config_path, timeout_seconds=timeout_seconds)
+        envelope = fetch_standalone_transcript(
+            request, config_path=self.config_path, timeout_seconds=timeout_seconds, stats=stats,
+        )
+        return envelope, stats
+
+
+@dataclass(frozen=True, slots=True)
 class OwnerRecoverySources:
     """Bind only reuse operations to a configured source owner."""
 

@@ -919,12 +919,12 @@ class DeadlineStalenessTests(unittest.TestCase):
         self.assertEqual(allowed_actions_for(final), ["reconcile"])
 
     def test_within_budget_runner_stays_running(self) -> None:
-        from ff_job_runner import _iso_deadline
+        from filing_fetch.usecases.job_state import timestamp_after
 
         record, _ = _submit(self.store, kind="filing.acquire", request=_FILING_REQUEST)
         record["status"] = "running"
         record["owner_pid"] = os.getpid()
-        record["run_deadline_at"] = _iso_deadline(3600)
+        record["run_deadline_at"] = timestamp_after(3600)
         self.store.write_locked(record)
         final, _ = self.store.load_checked(record["owner_job_id"], fix=True)
         self.assertEqual(final["status"], "running")

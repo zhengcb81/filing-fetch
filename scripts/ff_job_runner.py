@@ -1,349 +1,47 @@
-"""Persist durable job transitions while holding the per-job lock.
-
-Execution calls the configured source engines. An unknown job can use the
-read-only recovery policy without re-dispatching or changing its recorded cost.
-"""
+"""Bind the published durable job entrypoints to the existing owner implementations."""
 
 from __future__ import annotations
 
 import os
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
 
 import ff_job_engines
-import ff_job_recovery
-from ff_errors import FilingFetchError
-from ff_job_contracts import (
-    FILING_SPEND_CONTRACT,
-    FFJobError,
-    build_cost_view,
-    build_result_view,
-    companion_may_acquire,
-    cost_for_pending,
-    error_view_from_exception,
-    filing_may_contact_provider,
-    job_spend_intent,
-    retry_eligible,
-    validate_action,
-)
-from ff_job_observation import append_job_diagnostic, load_observed_job, publish_job_observation
-from ff_job_store import JobStore, now_iso
-from ff_runtime_feedback import ATTEMPT_ENV, RUN_ENV, cause_details, implementation_version
-from ff_runtime_log import redact_text, safe_identity
-from ff_statement_feedback import statement_snapshot
-from ff_transcript_entrypoint import fetch_standalone_transcript
+from ff_job_observation import JobObservations
+from ff_job_store import JobStore
+from ff_runtime_feedback import ATTEMPT_ENV, RUN_ENV, implementation_version
+from ff_runtime_log import safe_identity
+from filing_fetch.usecases import job_actions, job_execution
+from filing_fetch.usecases.job_state import RunCoordinates
+
 
 _RUNNER_VERSION = implementation_version(
     __file__, "ff-job/1",
     related=(
-        ff_job_engines.__file__, ff_job_recovery.__file__,
+        ff_job_engines.__file__, "ff_job_recovery.py", "ff_job_contracts.py",
+        "ff_job_observation.py", "ff_job_store.py", "ff_configuration.py",
         "ff_transcript_entrypoint.py", "transcript_companion.py", "transcript_tool_transport.py",
         "ff_et_process.py", "ff_et_configuration.py", "ff_deployment_files.py",
-        "transcript_reuse_selection.py", "ff_job_contracts.py", "ff_configuration.py",
+        "transcript_reuse_selection.py",
+        "ff_financial_statements.py", "ff_statement_usecase.py", "ff_statement_feedback.py",
     ),
     packages=("filing_fetch",),
 )
-_MAX_ACTIONS = 50
-_MAX_EVENTS = 50
-_NO_PROVIDER = {"provider_started": False, "usage_complete": True}
-
-
-def _iso_deadline(seconds: float) -> str:
-    return (
-        datetime.now(timezone.utc) + timedelta(seconds=seconds)
-    ).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
-def _fresh_evidence() -> dict[str, Any]:
-    return {
-        "phase_reached": None,
-        "provider_started": None,
-        "usage_complete": None,
-        "cost_usd": None,
-        "download_events": None,
-    }
-
-
-def _event(record: dict, event: str, detail: dict[str, Any] | None = None) -> dict:
-    entry: dict[str, Any] = {"at": now_iso(), "event": event}
-    if detail:
-        entry["detail"] = detail
-    record["events"] = [*record.get("events", []), entry][-_MAX_EVENTS:]
-    return record
-
-
-def _record_action(record: dict, action: str, idempotency_key: str) -> bool:
-    """Append an action receipt. Returns False when this exact receipt was
-    already recorded (caller then replays idempotently without re-applying)."""
-    for entry in record.get("actions", []):
-        if entry.get("action") == action and entry.get("idempotency_key") == idempotency_key:
-            return False
-    record["actions"] = [
-        *record.get("actions", []),
-        {"at": now_iso(), "action": action, "idempotency_key": idempotency_key},
-    ][-_MAX_ACTIONS:]
-    return True
-
-
-def _persist_transition(store: JobStore, record: dict, entry: dict) -> dict:
-    """Commit the owner transition before any secondary diagnostics."""
-    stored = store.write_locked(record)
-    append_job_diagnostic(store, stored, entry)
-    return stored
 
 
 def run_job(
-    store: JobStore,
-    owner_job_id: str,
-    *,
-    config_path: Path | None,
-    timeout_seconds: float,
+    store: JobStore, owner_job_id: str, *, config_path: Path | None, timeout_seconds: float,
 ) -> tuple[dict, bool]:
-    """Execute one queued job. Returns (record, executed).
-
-    ``executed=False`` means the call was an idempotent no-op: the job was
-    already terminal and the durable record is returned untouched. The lock
-    is held for the whole engine call so concurrent runs serialize.
-    """
-    lock = store.acquire_lock(owner_job_id, timeout_seconds=10.0)
-    try:
-        record = store.load(owner_job_id)
-        if record is None:
-            raise FFJobError(f"unknown owner_job_id: {owner_job_id}", code="request_error")
-        status = record.get("status")
-        if status in {"succeeded", "failed", "cancelled"}:
-            return record, False
-        if status == "running":
-            raise FFJobError(
-                f"job {owner_job_id} is already running in another process",
-                code="request_error",
-            )
-        if status == "unknown":
-            raise FFJobError(
-                "job state is unknown; reconcile is the only allowed action",
-                code="request_error",
-            )
-        record["attempts"] = record.get("attempts", 0) + 1
-        record.pop("failure_detail", None)
-        record.pop("statement_feedback", None)
-        record["diagnostic_execution"] = {
-            "surface": "ff-job", "code_version": _RUNNER_VERSION, "input_ref": record.get("request_hash"),
-        }
-        record["feedback_identity"] = {"run_id": safe_identity(os.environ.get(RUN_ENV) or owner_job_id),
-                                       "attempt_id": safe_identity(os.environ.get(ATTEMPT_ENV) or str(record["attempts"]))}
-        record["feedback_delivery_tracked"] = True
-        record["status"] = "running"
-        record["status_known"] = True
-        record["started_at"] = record.get("started_at") or now_iso()
-        record["run_deadline_at"] = _iso_deadline(timeout_seconds)
-        record["owner_pid"] = os.getpid()
-        record["heartbeat_at"] = now_iso()
-        record["provider_phase_reached"] = False
-        spend_intent = job_spend_intent(record["kind"], record["request"])
-        record["cost"], record["cost_state"] = cost_for_pending(spend_intent, "running")
-        record["spend_evidence"] = _fresh_evidence()
-        _event(record, "run_started", {
-            "pid": record["owner_pid"],
-            "timeout_seconds": timeout_seconds,
-        })
-        record = _persist_transition(store, record, {"event": "run_started", "pid": record["owner_pid"]})
-        publish_job_observation(record, started=True, jobs_dir=store.jobs_dir)
-        landed = _execute(store, record, config_path=config_path, timeout_seconds=timeout_seconds)
-        publish_job_observation(landed, started=False, jobs_dir=store.jobs_dir)
-        return landed, True
-    finally:
-        lock.release()
-
-
-def _execute(
-    store: JobStore,
-    record: dict,
-    *,
-    config_path: Path | None,
-    timeout_seconds: float,
-) -> dict:
-    owner_job_id = record["owner_job_id"]
-    stats: dict[str, int] = {"calls": 0, "downloads": 0}
-    kind = record["kind"]
-    try:
-        if kind == "filing.acquire":
-            envelope, stats = ff_job_engines.run_filing(
-                record["request"], config_path=config_path,
-                timeout_seconds=timeout_seconds, stats=stats,
-            )
-        elif kind == "statements.acquire":
-            envelope, stats = ff_job_engines.run_statements(
-                record["request"], config_path=config_path, timeout_seconds=timeout_seconds,
-            )
-        else:
-            envelope = fetch_standalone_transcript(
-                record["request"], config_path=config_path, timeout_seconds=timeout_seconds,
-                stats=stats,
-            )
-    except FilingFetchError as exc:
-        record["failure_detail"] = cause_details(exc, reason=exc.code)
-        return _land_terminal(
-            store, record, stats=stats, observation=_observation_of(exc),
-            error=error_view_from_exception(exc, owner_job_id),
-        )
-    except Exception as exc:  # noqa: BLE001 - an honest terminal failure envelope
-        record["failure_detail"] = cause_details(exc, reason="fatal")
-        failure = {
-            "code": "fatal",
-            "message": redact_text(f"{type(exc).__name__}: {exc}"),
-            "owner": "filing-fetch",
-            "retryable": False,
-            "next_actions": ["reconcile"],
-            "correlation_id": owner_job_id,
-        }
-        return _land_terminal(store, record, stats=stats, observation=None, error=failure)
-    if kind == "statements.acquire":
-        snapshot = statement_snapshot(envelope)
-        if snapshot is not None:
-            record["statement_feedback"] = snapshot
-    result = build_result_view(kind, envelope, stats)
-    error = None
-    if kind == "transcript.acquire" and envelope.get("status") not in {"reused", "downloaded"}:
-        error = error_view_from_exception(
-            FilingFetchError(
-                str(envelope.get("reason") or "transcript_unavailable"),
-                code="not_found" if envelope.get("status") == "not_found" else "upstream_error",
-            ),
-            owner_job_id,
-        )
-        error["retryable"] = envelope.get("retryable") is True
-    return _land_terminal(
-        store, record, stats=stats,
-        observation=_envelope_observation(kind, record["request"], envelope),
-        error=error, result=result, envelope=envelope,
+    """Keep all durable state on the selected owner's existing store."""
+    run_id, attempt_id = os.environ.get(RUN_ENV), os.environ.get(ATTEMPT_ENV)
+    coordinates = RunCoordinates(
+        owner_pid=os.getpid(), code_version=_RUNNER_VERSION,
+        run_id=safe_identity(run_id) if run_id else None,
+        attempt_id=safe_identity(attempt_id) if attempt_id else None,
     )
-
-
-def _envelope_observation(
-    kind: str, request: dict[str, Any], envelope: dict[str, Any],
-) -> dict[str, Any] | None:
-    """Use producer usage for each stage that can spend."""
-    if kind == "transcript.acquire":
-        if envelope.get("status") in ("reused", "unknown_publication", "ambiguous"):
-            return _NO_PROVIDER
-        return {
-            "provider_started": envelope.get("provider_started"),
-            "usage_complete": envelope.get("provider_usage_complete"),
-        }
-    if kind == "statements.acquire":
-        usage = envelope.get("usage")
-        if not isinstance(usage, dict):
-            return None
-        requests = usage.get("http_requests")
-        if type(requests) is not int:
-            return None
-        return {
-            "provider_started": requests > 0,
-            "usage_complete": True,
-            "cost_usd": usage.get("cost_usd"),
-        }
-
-    filing = envelope.get("filing") or {}
-    observation = (envelope.get("acquisition_observation") or filing.get("acquisition_failure")
-                   or filing.get("upstream_cause"))
-    if not filing_may_contact_provider(request):
-        observation = _NO_PROVIDER
-    if not companion_may_acquire(request):
-        return observation
-
-    transcript = envelope.get("transcript") or {}
-    if transcript.get("status") in {
-        "not_requested", "not_applicable", "not_run", "period_unresolved",
-        "reused", "unknown_publication", "contract_pending", "ambiguous",
-    } or (transcript.get("provider_started") is False
-          and transcript.get("provider_usage_complete") is True):
-        return observation
-
-    # The transcript result exposes usage but not a complete fee account.
-    # A known filing cost cannot stand in for the combined job cost.
-    started = ((observation or {}).get("provider_started") is True
-               or transcript.get("provider_started") is True)
-    return {"provider_started": True if started else None, "usage_complete": False}
-
-
-def _observation_of(exc: FilingFetchError) -> dict[str, Any] | None:
-    if exc.acquisition_observation is not None or exc.acquisition_failure is not None:
-        return exc.acquisition_observation or exc.acquisition_failure
-    cause = exc.upstream_cause or {}
-    if cause.get("operation", exc.stage) in {"identify", "query", "local_prepare", "resolve"}:
-        return _NO_PROVIDER
-    return exc.upstream_cause
-
-
-def terminal_cost(intent: str, evidence: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
-    """Project the recorded spend evidence of a finished engine run."""
-    return build_cost_view(intent, evidence)
-
-
-def _land_terminal(
-    store: JobStore,
-    record: dict,
-    *,
-    stats: dict[str, int],
-    observation: dict[str, Any] | None,
-    error: dict[str, Any] | None,
-    result: dict[str, Any] | None = None,
-    envelope: dict[str, Any] | None = None,
-) -> dict:
-    """Write the engine outcome as one durable terminal transition.
-
-    Success and business failure both count as a completed engine execution;
-    an unexpected crash leaves execution_count untouched so the audit trail
-    distinguishes "engine answered" from "run process died".
-    """
-    spend_intent = job_spend_intent(record["kind"], record["request"])
-    downloads = stats.get("downloads", 0)
-    observation = _NO_PROVIDER if spend_intent == "reuse_only" else (observation or {})
-    started = observation.get("provider_started")
-    complete = observation.get("usage_complete")
-    receipt_complete = type(started) is bool and complete is True
-    phase_reached = True if started is True or downloads > 0 else (
-        False if receipt_complete else None
+    return job_execution.run_job(
+        store, owner_job_id, engine=ff_job_engines.ConfiguredJobExecutor(config_path),
+        diagnostics=JobObservations(store), coordinates=coordinates, timeout_seconds=timeout_seconds,
     )
-    evidence = {
-        "phase_reached": phase_reached,
-        "provider_started": started,
-        "usage_complete": complete,
-        "cost_usd": observation.get("cost_usd"),
-        "download_events": downloads if receipt_complete or downloads > 0 else None,
-    }
-    if record["kind"] == "filing.acquire":
-        evidence["contract"] = FILING_SPEND_CONTRACT
-    cost, cost_state = terminal_cost(spend_intent, evidence)
-    unknown = error is not None and spend_intent != "reuse_only" and not receipt_complete
-    record["status"] = "unknown" if unknown else ("succeeded" if error is None else "failed")
-    record["status_known"] = not unknown
-    if error is not None and unknown:
-        error = dict(error, retryable=False, next_actions=["reconcile"])
-    record["spend_evidence"] = evidence
-    record["provider_phase_reached"] = phase_reached is True
-    record["cost"] = cost
-    record["cost_state"] = cost_state
-    record["error"] = error
-    record["result"] = result
-    record["execution_count"] = record.get("execution_count", 0) + 1
-    record["heartbeat_at"] = now_iso()
-    outcome = envelope.get("status") if isinstance(envelope, dict) else None
-    event = {
-        "status": record["status"],
-        "engine_status": outcome,
-        "calls": stats.get("calls", 0),
-        "downloads": downloads,
-    }
-    _event(record, "run_finished", event)
-    record["owner_pid"] = None
-    return _persist_transition(store, record, {"event": "run_finished", **event})
-
-
-# ---------------------------------------------------------------------------
-# Actions (G-m8-FF-02 / G-m8-FF-04)
-# ---------------------------------------------------------------------------
 
 
 def act(
@@ -356,81 +54,11 @@ def act(
     timeout_seconds: float = 300.0,
     expected_attempt: int | None = None,
 ) -> tuple[dict, bool]:
-    """Apply one declared action; returns (record, replayed).
-
-    ``replayed=True`` means this (action, idempotency_key) receipt was already
-    applied and the current durable state is returned without re-applying.
-    """
-    validate_action(action)
-    if action == "reconcile":
-        return reconcile(store, owner_job_id, idempotency_key=idempotency_key,
-                         config_path=config_path, timeout_seconds=timeout_seconds,
-                         expected_attempt=expected_attempt)
-    if expected_attempt is not None:
-        raise FFJobError("expected attempt only applies to reconcile", code="request_error")
-    lock = store.acquire_lock(owner_job_id, timeout_seconds=5.0)
-    try:
-        record = store.load(owner_job_id)
-        if record is None:
-            raise FFJobError(f"unknown owner_job_id: {owner_job_id}", code="request_error")
-        for entry in record.get("actions", []):
-            if entry.get("action") == action and entry.get("idempotency_key") == idempotency_key:
-                return record, True
-        if action == "cancel":
-            return _act_cancel(store, record, idempotency_key), False
-        return _act_retry(store, record, idempotency_key), False
-    finally:
-        lock.release()
-
-
-def _act_cancel(store: JobStore, record: dict, idempotency_key: str) -> dict:
-    status = record.get("status")
-    if status == "unknown":
-        raise FFJobError("unknown_requires_reconcile", code="request_error")
-    if status != "queued":
-        raise FFJobError(
-            "cancel is only offered while queued; the engine is one bounded "
-            "subprocess call with no interruption point",
-            code="request_error",
-        )
-    record["status"] = "cancelled"
-    record["status_known"] = True
-    spend_intent = job_spend_intent(record["kind"], record["request"])
-    evidence = {**_NO_PROVIDER, "download_events": 0}
-    cost, cost_state = terminal_cost(spend_intent, evidence)
-    record["spend_evidence"] = evidence
-    record["cost"] = cost
-    record["cost_state"] = cost_state
-    _record_action(record, "cancel", idempotency_key)
-    _event(record, "cancelled", {"idempotency_key": idempotency_key})
-    record["owner_pid"] = None
-    return _persist_transition(store, record, {"event": "cancelled"})
-
-
-def _act_retry(store: JobStore, record: dict, idempotency_key: str) -> dict:
-    status = record.get("status")
-    if status == "unknown":
-        raise FFJobError("unknown_requires_reconcile", code="request_error")
-    if status not in {"failed", "cancelled"}:
-        raise FFJobError("retry is only offered on failed or cancelled jobs", code="request_error")
-    if not retry_eligible(record):
-        raise FFJobError(
-            "retry refused: recorded spend evidence does not prove a re-run "
-            "is free of prior spend",
-            code="request_error",
-        )
-    record["status"] = "queued"
-    record["status_known"] = True
-    record["error"] = None
-    record["cost"] = None
-    record["cost_state"] = "not_applicable"
-    record["spend_evidence"] = _fresh_evidence()
-    record["provider_phase_reached"] = False
-    record["owner_pid"] = None
-    record["run_deadline_at"] = None
-    _record_action(record, "retry", idempotency_key)
-    _event(record, "retry_queued", {"idempotency_key": idempotency_key})
-    return _persist_transition(store, record, {"event": "retry_queued"})
+    return job_actions.act(
+        store, owner_job_id, action=action, idempotency_key=idempotency_key,
+        sources=ff_job_engines.OwnerRecoverySources(config_path, timeout_seconds),
+        diagnostics=JobObservations(store), expected_attempt=expected_attempt,
+    )
 
 
 def reconcile(
@@ -442,56 +70,11 @@ def reconcile(
     timeout_seconds: float,
     expected_attempt: int | None = None,
 ) -> tuple[dict, bool]:
-    """Re-check the owner's actual state for an unknown job (never re-sends).
-
-    The read-only reuse path of the same engine answers whether the filing /
-    statements data now exists in the durable company-wiki catalog; the answer
-    lands as succeeded/failed with the prior spend evidence carried forward.
-    """
-    record = load_observed_job(store, owner_job_id)
-    if expected_attempt is not None and record.get("attempts") != expected_attempt:
-        raise FFJobError("reconcile attempt changed", code="request_error")
-    # The action receipt is checked BEFORE the status gate: a replayed
-    # reconcile must return the landed state, not a refusal.
-    for entry in record.get("actions", []):
-        if entry.get("action") == "reconcile" and entry.get("idempotency_key") == idempotency_key:
-            return record, True
-    if record.get("status") != "unknown":
-        raise FFJobError(
-            "reconcile is only offered on jobs whose status is unknown",
-            code="request_error",
-        )
-    lock = store.acquire_lock(owner_job_id, timeout_seconds=10.0)
-    try:
-        current = store.load(owner_job_id)
-        if current is None:
-            raise FFJobError(f"unknown owner_job_id: {owner_job_id}", code="request_error")
-        if expected_attempt is not None and current.get("attempts") != expected_attempt:
-            raise FFJobError("reconcile attempt changed", code="request_error")
-        if current.get("status") != "unknown":
-            # Another process reconciled first: replay idempotently.
-            return current, True
-        for entry in current.get("actions", []):
-            if entry.get("action") == "reconcile" and entry.get("idempotency_key") == idempotency_key:
-                return current, True
-        status, error, result = ff_job_recovery.query_recovery(
-            current["kind"], current["request"], owner_job_id=owner_job_id,
-            sources=ff_job_engines.OwnerRecoverySources(config_path, timeout_seconds),
-        )
-        current["status"] = status
-        current["status_known"] = True
-        current["error"] = error
-        current["result"] = result
-        if result is not None:
-            current["derived_by"] = "reconcile_read_only"
-        # Cost stays with the lost run's evidence: a reconcile query is
-        # read-only and cannot certify the interrupted run's spend.
-        _record_action(current, "reconcile", idempotency_key)
-        _event(current, "reconciled", {"landed_status": status})
-        current["owner_pid"] = None
-        return _persist_transition(store, current, {"event": "reconciled", "landed_status": status}), False
-    finally:
-        lock.release()
+    return job_actions.reconcile(
+        store, owner_job_id, idempotency_key=idempotency_key,
+        sources=ff_job_engines.OwnerRecoverySources(config_path, timeout_seconds),
+        diagnostics=JobObservations(store), expected_attempt=expected_attempt,
+    )
 
 
 __all__ = ["act", "reconcile", "run_job"]
