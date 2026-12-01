@@ -247,12 +247,14 @@ def test_zero_exit_legacy_operation_keeps_original_request_receipt(tmp_path):
     assert response == payload
     assert calls.read_text().splitlines() == ["ensure"]
 
-def test_zero_exit_self_declared_fingerprint_is_bound_without_new_flag(tmp_path):
-    payload = legacy_operation_refusal(request_id=source_request_id({**REQUEST, "fiscal_year": 2005}))
+def test_unnegotiated_reply_can_use_a_locally_issued_request_id(tmp_path):
+    payload = legacy_operation_refusal(
+        request_id=source_request_id({**REQUEST, "fiscal_year": 2005}), status="completed",
+    )
     port, calls = fake_owner(tmp_path, payload, exit_code=0, declares_binding=False)
-    with pytest.raises(FilingFetchError) as caught:
-        port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0})
-    assert caught.value.upstream_cause["code"] == "invalid_producer_schema"
+    assert port.ensure(
+        REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0},
+    ) == payload
     assert calls.read_text().splitlines() == ["ensure"]
 
 

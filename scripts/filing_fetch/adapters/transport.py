@@ -37,7 +37,7 @@ from ff_errors import FilingFetchError
 from ff_source_failure import (
     SOURCE_OPERATION_FAILURE_SCHEMA, decode_failure, decode_local_source_reply,
     invalid_result, matches_source_operation, operation_failure_error, source_request_id,
-    stderr_failure_error, uses_source_request_fingerprint, validate_query_failure,
+    stderr_failure_error, validate_query_failure,
 )
 from filing_fetch import _clock
 from filing_fetch.domain.catalog_retry import (
@@ -280,12 +280,10 @@ def _run_company_wiki_json(
     if not isinstance(payload, dict):
         raise FilingFetchError(f"company-wiki {action} response must be an object", stage=action,
             upstream_cause=source_condition(action, "invalid_producer_schema"))
-    if source_request is not None:
-        # Configured binding and self-declared fingerprints must identify
-        # the original request. Older successful DTOs used opaque IDs.
-        bound_result = ("--failure-result-v1" in command
-                        or uses_source_request_fingerprint(payload.get("request_id")))
-        if bound_result and not matches_source_operation(
+    # The configured producer opts into binding. A legacy response can carry a
+    # locally issued request ID, whose spelling does not negotiate a protocol.
+    if source_request is not None and "--failure-result-v1" in command:
+        if not matches_source_operation(
             payload, action=action, expected_request_id=source_request_id(source_request),
         ):
             raise invalid_result(action, returncode)

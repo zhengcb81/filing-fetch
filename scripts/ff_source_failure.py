@@ -62,10 +62,6 @@ def source_request_id(request: dict[str, Any]) -> str:
     return _SOURCE_REQUEST_ID_PREFIX + hashlib.sha256(data).hexdigest()
 
 
-def uses_source_request_fingerprint(value: Any) -> bool:
-    """Recognize the public fingerprint namespace, including a malformed digest."""
-    return isinstance(value, str) and value.startswith(_SOURCE_REQUEST_ID_PREFIX)
-
 
 def matches_source_operation(
     payload: dict[str, Any], *, action: str, expected_request_id: str,
