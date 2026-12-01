@@ -129,7 +129,7 @@ def _render(request: dict, outcome: dict | FilingFetchError) -> dict:
         sys.stdin, sys.stdout = stdin, stdout
         with (
             patch.object(
-                short_filing, "resolve_filing",
+                short_filing, "resolve_prepared_filing",
                 side_effect=outcome if isinstance(outcome, FilingFetchError) else None,
                 return_value=outcome if isinstance(outcome, dict) else None,
             ),

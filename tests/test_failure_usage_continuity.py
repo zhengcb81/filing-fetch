@@ -52,7 +52,7 @@ def gap(dto):
 
 def test_returned_gap_keeps_same_producer_receipt_in_v2():
     dto = diagnostic(complete=False, count=36)
-    handle = ff_operations._pathless_operation_gap(gap(dto), operation="ensure")
+    handle = ff_operations.interpret_pathless_operation(gap(dto), operation="ensure", request={}, company_identity={})
     result = envelope.success_envelope({}, handle, {"status": "not_applicable"}, {"calls": 2, "downloads": 0})
     assert result["filing"].get("acquisition_failure") == dto
     assert result["filing"]["upstream_cause"]["usage_complete"] is False

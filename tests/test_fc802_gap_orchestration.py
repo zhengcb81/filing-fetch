@@ -389,7 +389,7 @@ class Fc802GapTests(unittest.TestCase):
             "gap_plan": {"gap_hash": "c" * 64},
             "resolution": {"status": "missing"},
         }
-        with patch("filing_fetch.cli.short_filing.resolve_filing", return_value=gap):
+        with patch("filing_fetch.cli.short_filing.resolve_prepared_filing", return_value=gap):
             with redirect_stdout(io.StringIO()) as buf:
                 rc = fetch_filing.main(["--config", "x", "--request-file", str(request_file)])
         self.assertEqual(rc, 0)

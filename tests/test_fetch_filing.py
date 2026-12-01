@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
-import os
 import subprocess
 import sys
 import time
@@ -14,6 +13,8 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import call, patch
+
+from pytest import MonkeyPatch
 
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
@@ -110,7 +111,8 @@ class FilingFetchTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             expected = Path(temporary).resolve() / "Projects" / "company-wiki"
             expected.mkdir(parents=True)
-            with patch.dict(os.environ, {"USERPROFILE": temporary}):
+            with MonkeyPatch.context() as environment:
+                environment.setenv("USERPROFILE", temporary)
                 self.assertEqual(load_company_wiki_root(), expected)
 
 
@@ -983,7 +985,7 @@ class FilingFetchTests(unittest.TestCase):
                 )
 
             buffer = StringIO()
-            with patch("filing_fetch.cli.short_filing.resolve_filing", side_effect=_raise):
+            with patch("filing_fetch.cli.short_filing.resolve_prepared_filing", side_effect=_raise):
                 with contextlib.redirect_stdout(buffer):
                     rc = main(["--request-file", str(request_path)])
             self.assertEqual(rc, 2)
@@ -1054,7 +1056,7 @@ class FilingFetchTests(unittest.TestCase):
                 )
 
             buffer = StringIO()
-            with patch("filing_fetch.cli.short_filing.resolve_filing", side_effect=_raise):
+            with patch("filing_fetch.cli.short_filing.resolve_prepared_filing", side_effect=_raise):
                 with contextlib.redirect_stdout(buffer):
                     rc = main(["--debug", "--request-file", str(request_path)])
             self.assertEqual(rc, 2)
@@ -1887,7 +1889,7 @@ class FilingFetchTests(unittest.TestCase):
 
     def test_main_fatal_path_catches_unexpected_errors(self) -> None:
         """Unexpected exceptions in main() must yield exit code 1."""
-        with patch("filing_fetch.cli.short_filing.resolve_filing", side_effect=RuntimeError("boom")):
+        with patch("filing_fetch.cli.short_filing.resolve_prepared_filing", side_effect=RuntimeError("boom")):
             import io as _io
 
             request = json.dumps(self._request())
@@ -2926,16 +2928,23 @@ class FilingFetchTests(unittest.TestCase):
             original_stdin, original_stdout = sys.stdin, sys.stdout
             sys.stdin = _io.StringIO(request)
             sys.stdout = _io.StringIO()
+            now = 100.0
+
+            def advance(seconds):
+                nonlocal now
+                now += seconds
+
             try:
-                with patch("filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(locked)):
-                    with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0), patch(
-                        "filing_fetch._clock.time.sleep"
-                    ):
-                        with patch_filing_clock(side_effect=[100.0, 100.0, 100.0, 100.0, 105.0, 105.0, 108.0],
-                        ):
-                            exit_code = __import__("fetch_filing").main(
-                                ["--config", str(config_path), "--timeout-seconds", "8"]
-                            )
+                with (
+                    patch("filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(locked)),
+                    patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0),
+                    patch("filing_fetch._clock.time.sleep", side_effect=advance) as sleep,
+                    patch_filing_clock(side_effect=lambda: now),
+                ):
+                    exit_code = __import__("fetch_filing").main(
+                        ["--config", str(config_path), "--timeout-seconds", "8"]
+                    )
+                self.assertEqual(sleep.call_args_list, [call(5.0), call(3.0)])
                 output = sys.stdout.getvalue()
             finally:
                 sys.stdin, sys.stdout = original_stdin, original_stdout

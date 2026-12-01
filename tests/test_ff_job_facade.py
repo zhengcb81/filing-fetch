@@ -23,6 +23,8 @@ from threading import Event
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from pytest import MonkeyPatch
+
 from support import patch_filing_clock
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
@@ -617,8 +619,8 @@ def test_job_and_v2_cli_share_one_effective_deadline(tmp_path, capsys) -> None:
     # Observe the real composition boundary, where the deadline and selected
     # owner reach the adapter as each public entry starts its companion stage.
     with patch("filing_fetch.composition.resolve_filing", side_effect=reuse_filing) as filing, \
-            patch("filing_fetch.cli.short_filing.resolve_filing",
-                  new=lambda **kwargs: filing(**kwargs)), \
+            patch("filing_fetch.cli.short_filing.resolve_prepared_filing",
+                  side_effect=reuse_filing) as cli_filing, \
             patch("filing_fetch.composition.EarningsTranscriptsTransport") as companion, \
             patch_filing_clock(return_value=100.0):
         companion.return_value.lookup_exact.return_value = None
@@ -626,7 +628,8 @@ def test_job_and_v2_cli_share_one_effective_deadline(tmp_path, capsys) -> None:
         run_filing(request, config_path=None, timeout_seconds=60, stats={"calls": 0, "downloads": 0})
         assert fetch_filing.main(["--request-file", str(payload), "--timeout-seconds", "60"]) == 0
     assert json.loads(capsys.readouterr().out)["schema_version"] == "2.0"
-    assert [call.kwargs["deadline"] for call in filing.call_args_list] == [105.0, 105.0]
+    assert filing.call_args.kwargs["deadline"] == 105.0
+    assert cli_filing.call_args.kwargs["execution"].deadline == 105.0
     assert companion.call_count == 2
     for call in companion.call_args_list:
         assert call.kwargs == {
@@ -743,9 +746,10 @@ class UnknownReconcileTests(unittest.TestCase):
 
     def test_native_start_is_visible_before_engine_and_binds_known_job(self) -> None:
         out = Path(self._tmp.name) / "observations.jsonl"
-        with patch.dict(os.environ, {"RESEARCH_FEEDBACK_OUT": str(out),
-                                     "RESEARCH_FEEDBACK_RUN_ID": "test-parent",
-                                     "RESEARCH_FEEDBACK_ATTEMPT_ID": "try-1"}):
+        with MonkeyPatch.context() as environment:
+            environment.setenv("RESEARCH_FEEDBACK_OUT", str(out))
+            environment.setenv("RESEARCH_FEEDBACK_RUN_ID", "test-parent")
+            environment.setenv("RESEARCH_FEEDBACK_ATTEMPT_ID", "try-1")
             record = self._crashed_fetch_job()
         rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
         self.assertEqual(len(rows), 1)
@@ -760,10 +764,11 @@ class UnknownReconcileTests(unittest.TestCase):
         for key, sidecar in [("valid", out), ("bad", out.parent)]:
             row, _ = _submit(self.store, kind="filing.acquire", request=_FETCH_REQUEST, key=key)
             envelope = {"status": "source_candidate", "acquisition_observation": _OBS_ZERO}
-            with patch.dict(os.environ, {"RESEARCH_FEEDBACK_OUT": str(sidecar)}), patch(
+            with MonkeyPatch.context() as environment, patch(
                 "ff_job_engines.run_filing",
                 return_value=(envelope, {"calls": 2, "downloads": 0}),
             ):
+                environment.setenv("RESEARCH_FEEDBACK_OUT", str(sidecar))
                 final, executed = run_job(self.store, row["owner_job_id"], config_path=None, timeout_seconds=30)
             self.assertTrue(executed)
             self.assertEqual(final["status"], "succeeded")

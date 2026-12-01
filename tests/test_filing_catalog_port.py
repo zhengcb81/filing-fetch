@@ -224,3 +224,89 @@ def test_exact_local_prepare_uses_the_same_semantic_scope_as_source_query():
     assert first == prepared == last
     assert first["schema_version"] == "2.0" and first["security_id"] == "AMD"
     assert "allow_download" not in first
+
+def test_short_filing_validates_and_routes_one_request_once(tmp_path, monkeypatch):
+    from io import StringIO
+    import json
+    import sys
+
+    import fetch_filing
+    from filing_fetch import composition
+    from filing_fetch.domain import filing_request
+    from test_source_ref_v2_db_query import _identity, _query, _v2_request
+
+    owner_validation = filing_request._validate_v2_request
+    validated_queries = []
+    commands = []
+
+    def count_validations(request):
+        validated_queries.append(request["company_query"])
+        owner_validation(request)
+
+    class LocalCatalog:
+        def identify(self, request, *, deadline, stats):
+            commands.append(("identify", deadline))
+            stats["calls"] += 1
+            return _identity()
+
+        def source_query(self, normalized_request, *, deadline, stats):
+            commands.append(("query", deadline))
+            stats["calls"] += 1
+            return _query()
+
+    monkeypatch.setattr(filing_request, "_validate_v2_request", count_validations)
+    monkeypatch.setattr(composition.catalog, "load_company_wiki_root", lambda **_: tmp_path)
+    monkeypatch.setattr(composition, "WikiCatalogAdapter", lambda root: LocalCatalog())
+    request = _v2_request(intent="reuse_only")
+    request.pop("acquisition_limits")
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(request)))
+    output = StringIO()
+    monkeypatch.setattr(sys, "stdout", output)
+    exit_code = fetch_filing.main(["--jobs-dir", str(tmp_path / "jobs")])
+    assert exit_code == 0, output.getvalue()
+    result = json.loads(output.getvalue())
+    assert result["status"] == "source_candidate" and result["calls"] == 2
+    assert result["downloads"] == 0
+    assert [route for route, _ in commands] == ["identify", "query"]
+    assert commands[0][1] == commands[1][1]
+    assert validated_queries == ["AMD"]
+
+@pytest.mark.parametrize(
+    "malformed",
+    [
+        None,
+        {"outcome": []},
+        {"outcome": "downloaded_new", "download_events": 1.0},
+        {"status": "gap", "outcome": "gap", "download_events": 0.0},
+    ],
+)
+def test_usecase_returns_typed_failure_for_unreadable_acquisition_reply(malformed):
+    from filing_fetch.usecases.resolve import prepare_filing_execution, resolve_filing_with_catalog
+    from test_source_ref_v2_db_query import _identity, _operation_v2, _v2_request
+
+    class MalformedCatalog:
+        def identify(self, request, *, deadline, stats):
+            stats["calls"] += 1
+            return _identity()
+
+        def ensure(self, normalized_request, *, deadline, allow_download, stats):
+            stats["calls"] += 1
+            if malformed is None:
+                return None
+            if malformed.get("status") == "gap":
+                options = {**malformed, "gap_plan": {
+                    "schema_version": "1.0", "gap_hash": "a" * 64,
+                    "request_id": "urn:req:operation-v2",
+                }}
+                return {**_operation_v2(status="gap"), **options}
+            return {**_operation_v2(), **malformed}
+
+    request = _v2_request()
+    execution = prepare_filing_execution(request, source_ref_v2=True)
+    stats = {"calls": 0, "downloads": 0}
+    with pytest.raises(FilingFetchError) as caught:
+        resolve_filing_with_catalog(
+            request=request, port=MalformedCatalog(), execution=execution, stats=stats,
+        )
+    assert caught.value.upstream_cause["code"] == "invalid_producer_schema"
+    assert stats == {"calls": 2, "downloads": 0}

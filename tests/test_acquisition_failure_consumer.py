@@ -190,7 +190,7 @@ def operation_gap(diag=None):
 def test_returned_failure_gap_keeps_status_and_safe_cause_in_public_v2_envelope():
     from ff_v2_envelope import success_envelope
     payload = operation_gap(diagnostic(usage_complete=False))
-    result = ff_operations._pathless_operation_gap(payload, operation="ensure")
+    result = ff_operations.interpret_pathless_operation(payload, operation="ensure", request={}, company_identity={})
     assert result["status"] == "gap"
     expected = dict(schema_version="filing-upstream-cause/1", operation="ensure",
                     code="provider_failed", provider_started=True, usage_complete=False,
@@ -208,7 +208,7 @@ def test_returned_failure_gap_keeps_status_and_safe_cause_in_public_v2_envelope(
                                   {**diagnostic(), "physical_path": "secret"}])
 def test_normal_or_malformed_diagnostic_gap_stays_a_normal_gap(diag):
     from ff_v2_envelope import success_envelope
-    result = ff_operations._pathless_operation_gap(operation_gap(diag), operation="ensure")
+    result = ff_operations.interpret_pathless_operation(operation_gap(diag), operation="ensure", request={}, company_identity={})
     envelope = success_envelope({}, result, {}, {"calls": 2, "downloads": 0})
     assert envelope["status"] == "gap"
     assert "upstream_cause" not in result
@@ -219,7 +219,7 @@ def test_normal_or_malformed_diagnostic_gap_stays_a_normal_gap(diag):
 def test_failure_body_reads_only_top_level_diagnostic_not_nested_gap_data():
     payload = operation_gap()
     payload["gap_plan"]["acquisition_failure"] = diagnostic()
-    result = ff_operations._pathless_operation_gap(payload, operation="ensure")
+    result = ff_operations.interpret_pathless_operation(payload, operation="ensure", request={}, company_identity={})
     assert "upstream_cause" not in result
 
 
@@ -227,7 +227,7 @@ def test_returned_unavailable_attaches_safe_diagnostic_without_retry_upgrade():
     payload = operation_gap(diagnostic(code="canonical_import_failed"))
     payload.update(status="unavailable", outcome=None, gap_plan=None)
     with pytest.raises(fetch_filing.FilingFetchError) as caught:
-        ff_operations._pathless_operation_handle(payload, operation="ensure", request={},
+        ff_operations.interpret_pathless_operation(payload, operation="ensure", request={},
                                                 company_identity={}, stats={"downloads": 0, "calls": 2})
     assert caught.value.code == "upstream_error"
     assert caught.value.upstream_cause["code"] == "canonical_import_failed"
@@ -236,7 +236,7 @@ def test_returned_unavailable_attaches_safe_diagnostic_without_retry_upgrade():
 
 def test_public_gap_serializer_ignores_an_unvalidated_cause():
     from ff_v2_envelope import success_envelope
-    result = ff_operations._pathless_operation_gap(operation_gap(), operation="ensure")
+    result = ff_operations.interpret_pathless_operation(operation_gap(), operation="ensure", request={}, company_identity={})
     result["upstream_cause"] = {"code": "secret"}
     envelope = success_envelope({}, result, {}, {"calls": 2, "downloads": 0})
     assert "upstream_cause" not in envelope["filing"]

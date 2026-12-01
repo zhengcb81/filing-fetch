@@ -135,7 +135,7 @@ def test_operation_accepts_current_closed_local_preparation():
     }
     assert ff_operations._validated_operation(payload, "ensure") == payload
     with pytest.raises(FilingFetchError) as caught:
-        ff_operations._pathless_operation_handle(
+        ff_operations.interpret_pathless_operation(
             payload,
             operation="ensure",
             request=request(),
@@ -156,7 +156,7 @@ def test_ensure_local_read_budget_reaches_existing_local_observation_envelope():
     }
     assert ff_operations._validated_operation(payload, "ensure") == payload
     with pytest.raises(FilingFetchError) as caught:
-        ff_operations._pathless_operation_handle(
+        ff_operations.interpret_pathless_operation(
             payload,
             operation="ensure",
             request=request(),

@@ -221,3 +221,6 @@ Windows 定向组合 60 项通过，见 C:/Temp/s6a/ff-read-owner-pin-green.xml�
 旧 `acquisition-failure/1` 以 `acquisition_usage.cost_usd` 记录原金额。短请求已有正确投影，durable 作业却读取顶层字段。复现的输入原金额 `0.35`，原输出为 `[null, "unknown"]`。用一个纯读取函数统一两处处理。现代 observation 明确未知保持未知，旧不完整用量仍是下界。原已落盘而没有原金额的历史回执保持其真实状态，不做猜测或重跑。
 
 四个本地受控案例通过，分别对比短请求回告、作业原状态和正式冷读。冷读按原 occurrence 查回，原文件逐字节不变，新的供应商请求、下载与成本为零。RED `C:/Temp/s6a/ff-us-red-projection.json`，GREEN `C:/Temp/s6a/ff-us-green.xml` SHA-256 `b880cf21a0042e0ebef09d402deb0e23e52849fd2655e420012bfd550a8ced23`。仍待同版正式组合 CI。
+## 2026-12-01 请求准备与结果解释
+
+短请求合并重复准备，使用同一绝对期限。CWP 公开结果只解释一次；独审的畸形枚举和小数计数已修。Windows 测试回滚整幅环境丢失 Git 空配置的串扰已在最小两例中重现并修复。组合及安装结论见 [本节点回归](review-single-request-ownership.md)。外派回馈为单独工区，当前候选不触碰其文件。等待正式 CI 与合成验收。

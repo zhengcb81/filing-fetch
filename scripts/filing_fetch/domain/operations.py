@@ -157,9 +157,11 @@ def _validated_operation_candidates(
             raise _invalid("company-wiki operation candidates are invalid")
         if type(copy["byte_size"]) is not int or copy["byte_size"] < 0:
             raise _invalid("company-wiki operation candidates are invalid")
-        if copy["publication_status"] not in _OPERATION_CANDIDATE_PUBLICATION_STATUSES:
+        publication_status = copy["publication_status"]
+        if not isinstance(publication_status, str) or publication_status not in _OPERATION_CANDIDATE_PUBLICATION_STATUSES:
             raise _invalid("company-wiki operation candidates are invalid")
-        if copy["exclusion_reason"] not in _OPERATION_CANDIDATE_EXCLUSION_REASONS:
+        exclusion_reason = copy["exclusion_reason"]
+        if not isinstance(exclusion_reason, str) or exclusion_reason not in _OPERATION_CANDIDATE_EXCLUSION_REASONS:
             raise _invalid("company-wiki operation candidates are invalid")
         validated.append(copy)
     return {**payload, "candidates": validated}
@@ -274,14 +276,7 @@ def _local_preparation_observation_from_operation(
     return _local_preparation_observation(payload, local_limits)
 
 
-def _pathless_operation_gap(
-    payload: dict[str, Any],
-    *,
-    operation: str,
-) -> dict[str, Any]:
-    result = _validated_operation(payload, operation)
-    if result["status"] != "gap":
-        raise FilingFetchError("company-wiki operation is not a gap", code="upstream_error")
+def _pathless_operation_gap(result: dict[str, Any], *, operation: str) -> dict[str, Any]:
     plan = result.get("gap_plan")
     if (
         not isinstance(plan, dict)
@@ -293,12 +288,10 @@ def _pathless_operation_gap(
         raise FilingFetchError("company-wiki gap plan is incomplete", code="upstream_error")
     if (
         result.get("outcome") != "gap"
-        or isinstance(result.get("download_events"), bool)
         or result.get("download_events") != 0
     ):
         raise FilingFetchError("company-wiki gap receipt is inconsistent", code="upstream_error")
-    if plan.get("request_id") not in (None, result["request_id"]):
-        raise FilingFetchError("company-wiki gap request binding changed", code="upstream_error")
+
     resolution = {
         "status": "missing",
         "reason": "metadata_only_gap_plan",
@@ -384,30 +377,40 @@ def _source_operation_refusal(
     )
 
 
-def _pathless_operation_handle(
+def interpret_pathless_operation(
     payload: dict[str, Any],
     *,
     operation: str,
     request: dict[str, Any],
     company_identity: dict[str, Any],
     source_identity: dict[str, Any] | None = None,
-    stats: dict[str, int] | None,
+    stats: dict[str, int] | None = None,
 ) -> dict[str, Any]:
+    """Interpret one catalog reply without issuing another acquisition."""
     result = _validated_operation(payload, operation)
-    if result["status"] != "completed":
+    if result["status"] not in {"completed", "gap"}:
         raise _source_operation_refusal(result, operation)
-    outcome = result.get("outcome")
+
+    def invalid_receipt(message: str) -> FilingFetchError:
+        return FilingFetchError(
+            message,
+            code="upstream_error",
+            upstream_cause=source_condition(operation, "invalid_producer_schema"),
+        )
+
     events = result.get("download_events")
-    if outcome not in {"reused_existing", "reused_after_discovery", "downloaded_new"}:
-        raise FilingFetchError("company-wiki operation outcome is invalid", code="upstream_error")
-    if isinstance(events, bool) or events not in (0, 1):
-        raise FilingFetchError(
-            "company-wiki operation download_events is invalid", code="upstream_error"
-        )
+    if type(events) is not int or events not in (0, 1):
+        raise invalid_receipt("company-wiki operation download_events is invalid")
+    if result["status"] == "gap":
+        gap = _pathless_operation_gap(result, operation=operation)
+        if stats is not None:
+            stats["downloads"] = 0
+        return gap
+    outcome = result.get("outcome")
+    if not isinstance(outcome, str) or outcome not in {"reused_existing", "reused_after_discovery", "downloaded_new"}:
+        raise invalid_receipt("company-wiki operation outcome is invalid")
     if (outcome == "downloaded_new") != (events == 1):
-        raise FilingFetchError(
-            "company-wiki operation download receipt is inconsistent", code="upstream_error"
-        )
+        raise invalid_receipt("company-wiki operation download receipt is inconsistent")
 
     handle = validate_source_candidate(
         result.get("candidate"), result.get("source_ref"), request_id=result["request_id"],
