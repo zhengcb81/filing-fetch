@@ -1,0 +1,53 @@
+# Progress: s6-p3-07-feedback-publication-owner (P3-07C)
+
+PLAN_ID=s6-p3-07-feedback-publication-owner · PWF_PLAN_ROOT=docs/plans
+工区 `C:/Temp/s6a/ff-fb3` · 分支 `codex/s6-p3-ff-feedback-contract-owners` · 基线 `36671df2f07235f40ed200b772e0e0c18d3d7654`
+
+测试命令前缀：
+`COMPANY_WIKI_REPO=C:/Temp/s6a/ff-fb3-cwp PYTHONPYCACHEPREFIX=C:/Temp/s6a/ffb-pyc PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider`
+
+## 2026-12-01
+
+### 第一步：旧代码隔离故障注入 — 完成
+- 探针（evidence/probe.py + probe_child.py，-I 子进程逐例隔离，真实文件故障零 mock）：
+  - A1 双组件同时失败：旧码仅 1 条 `feedback publication` 告警，`runtime log`
+    被单槽 note 覆盖；offered=False；两目的地文件原样未动。
+  - A2 仅日志失败 / A3 仅投递失败：旧码各 1 条、组件正确（保持）。
+  - A4 备用成功+重复投递：旧码 0 告警、第二次调用零文件增量（保持）。
+  - A5 frozen 包两类原因（PermissionError + FileExistsError）：旧码仅报
+    `feedback detail`，投递腿 FileExistsError 与"未送达"事实被丢弃。
+- 证据：`evidence/old-code-observations.json`（含每例真实异常类、告警顺序、
+  终态清单）。
+
+### RED 旧版故障用例 — 完成
+- `tests/test_ff_feedback_publication_owner.py`：3 failed（A1 双组件可见、
+  A5 两类原因可见、按坐标去重吞异类）/ 5 passed（保持性）。
+- XML `C:/Temp/s6a/ff-fb3-p3c/red.xml`。
+
+### 拆分与多失败可见改造 — 完成（形态：平铺 owner）
+- 首选 adapters 包内选址被两个实测约束否决（详见 findings 拆分与循环导入）：
+  既有环 + 纯导入钉住用例；33 例回归批复现后改为平铺。
+- `ff_runtime_feedback.py` 527 → 94 行；`ff_feedback_diagnostic.py` 148、
+  `ff_feedback_delivery.py` 267、`ff_feedback_cli.py` 182。
+- 行为变化（新契约）：组件 × 坐标 × 原因类三元组去重；故障顺序出告警；
+  日志逐根收集真实原因（落点语义不变）；投递腿在组件最终失败时各原因可见、
+  备用成功保持静默；publish 外层异常路径不再吞掉已收集告警。
+- ruff（6 文件）与 mypy（4 owner 文件）全部通过。
+
+### GREEN 回归 — 进行中
+- 本卡 8/8 + packet_owner 1/1 通过；flat 后全量回馈回归批跑批中
+  （C:/Temp/s6a/ff-fb3-p3c/flat-*.log）。
+
+### 边界与 wheel — 完成
+- 已更新既有断言：`test_unavailable_feedback_outboxes_warn_without_changing_job_protocol`
+  （1 条 → detail+publication 各一条；主目的保留）。
+- 边界扫描：architecture 39 / isolation 28 / ci 15 / complexity 9 /
+  usage-continuity 19 / acquisition-consumer 77 全过。
+- wheel：见 `evidence/wheel-verification.md`（仓外补丁副本实证含齐；
+  仓内 pyproject 补丁待总控）。
+- 新码探针重放（`evidence/new-code-observations.json`）：A1 双告警按故障
+  顺序、A5 双告警（publication→detail）、A4 仍零告警零重投——与 RED 对照
+  逐例成立。
+
+### 独立复审 — 进行中
+- 复审 agent 已启动（冻结源码 + 真实行为复验），报告后修复发现。
