@@ -15,6 +15,7 @@ from filing_fetch.adapters.catalog import WikiCatalogAdapter
 from filing_fetch.domain.stats import _normalize_stats
 from filing_fetch.usecases.complete import complete_with_transcript
 from filing_fetch.usecases.resolve import (
+    FilingExecution,
     identify_with_catalog,
     prepare_filing_execution,
     resolve_filing_with_catalog,
@@ -121,6 +122,23 @@ def resolve_filing(
         request, allow_download=allow_download, timeout_seconds=timeout_seconds,
         source_ref_v2=source_ref_v2, deadline=deadline, catalog_only=catalog_only,
     )
+    return resolve_prepared_filing(
+        request=request, execution=execution, stats=stats, company_wiki_root=company_wiki_root,
+        config_path=config_path, request_context=request_context, context_out=context_out,
+    )
+
+
+def resolve_prepared_filing(
+    *,
+    request: dict[str, Any],
+    execution: FilingExecution,
+    stats: dict[str, int],
+    company_wiki_root: WikiEndpoint | None = None,
+    config_path: Path | None = None,
+    request_context: RequestContext | None = None,
+    context_out: dict[str, RequestContext] | None = None,
+) -> dict[str, Any]:
+    """Compose the catalog around the request and its already prepared execution."""
     if request_context is not None:
         root = request_context.connection
     else:

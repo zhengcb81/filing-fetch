@@ -118,7 +118,7 @@ def test_legacy_error_strings_are_never_parsed_into_a_typed_diagnostic(monkeypat
     assert exc.request_diagnostic is None
     def fail(**kwargs):
         raise exc
-    monkeypatch.setattr(short_filing, "resolve_filing", fail)
+    monkeypatch.setattr(short_filing, "resolve_prepared_filing", fail)
     monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(request())))
     output = StringIO()
     monkeypatch.setattr(sys, "stdout", output)
@@ -162,7 +162,7 @@ def test_diagnostic_input_is_copied_and_revalidated_before_serialization(monkeyp
     exc.request_diagnostic["field_path"] = "SECRET"
     def fail(**kwargs):
         raise exc
-    monkeypatch.setattr(short_filing, "resolve_filing", fail)
+    monkeypatch.setattr(short_filing, "resolve_prepared_filing", fail)
     monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(request())))
     output = StringIO()
     monkeypatch.setattr(sys, "stdout", output)

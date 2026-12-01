@@ -30,10 +30,7 @@ from filing_fetch.domain.identity import (
     _resolved_source_identity,
     _same_issuer_identity,
 )
-from filing_fetch.domain.operations import (
-    _pathless_operation_gap,
-    _pathless_operation_handle,
-)
+from filing_fetch.domain.operations import interpret_pathless_operation
 from filing_fetch.domain.requests import (
     _download_intent,
     _use_source_query,
@@ -157,24 +154,14 @@ def _resolve_source_ref_v2(
         normalized_request=normalized_request, deadline=deadline, stats=stats, allow_download=allow_download,
     )
 
-    if payload.get("status") != "gap":
-        return _pathless_operation_handle(
-            payload,
-            operation="ensure",
-            request=request,
-            company_identity=company_identity,
-            source_identity=source_identity,
-            stats=stats,
-        )
-
-    # V2 emits the exact CWP gap as a pathless result. All versions use
-    # one ensure transaction; a producer GAP is never a second download.
-    # The request's byte/time/fee ceilings are already on this ensure argv;
-    # a gap the producer still reports is returned as the honest gap, never
-    # rewritten into a capture that did not happen.
-    gap_result = _pathless_operation_gap(payload, operation="ensure")
-    stats["downloads"] = 0
-    return gap_result
+    return interpret_pathless_operation(
+        payload,
+        operation="ensure",
+        request=request,
+        company_identity=company_identity,
+        source_identity=source_identity,
+        stats=stats,
+    )
 
 
 @dataclass(frozen=True, slots=True)

@@ -68,7 +68,7 @@ class TestC1OperationContract:
     def test_ambiguous_operation_mounts_validated_candidates(self):
         payload = _operation_with_candidates(status="ambiguous", reason="multiple_candidates")
         with pytest.raises(FilingFetchError) as caught:
-            ff_operations._pathless_operation_handle(
+            ff_operations.interpret_pathless_operation(
                 payload, operation="ensure", request=_request(),
                 company_identity={}, stats={"calls": 0, "downloads": 0},
             )
@@ -81,7 +81,7 @@ class TestC1OperationContract:
         payload = _operation_with_candidates(
             status="not_found", reason="published_date_unknown")
         with pytest.raises(FilingFetchError) as caught:
-            ff_operations._pathless_operation_handle(
+            ff_operations.interpret_pathless_operation(
                 payload, operation="ensure", request=_request(),
                 company_identity={}, stats={"calls": 0, "downloads": 0},
             )
@@ -92,7 +92,7 @@ class TestC1OperationContract:
         payload = _operation_v2(status="not_found", outcome=None)
         assert ff_operations._validated_operation(payload, "ensure") == payload
         with pytest.raises(FilingFetchError) as caught:
-            ff_operations._pathless_operation_handle(
+            ff_operations.interpret_pathless_operation(
                 payload, operation="ensure", request=_request(),
                 company_identity={}, stats={"calls": 0, "downloads": 0},
             )
@@ -134,6 +134,8 @@ class TestC1OperationContract:
             {"exclusion_reason": "published_date_mismatch"},  # outside the closed set
             {"publication_status": "pending"},
             {"publication_status": None},
+            {"publication_status": []},
+            {"exclusion_reason": {}},
             {"content_sha256": "not-hex"},
             {"content_sha256": None},
             {"content_sha256": "A" * 64},  # uppercase hex is not the closed shape
@@ -300,7 +302,7 @@ class TestC2V2ErrorEnvelope:
                 candidates=list(_IDENTITY_CANDIDATES),
             )
 
-        monkeypatch.setattr(short_filing, "resolve_filing", boom)
+        monkeypatch.setattr(short_filing, "resolve_prepared_filing", boom)
         monkeypatch.setattr(
             "sys.stdin", io.StringIO(json.dumps(_v2_cli_request())),
         )
@@ -318,7 +320,7 @@ class TestC2V2ErrorEnvelope:
                 candidates=[_candidate(1), _candidate(2)],
             )
 
-        monkeypatch.setattr(short_filing, "resolve_filing", boom)
+        monkeypatch.setattr(short_filing, "resolve_prepared_filing", boom)
         monkeypatch.setattr(
             "sys.stdin", io.StringIO(json.dumps(_v2_cli_request())),
         )
@@ -333,7 +335,7 @@ class TestC2V2ErrorEnvelope:
         def boom(**kwargs):
             raise FilingFetchError("company-wiki ensure not_found", code="not_found")
 
-        monkeypatch.setattr(short_filing, "resolve_filing", boom)
+        monkeypatch.setattr(short_filing, "resolve_prepared_filing", boom)
         monkeypatch.setattr(
             "sys.stdin", io.StringIO(json.dumps(_v2_cli_request())),
         )
@@ -538,7 +540,7 @@ class TestFF1ChainAcceptance:
 
     def _raised(self, payload):
         with pytest.raises(FilingFetchError) as caught:
-            ff_operations._pathless_operation_handle(
+            ff_operations.interpret_pathless_operation(
                 payload, operation="ensure", request=_request(),
                 company_identity={}, stats={"calls": 0, "downloads": 0},
             )

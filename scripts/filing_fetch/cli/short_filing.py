@@ -23,15 +23,12 @@ from ff_run_input import read_request_bytes
 from ff_runtime_feedback import OwnerArgumentParser, cli_failure, observed_cli
 from ff_runtime_log import redact_text
 from ff_v2_envelope import error_envelope
-from filing_fetch import _clock
-from filing_fetch.composition import complete_filing_v2, resolve_filing
-from filing_fetch.domain.deadlines import filing_operation_deadline
+from filing_fetch.composition import complete_filing_v2, resolve_prepared_filing
 from filing_fetch.domain.filing_protocol import (
     FILING_RESPONSE_SCHEMA_VERSION,
     FILING_V2_REQUEST_SCHEMA_VERSION,
 )
-from filing_fetch.domain.filing_request import validate_request
-from filing_fetch.domain.requests import _download_intent
+from filing_fetch.usecases.resolve import prepare_filing_execution
 
 
 @observed_cli("short-filing", version=SHORT.fingerprint)
@@ -147,33 +144,30 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
             raise FilingFetchError("request must be a JSON object", code="request_error")
         request = parsed
         v2_response = request.get("schema_version") == FILING_V2_REQUEST_SCHEMA_VERSION
-        if v2_response:
-            validate_request(request)
-        stats = {"calls": 0, "downloads": 0}
-        deadline = (filing_operation_deadline(request, timeout_seconds=args.timeout_seconds)
-                    if v2_response else _clock.time.monotonic() + args.timeout_seconds)
-        # One derivation point: v2 declares the intent in the request itself
-        # (the --allow-download flag only ever applies to v1 requests).
-        allow_download = _download_intent(request, None if v2_response else args.allow_download)
+        if not v2_response:
+            stats = {"calls": 0, "downloads": 0}
+        execution = prepare_filing_execution(
+            request,
+            allow_download=None if v2_response else args.allow_download,
+            timeout_seconds=args.timeout_seconds,
+            source_ref_v2=args.source_ref_v2 or v2_response,
+        )
+        allow_download = execution.allow_download
+        if stats is None:
+            stats = {"calls": 0, "downloads": 0}
         resolved_context: dict[str, RequestContext] = {}
         if observation is not None:
             observation.dispatching()
-        handle = resolve_filing(
+        handle = resolve_prepared_filing(
             request=request,
+            execution=execution,
             config_path=args.config,
             context_out=resolved_context,
-            allow_download=allow_download,
-            timeout_seconds=args.timeout_seconds,
-            pause_worker=not args.no_pause_worker,
-            worker_graceful_timeout_seconds=args.worker_graceful_timeout_seconds,
-            worker_resume_wait_seconds=args.worker_resume_wait_seconds,
             stats=stats,
-            source_ref_v2=(args.source_ref_v2 or v2_response),
-            deadline=deadline,
         )
         if v2_response:
             output = complete_filing_v2(
-                request=request, handle=handle, config_path=args.config, deadline=deadline,
+                request=request, handle=handle, config_path=args.config, deadline=execution.deadline,
                 stats=stats, request_context=resolved_context.get("context"),
             )
         elif isinstance(handle, dict) and handle.get("status") == "gap":

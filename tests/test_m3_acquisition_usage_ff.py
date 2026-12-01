@@ -119,7 +119,7 @@ class TestValidatedObservation:
 class TestEnvelopeProjection:
     def test_gap_envelope_keeps_observation_alongside_receipt(self):
         dto, obs = diagnostic(), observation(outcome="gap_plan")
-        handle = ff_operations._pathless_operation_gap(gap_payload(dto, obs), operation="ensure")
+        handle = ff_operations.interpret_pathless_operation(gap_payload(dto, obs), operation="ensure", request={}, company_identity={})
         assert handle["acquisition_observation"] == obs
         result = envelope.success_envelope({}, handle, {"status": "not_applicable"},
                                            {"calls": 2, "downloads": 0})
@@ -128,7 +128,7 @@ class TestEnvelopeProjection:
 
     def test_source_candidate_envelope_keeps_observation(self):
         obs = observation()
-        handle = ff_operations._pathless_operation_handle(
+        handle = ff_operations.interpret_pathless_operation(
             completed_payload(obs), operation="ensure", request=REQUEST,
             company_identity=IDENTITY, stats={"calls": 0, "downloads": 0})
         assert handle["acquisition_observation"] == obs
@@ -138,7 +138,7 @@ class TestEnvelopeProjection:
         assert result["filing"]["download_events"] == 1
 
     def test_absent_observation_adds_no_key(self):
-        handle = ff_operations._pathless_operation_handle(
+        handle = ff_operations.interpret_pathless_operation(
             completed_payload(None), operation="ensure", request=REQUEST,
             company_identity=IDENTITY, stats={"calls": 0, "downloads": 0})
         result = envelope.success_envelope(REQUEST, handle, {"status": "not_requested"},
@@ -157,7 +157,7 @@ class TestEnvelopeProjection:
 
     def test_malformed_observation_never_rides_the_envelope(self):
         obs = observation(cost_usd="Infinity")
-        handle = ff_operations._pathless_operation_gap(gap_payload(None, obs), operation="ensure")
+        handle = ff_operations.interpret_pathless_operation(gap_payload(None, obs), operation="ensure", request={}, company_identity={})
         assert "acquisition_observation" not in handle
         result = envelope.success_envelope({}, handle, {"status": "not_applicable"},
                                            {"calls": 2, "downloads": 0})
