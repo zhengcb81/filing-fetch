@@ -2,7 +2,8 @@
 
 Lane card: `C:/Temp/s6a/cwp-s6-state/docs/plans/ecosystem-quality-audit-2026-11-27/harness_lanes/p3-07c-ff-feedback-publication-owner.md`
 工作区 `C:/Temp/s6a/ff-fb3` · 分支 `codex/s6-p3-ff-feedback-contract-owners` · 开工基线 `36671df2f07235f40ed200b772e0e0c18d3d7654`
-交付 HEAD：（提交后回填）· 树内容与复审所验冻结源码一致
+交付 HEAD `0591dd16f25c1782fc555ff07c59253f7a0c8d46`（复审所验冻结源码 + Minor
+顺序修复后的工作树 == 提交树；Minor 修复后复验批次 postfix-*.log 全绿）。
 
 ## 1. 交付内容
 
