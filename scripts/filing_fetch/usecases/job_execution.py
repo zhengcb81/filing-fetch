@@ -222,6 +222,9 @@ def _land_terminal(
     observation = NO_PROVIDER if spend_intent == "reuse_only" else (observation or {})
     started = observation.get("provider_started")
     complete = observation.get("usage_complete")
+    if started is False and downloads > 0:
+        started = None
+        complete = False
     receipt_complete = type(started) is bool and complete is True
     phase_reached = True if started is True or downloads > 0 else (
         False if receipt_complete else None

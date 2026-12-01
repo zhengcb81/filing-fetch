@@ -7,13 +7,18 @@ only the small producer error shape (no matches or candidates) is admissible.
 
 from __future__ import annotations
 
-from decimal import Decimal
 import hashlib
 import json
 from typing import Any
 
 from ff_errors import FilingFetchError
-from ff_provider_cause import condition_cause, diagnose_producer_failure, source_condition
+from ff_operation_usage import contradicts_no_provider_start
+from ff_provider_cause import (
+    condition_cause,
+    diagnose_producer_failure,
+    diagnose_stderr_observation,
+    source_condition,
+)
 from ff_pathless_payload import contains_physical_field
 
 _REQUEST_FIELDS = (
@@ -88,8 +93,33 @@ def operation_failure_error(
     machine = {name: payload.get(name) for name in (
         "error_type", "acquisition_failure", "acquisition_observation",
     )}
-    code, cause, receipt, observation = diagnose_producer_failure(action, machine)
-    if cause["retry_scope"] != "none" and not _proved_no_provider_start(receipt, observation):
+    return _operation_failure(
+        action, returncode, *diagnose_producer_failure(action, machine),
+    )
+
+
+def stderr_failure_error(
+    stderr: bytes, *, action: str, returncode: int | None,
+) -> FilingFetchError:
+    """Decode the legacy fallback with the same retry rule as a bound result."""
+    return _operation_failure(
+        action, returncode,
+        *diagnose_stderr_observation(action, stderr.decode("utf-8", errors="replace").strip()),
+    )
+
+
+def _operation_failure(
+    action: str,
+    returncode: int | None,
+    code: str,
+    cause: dict[str, Any],
+    receipt: dict[str, Any] | None,
+    observation: dict[str, Any] | None,
+) -> FilingFetchError:
+    # Local catalog actions can retry locks. Acquiring actions can incur
+    # spend before a lock failure is reported, regardless of wire format.
+    if (action in {"ensure", "close-gap"} and cause["retry_scope"] != "none"
+            and not _proved_no_provider_start(receipt, observation)):
         code = "fatal"
         cause["retry_scope"] = "none"
     return FilingFetchError(
@@ -100,16 +130,9 @@ def operation_failure_error(
 
 
 def _proved_no_provider_start(receipt: dict[str, Any] | None, observation: dict[str, Any] | None) -> bool:
+    if contradicts_no_provider_start(observation, receipt):
+        return False
     known = tuple(value for value in (receipt, observation) if value is not None)
-    if any(value["provider_started"] is True for value in known):
-        return False
-    usage = receipt["acquisition_usage"] if receipt is not None else None
-    if usage and (usage["response_bytes"] != 0 or Decimal(usage["cost_usd"]) != 0):
-        return False
-    if observation and any(observation[name] for name in ("wire_body_bytes", "entity_body_bytes", "http_exchanges")):
-        return False
-    if observation and observation["cost_usd"] is not None and Decimal(observation["cost_usd"]) != 0:
-        return False
     return any(value["provider_started"] is False and value["usage_complete"] is True for value in known)
 
 
