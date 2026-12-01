@@ -49,5 +49,14 @@ PLAN_ID=s6-p3-07-feedback-publication-owner · PWF_PLAN_ROOT=docs/plans
   顺序、A5 双告警（publication→detail）、A4 仍零告警零重投——与 RED 对照
   逐例成立。
 
-### 独立复审 — 进行中
-- 复审 agent 已启动（冻结源码 + 真实行为复验），报告后修复发现。
+### 独立复审 — 完成（PASS-with-findings）
+- Major 1 条（wheel pyproject 缺口）→ 总控待办（补丁+实证已备）；
+  Minor 1 条（非 frozen 重试角落告警顺序）→ 已修并复验
+  （postfix-*.log：publication_owner 8 / ordinary 35 / runtime_lifecycle 21 /
+  s6_p2 26 全绿，ruff/mypy 过）。
+
+### 卡面清查补充 — 完成
+- 逐项对照发现两处验收覆盖缺口并补齐：独立目的地内容专测 +
+  原公开命令双组件同时失败用例（本卡测试 8 → 10 例全绿）。
+- 复验 audit-*.log：ordinary 35 / packet_owner 1 / p2 26 全绿。
+- 交接 §7 记录清查结论；构建产物 build/ 与 egg-info 已删除。

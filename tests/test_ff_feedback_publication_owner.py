@@ -212,6 +212,71 @@ def test_detail_loss_after_fallback_delivery_alarms_once_and_business_continues(
     assert override.read_bytes() == b"blocked-destination"
 
 
+def test_each_destination_holds_its_own_independent_content(tmp_path, capsys):
+    override = tmp_path / "override"
+    override.mkdir()
+    native = tmp_path / "native"
+    native.mkdir()
+
+    assert publish([deviation_row(run_id="first-original")], jobs_dir=native, detail=real_detail(tmp_path),
+                   diagnostics=CliDiagnostics("probe", (), "ff-cli/1"),
+                   routing=FeedbackRouting(override=override))
+    assert capsys.readouterr().err == ""
+    # The primary inbox holds packet and journal; the native root stays untouched.
+    override_packet, = override.glob("feedback-*.jsonl")
+    assert [json.loads(line)["run_id"] for line in override_packet.read_text(encoding="ascii").splitlines()] == [
+        "first-original",
+    ]
+    override_row, = [json.loads(line) for line in
+                     (override / "logs" / "runtime-errors.jsonl").read_text(encoding="ascii").splitlines()]
+    assert override_row["run_id"] == "first-original"
+    assert not list(native.glob("observations/feedback-*")) and not (native / "logs").exists()
+
+    # Without a configured primary inbox the native root takes its own delivery.
+    assert publish([deviation_row(run_id="second-original")], jobs_dir=native, detail=real_detail(tmp_path),
+                   diagnostics=CliDiagnostics("probe", (), "ff-cli/1"),
+                   routing=FeedbackRouting())
+    assert capsys.readouterr().err == ""
+    native_packet, = (native / "observations").glob("feedback-*.jsonl")
+    assert [json.loads(line)["run_id"] for line in native_packet.read_text(encoding="ascii").splitlines()] == [
+        "second-original",
+    ]
+    native_row, = [json.loads(line) for line in
+                   (native / "logs" / "runtime-errors.jsonl").read_text(encoding="ascii").splitlines()]
+    assert native_row["run_id"] == "second-original"
+    # The two destinations never mix content: the primary keeps only the first
+    # occurrence, the native root only the second.
+    assert override_packet.read_text(encoding="ascii").count('"first-original"') >= 1
+    assert "second-original" not in override_packet.read_text(encoding="ascii")
+    assert native_packet.read_text(encoding="ascii").count('"second-original"') >= 1
+    assert "first-original" not in native_packet.read_text(encoding="ascii")
+
+
+def test_public_command_reports_both_sink_failures_at_the_public_entry(tmp_path):
+    jobs = tmp_path / "jobs"
+    jobs.mkdir()
+    block_as_file(jobs / "logs")
+    block_as_file(jobs / "observations")
+    override = block_as_file(tmp_path / "override")
+    clean = {key: value for key, value in os.environ.items() if not key.startswith("RESEARCH_FEEDBACK_")}
+
+    result = subprocess.run(
+        [sys.executable, "-B", "-X", "utf8", str(SCRIPTS / "ff_job.py"), "--jobs-dir", str(jobs), "submit"],
+        input="[]", capture_output=True, text=True, encoding="utf-8", cwd=tmp_path, timeout=60,
+        env={**clean, "RESEARCH_FEEDBACK_DIR": str(override)},
+    )
+
+    assert result.returncode == 2
+    assert json.loads(result.stdout)["error"]["code"] == "request_error"
+    # Fault order through the public entry: journal first, then packet delivery.
+    assert alarm_components(result.stderr) == ["runtime log", "feedback publication"]
+    assert all("(FileExistsError)" in line for line in alarms(result.stderr))
+    assert str(tmp_path) not in result.stderr and "blocked-destination" not in result.stderr
+    assert override.read_bytes() == b"blocked-destination"
+    assert (jobs / "observations").read_bytes() == b"blocked-destination"
+    assert not (jobs / "jobs").exists()  # No F4 work is created by the optional layer.
+
+
 def test_same_failure_is_deduped_but_each_new_class_stays_visible(tmp_path, capsys):
     diagnostics = CliDiagnostics("probe", (), "ff-cli/1")
     scope = {"run_id": "dedup-scope", "attempt_id": "1", "step_id": "probe/step"}

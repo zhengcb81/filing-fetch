@@ -4,6 +4,7 @@ Lane card: `C:/Temp/s6a/cwp-s6-state/docs/plans/ecosystem-quality-audit-2026-11-
 工作区 `C:/Temp/s6a/ff-fb3` · 分支 `codex/s6-p3-ff-feedback-contract-owners` · 开工基线 `36671df2f07235f40ed200b772e0e0c18d3d7654`
 交付 HEAD `0591dd16f25c1782fc555ff07c59253f7a0c8d46`（复审所验冻结源码 + Minor
 顺序修复后的工作树 == 提交树；Minor 修复后复验批次 postfix-*.log 全绿）。
+分支 tip 见 §7 清查补充提交（内容提交为 0591dd1，tip 为其后的文档/清查提交）。
 
 ## 1. 交付内容
 
@@ -114,3 +115,21 @@ Lane card: `C:/Temp/s6a/cwp-s6-state/docs/plans/ecosystem-quality-audit-2026-11-
 2. 决定是否懒化 `filing_fetch/adapters/__init__.py`（接口见 §2.1）；
    懒化后可把三个 owner 移入包内并改壳转发表。
 3. 合成与正式发布、Phase 3 最终汇总（卡面总控范围）。
+
+## 7. 卡面清查补充（逐项对照后的修复，2026-12-01）
+
+对照卡面清查发现两处验收覆盖缺口，已补（同工作树，随后提交）：
+- **独立目的地内容**：新增
+  `test_each_destination_holds_its_own_independent_content`——主根健康时
+  包+日志落主根、native 零串写；无主根配置时 native 自立投递；两目的地
+  内容按原坐标互不混淆。
+- **原公开命令下的双组件同时失败**：新增
+  `test_public_command_reports_both_sink_failures_at_the_public_entry`
+  （ff_job CLI + 三个真实阻断根 → 两条告警按故障顺序、业务 envelope 不变、
+  脱敏、零 F4 工作）。
+- 本卡测试 8 → 10 例全绿；ordinary 35 / packet_owner 1 / p2 26 复验全绿
+  （audit-*.log）。
+- 其余逐项对照（写入范围、35 个旧公开名转发、三情形裁决、F4 边界、保持
+  项、RED/GREEN、边界扫描、独审、提交、交接六要素）均已有交付物对应；
+  "确认被拆出模块在同版 wheel"按 §2.2 由总控补丁后闭环（仓内 pyproject
+  不可写，缺口已实证 + 仓外补丁副本已实证包含）。
