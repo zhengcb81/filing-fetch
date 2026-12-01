@@ -13,3 +13,12 @@ FF 的短请求与持久作业看的是同一个 CWP 原操作。旧代码归一
 - 最终定向 17 项和 11 个子用例通过，包含旧目录锁、SQLite busy/超时、旧 stderr、结构化 stdout、HTTP 明细及持久化作业恢复。绿测 ff-job-final-focus.xml，SHA-256 a57ab3ad6d8964ea82910ba797c4d3d2a19887ab24684fadc1c01a81ff052e4d。
 - 独审分别核对原作业扣费、旧协议 fallback、无交换计数但有 HTTP 的情形，并在收敛后复核。所有请求来自本地替身，真实下载和费用均为零。
 - 合并前完整覆盖仍由正式 CI 验证。本机包含更广范围和新建环境的一次组合运行达到宿主限时，未计为完成。P3-07 的整卡安装和迁移出口仍开放。
+
+
+## 双平台 CI 首轮发现的协议问题
+
+保留源端机器错误码，另用可信原证据决定能否再执行。标签 catalog_busy、catalog_locked、worker_paused 仍可定位原故障。旧短报文只有标签时缺少重试证据。真实原回执明确未启动后，原目录超时和等待逻辑仍按当前剩余时间执行。
+
+CWP 的计量 owner 在任何实际 provider response bytes 大于零时都会标记 provider_started。合成的本地损坏夹具原配置填写了 8,192 个 provider bytes 和 provider_started=false。本地损坏仍由原入口触发。将夹具的计量改为零个 provider bytes，继续要求零下载、完整留痕和已知费用。真实矛盾值继续保留在独立红绿对照中。
+
+修正后的定向合同、真实子进程、短请求回告和持久作业共 129 项及 11 个子用例通过。JUnit ff-ci19-green.xml SHA-256 74826f2fa537efc62ced48a9f7481c1b8f5a31a5039b7e1357ef25ebb61b3e45.

@@ -355,7 +355,7 @@ def run_catalog_request(
                 **({"source_request": source_request} if source_request is not None else {}),
             )
         except FilingFetchError as exc:
-            if not catalog_contention(exc.code):
+            if not exc.retryable or not catalog_contention(exc.code):
                 raise
             last_cause = exc.upstream_cause
             remaining = deadline - _clock.time.monotonic()

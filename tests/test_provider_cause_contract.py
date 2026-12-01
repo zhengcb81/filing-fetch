@@ -28,7 +28,7 @@ sys.path.insert(0, str(SKILL_ROOT / "tests"))
 from filing_fetch.adapters.transport import run_catalog_request  # noqa: E402
 from fetch_filing import FilingFetchError  # noqa: E402
 from filing_fetch.adapters.transport import _run_company_wiki_json  # noqa: E402
-from support import bounded_response, patch_filing_clock  # noqa: E402
+from support import bounded_response, no_provider_observation, patch_filing_clock  # noqa: E402
 import ff_process_transport as ff_process_transport  # noqa: E402
 
 
@@ -92,33 +92,27 @@ def _raise_through_runner(
 # ---------------------------------------------------------------------------
 
 NAMED_CAUSES = [
-    # (stderr error_type, FF error code, cause code, retry scope, retryable)
-    ("legacy_evidence_archived", "fatal", "legacy_evidence_archived", "none", False),
-    ("maintenance_operation_retired", "fatal", "maintenance_operation_retired", "none", False),
-    ("catalog_locked", "catalog_locked", "catalog_locked", "catalog_contention", True),
-    ("catalog_busy", "catalog_busy", "catalog_busy", "catalog_contention", True),
-    ("db_timeout", "db_timeout", "db_timeout", "catalog_contention", True),
-    ("worker_paused", "worker_paused", "worker_paused", "caller_decision", True),
-    ("fatal", "fatal", "fatal", "none", False),
-    # N-1 legacy class-name emission keeps its limited mapping.
-    ("CatalogOperationLockedError", "catalog_locked", "catalog_locked", "catalog_contention", True),
-    (
-        "RuntimeError",
-        "worker_paused",
-        "worker_paused",
-        "caller_decision",
-        True,
-    ),
+    # (stderr error_type, FF error code, cause code)
+    ("legacy_evidence_archived", "fatal", "legacy_evidence_archived"),
+    ("maintenance_operation_retired", "fatal", "maintenance_operation_retired"),
+    ("catalog_locked", "catalog_locked", "catalog_locked"),
+    ("catalog_busy", "catalog_busy", "catalog_busy"),
+    ("db_timeout", "db_timeout", "db_timeout"),
+    ("worker_paused", "worker_paused", "worker_paused"),
+    ("fatal", "fatal", "fatal"),
+    ("CatalogOperationLockedError", "catalog_locked", "catalog_locked"),
+    ("RuntimeError", "worker_paused", "worker_paused"),
 ]
 
 
+
 @pytest.mark.parametrize(
-    "error_type,ff_code,cause_code,scope,retryable",
+    "error_type,ff_code,cause_code",
     NAMED_CAUSES,
     ids=[row[0] if row[0] != "RuntimeError" else "RuntimeError+paused" for row in NAMED_CAUSES],
 )
 def test_named_machine_cause_survives_the_failure_envelope(
-    error_type: str, ff_code: str, cause_code: str, scope: str, retryable: bool
+    error_type: str, ff_code: str, cause_code: str
 ) -> None:
     error_text = (
         "source acquisition is paused; start the worker"
@@ -132,11 +126,11 @@ def test_named_machine_cause_survives_the_failure_envelope(
         )
         exc = _raise_through_runner(root, failed)
     assert exc.code == ff_code
-    assert exc.retryable is retryable
+    assert exc.retryable is False
     assert exc.stage == "ensure"
-    assert exc.upstream_cause == _expected_cause("ensure", cause_code, scope)
-    if scope != "none":
-        assert exc.retryable is True
+    # The legacy taxonomy remains visible even when the acquiring operation
+    # did not provide trustworthy no-start evidence to justify another call.
+    assert exc.upstream_cause == _expected_cause("ensure", cause_code, "none")
 
 
 # ---------------------------------------------------------------------------
@@ -150,7 +144,7 @@ def test_unparseable_or_oversized_stderr_stays_unknown() -> None:
         "[]",
         "[1, 2]",
         '{"status": "failed"}',
-        "warn: something noisy\n" + _structured("catalog_locked"),
+        "warn: something noisy\n" + _structured("catalog_locked", acquisition_observation=no_provider_observation()),
         # Valid JSON, trim-insensitive, still above the 64 KiB parse cap.
         _structured("catalog_locked", "x" * 70_000),
     ]
@@ -201,7 +195,7 @@ def test_stderr_secrets_and_paths_never_reach_the_cause() -> None:
         )
         exc = _raise_through_runner(root, failed)
     rendered = json.dumps(exc.upstream_cause)
-    assert exc.upstream_cause == _expected_cause("ensure", "catalog_busy", "catalog_contention")
+    assert exc.upstream_cause == _expected_cause("ensure", "catalog_busy", "none")
     assert _SECRET not in rendered
     assert "FMP_API_KEY" not in rendered
     assert "api_key" not in rendered
@@ -309,7 +303,7 @@ def test_deadline_expired_before_first_attempt_is_an_honest_no_start() -> None:
 
 def test_contention_retry_exhaustion_keeps_last_catalog_cause() -> None:
     locked = subprocess.CompletedProcess(
-        args=[], returncode=1, stdout="", stderr=_structured("catalog_busy", "database is locked")
+        args=[], returncode=1, stdout="", stderr=_structured("catalog_busy", "database is locked", acquisition_observation=no_provider_observation())
     )
     start = 1000.0
     clock = iter((start, start + 100.0))  # before dispatch, then after the refusal
@@ -340,7 +334,7 @@ def test_contention_retry_exhaustion_keeps_last_catalog_cause() -> None:
 
 def test_catalog_contention_still_auto_retries_within_the_shared_deadline() -> None:
     locked = subprocess.CompletedProcess(
-        args=[], returncode=1, stdout="", stderr=_structured("catalog_locked")
+        args=[], returncode=1, stdout="", stderr=_structured("catalog_locked", acquisition_observation=no_provider_observation())
     )
     ok = subprocess.CompletedProcess(
         args=[], returncode=0, stdout="{}", stderr=""

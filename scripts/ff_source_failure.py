@@ -118,15 +118,20 @@ def _operation_failure(
 ) -> FilingFetchError:
     # Local catalog actions can retry locks. Acquiring actions can incur
     # spend before a lock failure is reported, regardless of wire format.
-    if (action in {"ensure", "close-gap"} and cause["retry_scope"] != "none"
-            and not _proved_no_provider_start(receipt, observation)):
-        code = "fatal"
+    prevent_replay = (
+        action in {"ensure", "close-gap"} and cause["retry_scope"] != "none"
+        and not _proved_no_provider_start(receipt, observation)
+    )
+    if prevent_replay:
         cause["retry_scope"] = "none"
-    return FilingFetchError(
+    error = FilingFetchError(
         f"company-wiki {action} exited {returncode}", code=code, stage=action,
         attempts=1, producer_exit_code=returncode, upstream_cause=cause,
         acquisition_failure=receipt, acquisition_observation=observation,
     )
+    if prevent_replay:
+        error.retryable = False
+    return error
 
 
 def _proved_no_provider_start(receipt: dict[str, Any] | None, observation: dict[str, Any] | None) -> bool:

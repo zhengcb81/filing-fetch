@@ -6,6 +6,8 @@ import sys
 
 import pytest
 
+from support import no_provider_observation
+
 
 def test_public_retry_constants_and_deadline_have_no_host_imports(tmp_path):
     scripts = Path(__file__).resolve().parents[1] / "scripts"
@@ -41,6 +43,8 @@ assert not set(blocked).intersection(sys.modules)
 
 @pytest.mark.parametrize(("end", "expected"), [(105.75, [0.25]), (106.0, [])])
 def test_catalog_retry_wait_uses_time_after_the_producer_refusal(monkeypatch, tmp_path, end, expected):
+    import json
+
     from ff_errors import FilingFetchError
     from filing_fetch.adapters import transport
     from filing_fetch import _clock
@@ -53,7 +57,11 @@ def test_catalog_retry_wait_uses_time_after_the_producer_refusal(monkeypatch, tm
         nonlocal now
         invocations.append(timeout_seconds)
         now = end
-        return b"", b'{"status":"failed","error_type":"catalog_busy"}', 1
+        return b"", json.dumps({
+            "status": "failed",
+            "error_type": "catalog_busy",
+            "acquisition_observation": no_provider_observation(),
+        }).encode("utf-8"), 1
 
     def wait(seconds):
         nonlocal now
