@@ -37,7 +37,9 @@ def failure(*, code="fatal", started=True, complete=True):
     }
 
 
-def fake_owner(tmp_path, result, *, second_success=False, legacy=False):
+def fake_owner(
+    tmp_path, result, *, second_success=False, legacy=False, exit_code=1, declares_binding=True,
+):
     calls = tmp_path / "calls.log"
     script = tmp_path / "cwp-command.py"
     output = (
@@ -51,13 +53,14 @@ def fake_owner(tmp_path, result, *, second_success=False, legacy=False):
         "second = calls.exists()\n"
         "with calls.open('a', encoding='utf-8') as log: log.write('ensure\\n')\n"
         f"if second and {second_success!r}:\n"
-        "    print('{\"native_retry\":true}')\n    raise SystemExit(0)\n"
+        f"    print(json.dumps({legacy_operation_refusal(status='completed', native_retry=True)!r}))\n"
+        "    raise SystemExit(0)\n"
         + output
-        + "raise SystemExit(1)\n",
+        + f"raise SystemExit({exit_code})\n",
         encoding="utf-8",
     )
     command = (sys.executable, "-B", str(script))
-    if not legacy:
+    if not legacy and declares_binding:
         command += ("--failure-result-v1",)
     port = WikiCatalogAdapter(WikiConnection(workdir=tmp_path, commands={"catalog": command}))
     return port, calls
@@ -97,7 +100,7 @@ def test_bound_no_start_contention_still_uses_existing_deadline_retry(tmp_path, 
     # Skip wall-clock wait while exercising both real owner process invocations.
     monkeypatch.setattr("filing_fetch._clock.time.sleep", lambda seconds: None)
     outcome = port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0})
-    assert outcome == {"native_retry": True}
+    assert outcome["native_retry"] is True
     assert calls.read_text().splitlines() == ["ensure", "ensure"]
 
 
@@ -165,7 +168,7 @@ def test_legacy_provider_contention_only_retries_when_no_start_is_proved(
         return port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats=stats)
 
     if retry:
-        assert invoke() == {"native_retry": True}
+        assert invoke()["native_retry"] is True
         assert stats["calls"] == 2 and calls.read_text().splitlines() == ["ensure", "ensure"]
     else:
         with pytest.raises(FilingFetchError) as caught:
@@ -173,3 +176,101 @@ def test_legacy_provider_contention_only_retries_when_no_start_is_proved(
         assert not caught.value.retryable
         assert caught.value.upstream_cause["retry_scope"] == "none"
         assert stats["calls"] == 1 and calls.read_text().splitlines() == ["ensure"]
+
+def legacy_operation_refusal(**overrides):
+    return {
+        "operation_schema_version": "1.0",
+        "operation": "ensure",
+        "status": "blocked",
+        "request_id": source_request_id(REQUEST),
+        "download_events": 0,
+        **overrides,
+    }
+
+
+def test_legacy_operation_failure_validates_reply_only_once(tmp_path, monkeypatch):
+    from filing_fetch.domain import operations
+
+    validated = operations._contains_physical_field
+    checked = []
+
+    def inspect(result):
+        checked.append(result)
+        return validated(result)
+
+    monkeypatch.setattr(operations, "_contains_physical_field", inspect)
+    port, calls = fake_owner(tmp_path, legacy_operation_refusal())
+    with pytest.raises(FilingFetchError) as caught:
+        port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0})
+    assert caught.value.code == "source_blocked"
+    assert caught.value.producer_exit_code == 1
+    assert len(checked) == 1
+    assert calls.read_text().splitlines() == ["ensure"]
+
+
+def test_malformed_legacy_failure_cannot_adopt_fee_from_another_request(tmp_path):
+    payload = legacy_operation_refusal(
+        request_id="unrelated-original-job", operation="close-gap",
+        acquisition_failure=failure()["acquisition_failure"],
+    )
+    port, calls = fake_owner(tmp_path, payload)
+    with pytest.raises(FilingFetchError) as caught:
+        port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0})
+    assert caught.value.upstream_cause["code"] == "invalid_producer_schema"
+    assert caught.value.acquisition_failure is None
+    assert caught.value.producer_exit_code == 1
+    assert calls.read_text().splitlines() == ["ensure"]
+
+@pytest.mark.parametrize("status", ["blocked", "gap", "completed"])
+def test_zero_exit_legacy_operation_cannot_cross_request_scope(tmp_path, status):
+    payload = legacy_operation_refusal(
+        request_id="unrelated-original-job", status=status,
+        acquisition_failure=failure()["acquisition_failure"],
+    )
+    port, calls = fake_owner(tmp_path, payload, exit_code=0)
+    with pytest.raises(FilingFetchError) as caught:
+        port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0})
+    assert caught.value.upstream_cause["code"] == "invalid_producer_schema"
+    assert caught.value.acquisition_failure is None
+    assert caught.value.producer_exit_code == 0
+    assert calls.read_text().splitlines() == ["ensure"]
+
+
+def test_zero_exit_legacy_operation_keeps_original_request_receipt(tmp_path):
+    payload = legacy_operation_refusal(
+        acquisition_failure=failure()["acquisition_failure"],
+    )
+    port, calls = fake_owner(tmp_path, payload, exit_code=0)
+    response = port.ensure(
+        REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0},
+    )
+    assert response == payload
+    assert calls.read_text().splitlines() == ["ensure"]
+
+def test_unnegotiated_reply_can_use_a_locally_issued_request_id(tmp_path):
+    payload = legacy_operation_refusal(
+        request_id=source_request_id({**REQUEST, "fiscal_year": 2005}), status="completed",
+    )
+    port, calls = fake_owner(tmp_path, payload, exit_code=0, declares_binding=False)
+    assert port.ensure(
+        REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0},
+    ) == payload
+    assert calls.read_text().splitlines() == ["ensure"]
+
+
+def test_unnegotiated_opaque_successful_operation_remains_compatible(tmp_path):
+    payload = legacy_operation_refusal(request_id="issuer-filing-receipt-123", status="completed")
+    port, calls = fake_owner(tmp_path, payload, exit_code=0, declares_binding=False)
+    assert port.ensure(
+        REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0},
+    ) == payload
+    assert calls.read_text().splitlines() == ["ensure"]
+
+def test_negotiated_request_binds_even_wrong_status_and_result_version(tmp_path):
+    payload = {**failure(), "request_id": "unrelated-original-job"}
+    port, calls = fake_owner(tmp_path, payload, exit_code=0)
+    with pytest.raises(FilingFetchError) as caught:
+        port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0})
+    assert caught.value.upstream_cause["code"] == "invalid_producer_schema"
+    assert caught.value.acquisition_failure is None
+    assert calls.read_text().splitlines() == ["ensure"]
