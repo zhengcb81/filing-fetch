@@ -310,6 +310,42 @@ class CostProjectionTests(unittest.TestCase):
         self.assertEqual(view["cost_state"], "unknown")
         self.assertEqual(view["allowed_actions"], [])
 
+    def test_failed_public_projection_cold_reads_original_spend_without_retry(self) -> None:
+        for complete, final_status, fee in ((True, "failed", "0.35"), (False, "unknown", None)):
+            with self.subTest(complete=complete):
+                record = self._enqueue(request=dict(_FETCH_REQUEST), key=f"projection-{complete}")
+                job_id = record["owner_job_id"]
+                envelope = {
+                    "status": "source_candidate",
+                    "filing": {
+                        "resolution_outcome": "downloaded_new",
+                        "download_events": 1,
+                        "source_ref": {**_CANDIDATE_HANDLE["source_ref"], "canonical_path": "fixture.pdf"},
+                    },
+                    "acquisition_observation": _observation(
+                        outcome="downloaded_new", provider_started=True, usage_complete=complete, cost_usd=fee,
+                    ),
+                }
+                with patch("ff_job_engines.run_filing", return_value=(
+                    envelope, {"calls": 2, "downloads": 1},
+                )) as engine:
+                    landed, executed = run_job(self.store, job_id, config_path=None, timeout_seconds=60)
+                    self.assertTrue(executed)
+                    cold = JobStore(self.store.jobs_dir, initialize=False).load(job_id)
+                    self.assertEqual(cold, landed)
+                    self.assertEqual(cold["status"], final_status)
+                    self.assertEqual(cold["execution_count"], 1)
+                    self.assertEqual(cold["spend_evidence"]["download_events"], 1)
+                    self.assertTrue(cold["spend_evidence"]["provider_started"])
+                    self.assertEqual(None if cold["cost"] is None else cold["cost"]["value"], fee)
+                    self.assertIsNone(cold["result"])
+                    self.assertEqual(cold["error"]["code"], "fatal")
+                    self.assertNotIn("fixture.pdf", json.dumps(cold))
+                    self.assertNotIn("retry", allowed_actions_for(cold))
+                    with self.assertRaises(FFJobError):
+                        act(self.store, job_id, action="retry", idempotency_key="no-resend")
+                    engine.assert_called_once()
+
     def test_provider_started_without_fee_evidence_is_unknown(self) -> None:
         record = self._enqueue(request=dict(_FETCH_REQUEST))
         with patch("filing_fetch.composition.resolve_filing") as engine, patch(

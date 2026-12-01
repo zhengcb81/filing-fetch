@@ -124,9 +124,17 @@ def _execute(
         snapshot = diagnostics.statement_detail(envelope)
         if snapshot is not None:
             record["statement_feedback"] = snapshot
-    result = build_result_view(kind, envelope, stats)
+    observation = _envelope_observation(kind, record["request"], envelope)
+    result = None
     error = None
-    if kind == "transcript.acquire" and envelope.get("status") not in {"reused", "downloaded"}:
+    try:
+        result = build_result_view(kind, envelope, stats)
+    except FFJobError as exc:
+        # The owner has already answered. A bad public result must still
+        # terminate the original attempt with its observed usage and fee.
+        record["failure_detail"], _ = diagnostics.failure(exc, reason=exc.code)
+        error = error_view_from_exception(exc, owner_job_id)
+    if error is None and kind == "transcript.acquire" and envelope.get("status") not in {"reused", "downloaded"}:
         error = error_view_from_exception(
             FilingFetchError(
                 str(envelope.get("reason") or "transcript_unavailable"),
@@ -137,7 +145,7 @@ def _execute(
         error["retryable"] = envelope.get("retryable") is True
     return _land_terminal(
         store, diagnostics, record, stats=stats,
-        observation=_envelope_observation(kind, record["request"], envelope),
+        observation=observation,
         error=error, result=result, envelope=envelope,
     )
 
