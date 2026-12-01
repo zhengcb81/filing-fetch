@@ -53,7 +53,8 @@ def fake_owner(
         "second = calls.exists()\n"
         "with calls.open('a', encoding='utf-8') as log: log.write('ensure\\n')\n"
         f"if second and {second_success!r}:\n"
-        "    print('{\"native_retry\":true}')\n    raise SystemExit(0)\n"
+        f"    print(json.dumps({legacy_operation_refusal(status='completed', native_retry=True)!r}))\n"
+        "    raise SystemExit(0)\n"
         + output
         + f"raise SystemExit({exit_code})\n",
         encoding="utf-8",
@@ -99,7 +100,7 @@ def test_bound_no_start_contention_still_uses_existing_deadline_retry(tmp_path, 
     # Skip wall-clock wait while exercising both real owner process invocations.
     monkeypatch.setattr("filing_fetch._clock.time.sleep", lambda seconds: None)
     outcome = port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0})
-    assert outcome == {"native_retry": True}
+    assert outcome["native_retry"] is True
     assert calls.read_text().splitlines() == ["ensure", "ensure"]
 
 
@@ -167,7 +168,7 @@ def test_legacy_provider_contention_only_retries_when_no_start_is_proved(
         return port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats=stats)
 
     if retry:
-        assert invoke() == {"native_retry": True}
+        assert invoke()["native_retry"] is True
         assert stats["calls"] == 2 and calls.read_text().splitlines() == ["ensure", "ensure"]
     else:
         with pytest.raises(FilingFetchError) as caught:
@@ -261,4 +262,13 @@ def test_unnegotiated_opaque_successful_operation_remains_compatible(tmp_path):
     assert port.ensure(
         REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0},
     ) == payload
+    assert calls.read_text().splitlines() == ["ensure"]
+
+def test_negotiated_request_binds_even_wrong_status_and_result_version(tmp_path):
+    payload = {**failure(), "request_id": "unrelated-original-job"}
+    port, calls = fake_owner(tmp_path, payload, exit_code=0)
+    with pytest.raises(FilingFetchError) as caught:
+        port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0})
+    assert caught.value.upstream_cause["code"] == "invalid_producer_schema"
+    assert caught.value.acquisition_failure is None
     assert calls.read_text().splitlines() == ["ensure"]

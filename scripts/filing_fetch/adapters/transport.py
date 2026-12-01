@@ -280,7 +280,7 @@ def _run_company_wiki_json(
     if not isinstance(payload, dict):
         raise FilingFetchError(f"company-wiki {action} response must be an object", stage=action,
             upstream_cause=source_condition(action, "invalid_producer_schema"))
-    if source_request is not None and "operation_schema_version" in payload:
+    if source_request is not None:
         # Configured binding and self-declared fingerprints must identify
         # the original request. Older successful DTOs used opaque IDs.
         bound_result = ("--failure-result-v1" in command

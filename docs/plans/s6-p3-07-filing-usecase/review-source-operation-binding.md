@@ -7,3 +7,6 @@ FF 在使用费用之前绑定原操作和公开请求 ID，单次解析业务�
 - 非零退出与重复验证红测 2 项。ff-ob-red.xml SHA-256 de5eaa0d9580ca40df58741bae3ab7ccaa2a5d0001eb3569526c33d8c7cd3d60。
 - 零退出异请求红测 3 项，原请求通过对照。ff-ob-zero-red.xml SHA-256 df6709d5b00e533d655fc6c580ee4428a28a11e0ac6434bf0caf4130a0b284ce。
 - 最后 59 项验证旧接口、新公开指纹、预期请求回执及原业务适配行为，无真实外部请求。ff-ob-final.xml SHA-256 559f19c55778549ca667f2e34a4b53f70e0a96147b5345a9d32d5d2d6b238892。
+
+
+独审追加错版检查。协商了绑定的公开入口，即便零退出报文缺少期望字段或拿旧失败合同时，仍先核对原请求。既有不声明指纹的成功 DTO 通过独立兼容场景。最终 114 项和 11 个子用例通过，ff-ob-final2.xml SHA-256 79d424e32d91cdb6f10b635eb59227dae5be82e80776b7bf0c64e6465f8ecd51，补充红测 ff-ob-wrong-red.xml SHA-256 fbbb863cc072477de5a558f810e1022524b1ef9c3b1b3939b7a4c1246914816c。
