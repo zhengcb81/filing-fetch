@@ -30,14 +30,13 @@ from ff_pathless_payload import contains_physical_field
 from ff_provider_cause import (
     classify_stderr,
     condition_cause,
-    diagnose_stderr_observation,
     source_condition,
 )
 from ff_runtime_log import redact_text
 from ff_errors import FilingFetchError
 from ff_source_failure import (
     SOURCE_OPERATION_FAILURE_SCHEMA, decode_failure, decode_local_source_reply, invalid_result,
-    operation_failure_error, source_request_id, validate_query_failure,
+    operation_failure_error, source_request_id, stderr_failure_error, validate_query_failure,
 )
 from filing_fetch import _clock
 from filing_fetch.domain.catalog_retry import (
@@ -236,17 +235,8 @@ def _run_company_wiki_json(
         # stderr code + safe cause only. The raw stderr body is consumed for
         # classification but never echoed - it routinely carries absolute
         # paths and provider credentials.
-        code, cause, receipt, observation = diagnose_stderr_observation(
-            action, exc.stderr.decode("utf-8", errors="replace").strip()
-        )
-        raise FilingFetchError(
-            f"company-wiki {action} exited {exc.returncode}",
-            code=code,
-            stage=action,
-            attempts=1,
-            upstream_cause=cause,
-            acquisition_failure=receipt,
-            acquisition_observation=observation,
+        raise stderr_failure_error(
+            exc.stderr, action=action, returncode=exc.returncode,
         ) from exc
     except _ProcessChildStartFailed as exc:
         code, cause = condition_cause(action, "producer_start_failed")
@@ -280,18 +270,7 @@ def _run_company_wiki_json(
         # safe cause only. The raw stderr body is consumed for classification
         # but never echoed - it routinely carries absolute paths and provider
         # credentials.
-        code, cause, receipt, observation = diagnose_stderr_observation(
-            action, stderr.decode("utf-8", errors="replace").strip()
-        )
-        raise FilingFetchError(
-            f"company-wiki {action} exited {returncode}",
-            code=code,
-            stage=action,
-            attempts=1,
-            upstream_cause=cause,
-            acquisition_failure=receipt,
-            acquisition_observation=observation,
-        )
+        raise stderr_failure_error(stderr, action=action, returncode=returncode)
     try:
         payload = json.loads(stdout.decode("utf-8", errors="strict"))
     except UnicodeError as exc:
@@ -376,7 +355,7 @@ def run_catalog_request(
                 **({"source_request": source_request} if source_request is not None else {}),
             )
         except FilingFetchError as exc:
-            if not catalog_contention(exc.code):
+            if not exc.retryable or not catalog_contention(exc.code):
                 raise
             last_cause = exc.upstream_cause
             remaining = deadline - _clock.time.monotonic()

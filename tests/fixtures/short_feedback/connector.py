@@ -135,7 +135,7 @@ CORRUPT_FAILURE: dict[str, Any] = {
     "usage_scope": "operation",
     "acquisition_usage": {
         "schema_version": "1.0",
-        "response_bytes": 8192,
+        "response_bytes": 0,
         "cost_usd": "0.00",
     },
 }

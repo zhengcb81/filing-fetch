@@ -42,3 +42,20 @@ def patch_filing_clock(**monotonic):
     # The filing clock seam is filing_fetch._clock.time (the package reads every
     # monotonic sample and retry sleep through it).
     return patch("filing_fetch._clock.time", clock)
+
+def no_provider_observation():
+    """One explicit modern CWP receipt for a pre-provider refusal."""
+    return {
+        "schema_version": "acquisition-observation/1",
+        "usage_scope": "operation",
+        "outcome": "failed",
+        "provider_started": False,
+        "usage_complete": True,
+        "wire_usage_complete": True,
+        "http_exchanges_complete": True,
+        "wire_body_bytes": 0,
+        "entity_body_bytes": 0,
+        "http_exchanges": 0,
+        "cost_usd": None,
+        "http_observation": None,
+    }

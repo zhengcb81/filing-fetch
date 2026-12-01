@@ -259,6 +259,55 @@ class CostProjectionTests(unittest.TestCase):
                                 config_path=None, timeout_seconds=60)
                     self.assertEqual(engine.call_count, 1)
 
+    def test_no_start_cannot_override_original_spend_or_provider_activity(self) -> None:
+        for original_fields in (
+            {"cost_usd": "0.02"},
+            {"http_exchanges": 1},
+            {"wire_body_bytes": 120},
+        ):
+            with self.subTest(original_fields=original_fields):
+                record = self._enqueue(request=dict(_FETCH_REQUEST), key=next(iter(original_fields)))
+                failure = FilingFetchError(
+                    "conflicting original receipt",
+                    code="upstream_error",
+                    stage="ensure",
+                    acquisition_observation=_observation(**original_fields),
+                )
+                self.assertIsNotNone(failure.acquisition_observation)
+                with patch("filing_fetch.composition.resolve_filing", side_effect=failure) as engine:
+                    run_job(
+                        self.store, record["owner_job_id"], config_path=None, timeout_seconds=60,
+                    )
+                    original = self.store.load(record["owner_job_id"])
+                    self.assertIsNotNone(original)
+                    view = build_job_view(original)
+                    self.assertEqual(view["status"], "unknown")
+                    self.assertEqual(view["cost_state"], "unknown")
+                    self.assertIsNone(view["cost"])
+                    self.assertEqual(view["allowed_actions"], ["reconcile"])
+                    with self.assertRaises(FFJobError):
+                        act(self.store, record["owner_job_id"], action="retry", idempotency_key="r")
+                    self.assertEqual(engine.call_count, 1)
+
+    def test_a_saved_no_start_receipt_with_positive_fee_cannot_authorize_retry(self) -> None:
+        cost, _ = build_cost_view("fetch_if_missing", {
+            "provider_started": False, "usage_complete": True, "download_events": 0,
+        })
+        record = self._enqueue(request=dict(_FETCH_REQUEST))
+        record.update(status="failed", attempts=1, cost=cost, cost_state="known", spend_evidence={
+            "provider_started": False, "usage_complete": True,
+            "download_events": 0, "cost_usd": "1.25",
+        })
+        with self.store.lock(record["owner_job_id"]):
+            self.store.write_locked(record)
+        original = self.store.load(record["owner_job_id"])
+        self.assertIsNotNone(original)
+        self.assertFalse(retry_eligible(original))
+        view = build_job_view(original)
+        self.assertIsNone(view["cost"])
+        self.assertEqual(view["cost_state"], "unknown")
+        self.assertEqual(view["allowed_actions"], [])
+
     def test_provider_started_without_fee_evidence_is_unknown(self) -> None:
         record = self._enqueue(request=dict(_FETCH_REQUEST))
         with patch("filing_fetch.composition.resolve_filing") as engine, patch(

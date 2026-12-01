@@ -37,9 +37,14 @@ def failure(*, code="fatal", started=True, complete=True):
     }
 
 
-def fake_owner(tmp_path, result, *, second_success=False):
+def fake_owner(tmp_path, result, *, second_success=False, legacy=False):
     calls = tmp_path / "calls.log"
     script = tmp_path / "cwp-command.py"
+    output = (
+        f"sys.stderr.write(json.dumps({result!r}))\n" if legacy
+        else f"print(json.dumps({result!r}))\n"
+             "sys.stderr.write('api_key=synthetic-sentinel ' + 'x'*73000)\n"
+    )
     script.write_text(
         "import json, sys\nfrom pathlib import Path\n"
         "calls = Path(__file__).with_name('calls.log')\n"
@@ -47,14 +52,14 @@ def fake_owner(tmp_path, result, *, second_success=False):
         "with calls.open('a', encoding='utf-8') as log: log.write('ensure\\n')\n"
         f"if second and {second_success!r}:\n"
         "    print('{\"native_retry\":true}')\n    raise SystemExit(0)\n"
-        f"print(json.dumps({result!r}))\n"
-        "sys.stderr.write('api_key=synthetic-sentinel ' + 'x'*73000)\n"
-        "raise SystemExit(1)\n",
+        + output
+        + "raise SystemExit(1)\n",
         encoding="utf-8",
     )
-    port = WikiCatalogAdapter(WikiConnection(workdir=tmp_path, commands={
-        "catalog": (sys.executable, "-B", str(script), "--failure-result-v1"),
-    }))
+    command = (sys.executable, "-B", str(script))
+    if not legacy:
+        command += ("--failure-result-v1",)
+    port = WikiCatalogAdapter(WikiConnection(workdir=tmp_path, commands={"catalog": command}))
     return port, calls
 
 
@@ -108,3 +113,63 @@ def test_unproved_no_start_never_reissues_bound_catalog_failure(tmp_path, unprov
         port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0})
     assert not caught.value.retryable and caught.value.upstream_cause["retry_scope"] == "none"
     assert calls.read_text().splitlines() == ["ensure"]
+
+def observation_with_http_response():
+    return {
+        "schema_version": "acquisition-observation/1",
+        "usage_scope": "operation",
+        "outcome": "failed",
+        "provider_started": False,
+        "usage_complete": True,
+        "wire_usage_complete": True,
+        "http_exchanges_complete": False,
+        "wire_body_bytes": 0,
+        "entity_body_bytes": 0,
+        "http_exchanges": 0,
+        "cost_usd": None,
+        "http_observation": {
+            "status_code": 200, "mime_type": "application/pdf",
+            "content_encoding": "identity", "wire_content_length": None,
+        },
+    }
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_provider_http_response_without_byte_or_exchange_counts_disables_retry(
+    tmp_path, monkeypatch, legacy,
+):
+    result = failure(code="catalog_busy", started=False)
+    result["acquisition_observation"] = observation_with_http_response()
+    port, calls = fake_owner(tmp_path, result, second_success=True, legacy=legacy)
+    monkeypatch.setattr("filing_fetch._clock.time.sleep", lambda seconds: None)
+    stats = {"calls": 0}
+    with pytest.raises(FilingFetchError) as caught:
+        port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats=stats)
+    assert not caught.value.retryable and caught.value.upstream_cause["retry_scope"] == "none"
+    assert caught.value.acquisition_observation == result["acquisition_observation"]
+    assert stats["calls"] == 1 and calls.read_text().splitlines() == ["ensure"]
+
+
+@pytest.mark.parametrize("original_usage, retry", [(None, False), (True, False), (False, True)])
+def test_legacy_provider_contention_only_retries_when_no_start_is_proved(
+    tmp_path, monkeypatch, original_usage, retry,
+):
+    result = failure(code="CatalogOperationLockedError", started=original_usage)
+    if original_usage is None:
+        result["acquisition_failure"] = None
+    port, calls = fake_owner(tmp_path, result, second_success=True, legacy=True)
+    monkeypatch.setattr("filing_fetch._clock.time.sleep", lambda seconds: None)
+    stats = {"calls": 0}
+
+    def invoke():
+        return port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats=stats)
+
+    if retry:
+        assert invoke() == {"native_retry": True}
+        assert stats["calls"] == 2 and calls.read_text().splitlines() == ["ensure", "ensure"]
+    else:
+        with pytest.raises(FilingFetchError) as caught:
+            invoke()
+        assert not caught.value.retryable
+        assert caught.value.upstream_cause["retry_scope"] == "none"
+        assert stats["calls"] == 1 and calls.read_text().splitlines() == ["ensure"]

@@ -40,6 +40,12 @@ import re
 from typing import Any
 
 from ff_errors import FilingFetchError
+from filing_fetch.domain.job_spend import (
+    COST_FIELDS,
+    build_cost_view,
+    confirmed_no_provider_spend,
+    cost_for_pending,
+)
 from filing_fetch.domain.filing_protocol import FILING_V2_REQUEST_SCHEMA_VERSION
 from filing_fetch.domain.filing_request import validate_request
 from ff_statement_usecase import validate_request as validate_statements_request
@@ -81,11 +87,6 @@ _ERROR_BASE_FIELDS = frozenset(
     {"code", "message", "owner", "retryable", "next_actions", "correlation_id"}
 )
 _ERROR_FIELDS = _ERROR_BASE_FIELDS | {"candidates"}
-# The Dashboard DecimalValue contract, field for field.
-_COST_FIELDS = frozenset(
-    {"value", "currency", "unit", "scale", "period_start", "period_end", "period_kind",
-     "fiscal_year", "basis", "scenario", "actual_or_forecast", "analysis_subject_id"}
-)
 _RESULT_KIND_FIELDS = {
     "filing.acquire": frozenset(
         {"kind", "status", "resolution_outcome", "download_events", "source_ref", "gap_hash",
@@ -264,67 +265,6 @@ def error_view_from_exception(exc: FilingFetchError, correlation_id: str) -> dic
     return view
 
 
-def cost_for_pending(intent: str, status: str) -> tuple[dict[str, Any] | None, str]:
-    """Cost projection before a terminal receipt exists.
-
-    Queued jobs have not spent and may still spend: no cost dimension yet.
-    Running jobs may be spending right now: unknown until the engine lands.
-    reuse_only jobs have no cost dimension in any state.
-    """
-    if intent == "reuse_only":
-        return None, "not_applicable"
-    if status == "queued":
-        return None, "not_applicable"
-    return None, "unknown"
-
-
-def _complete_zero_spend(evidence: dict[str, Any]) -> bool:
-    return (evidence.get("provider_started") is False
-            and evidence.get("usage_complete") is True
-            and type(evidence.get("download_events")) is int
-            and evidence["download_events"] == 0)
-
-
-def build_cost_view(intent: str, evidence: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
-    """Project recorded spend evidence into the terminal (cost, cost_state).
-
-    A complete no-start observation proves zero. A complete provider
-    observation with a reported fee proves the actual cost. Partial or
-    missing observations cannot certify an acquiring job's cost.
-    """
-    if intent == "reuse_only":
-        return None, "not_applicable"
-    if _complete_zero_spend(evidence):
-        return _known_cost("0.00", "engine_zero_evidence")
-    if evidence.get("provider_started") is True and evidence.get("usage_complete") is True:
-        cost_usd = evidence.get("cost_usd")
-        if isinstance(cost_usd, str) and cost_usd:
-            return _known_cost(cost_usd, "provider_reported")
-    return None, "unknown"
-
-
-def _known_cost(value: str, basis: str) -> tuple[dict[str, Any], str]:
-    cost = {
-        "value": value,
-        "currency": "USD",
-        "unit": "USD",
-        "scale": None,
-        "period_start": None,
-        "period_end": None,
-        "period_kind": None,
-        "fiscal_year": None,
-        "basis": basis,
-        "scenario": None,
-        # A job's cost is money actually spent by this acquisition, never a
-        # projection; the contract enum needs the explicit word.
-        "actual_or_forecast": "actual",
-        "analysis_subject_id": None,
-    }
-    if set(cost) != _COST_FIELDS:  # pragma: no cover - shape guard
-        raise FFJobError("cost projection shape drifted", code="fatal")
-    return cost, "known"
-
-
 def _legacy_unaccounted_provider(record: dict[str, Any]) -> bool:
     request = record.get("request")
     if record.get("attempts", 0) <= 0 or record.get("kind") != "filing.acquire" or not isinstance(request, dict):
@@ -335,7 +275,7 @@ def _legacy_unaccounted_provider(record: dict[str, Any]) -> bool:
     # Older latest/reuse jobs could be marked known zero if a companion
     # enabled spending, even though the filing made a metadata query.
     return (request.get("mode") == "latest_as_of" and request.get("filing_intent") == "reuse_only"
-            and evidence.get("contract") != FILING_SPEND_CONTRACT and _complete_zero_spend(evidence))
+            and evidence.get("contract") != FILING_SPEND_CONTRACT and confirmed_no_provider_spend(evidence))
 
 
 def retry_eligible(record: dict[str, Any]) -> bool:
@@ -346,7 +286,7 @@ def retry_eligible(record: dict[str, Any]) -> bool:
     """
     return (record.get("attempts", 0) == 0
             or (not _legacy_unaccounted_provider(record)
-                and _complete_zero_spend(record.get("spend_evidence") or {})))
+                and confirmed_no_provider_spend(record.get("spend_evidence") or {})))
 
 
 def allowed_actions_for(record: dict[str, Any]) -> list[str]:
@@ -372,13 +312,13 @@ def project_job_cost(record: dict[str, Any]) -> tuple[dict[str, Any] | None, str
     """Return the cost of this attempt after applying the native legacy rules."""
     cost = record.get("cost")
     state = record.get("cost_state")
-    if cost is not None and set(cost) != _COST_FIELDS:
+    if cost is not None and set(cost) != COST_FIELDS:
         raise FFJobError("stored cost shape is invalid", code="fatal")
     if record.get("attempts", 0) > 0:
         evidence = record.get("spend_evidence") or {}
         legacy_zero_without_evidence = (
             isinstance(cost, dict) and cost.get("basis") == "engine_zero_evidence"
-            and not _complete_zero_spend(evidence)
+            and not confirmed_no_provider_spend(evidence)
         )
         if legacy_zero_without_evidence or (record.get("status") in {"succeeded", "failed", "unknown"}
                                             and _legacy_unaccounted_provider(record)):
