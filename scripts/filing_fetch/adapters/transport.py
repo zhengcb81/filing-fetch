@@ -35,8 +35,9 @@ from ff_provider_cause import (
 from ff_runtime_log import redact_text
 from ff_errors import FilingFetchError
 from ff_source_failure import (
-    SOURCE_OPERATION_FAILURE_SCHEMA, decode_failure, decode_local_source_reply, invalid_result,
-    operation_failure_error, source_request_id, stderr_failure_error, validate_query_failure,
+    SOURCE_OPERATION_FAILURE_SCHEMA, decode_failure, decode_local_source_reply,
+    invalid_result, matches_source_operation, operation_failure_error, source_request_id,
+    stderr_failure_error, uses_source_request_fingerprint, validate_query_failure,
 )
 from filing_fetch import _clock
 from filing_fetch.domain.catalog_retry import (
@@ -48,10 +49,7 @@ from filing_fetch.domain.catalog_retry import (
     catalog_retry_wait,
     next_catalog_backoff,
 )
-from filing_fetch.domain.operations import (
-    _pathless_operation_handle,
-    _validated_operation,
-)
+from filing_fetch.domain.operations import failed_legacy_operation
 
 def run_catalog_query(
     *, root: WikiEndpoint, query: dict[str, Any], deadline: float, stats: dict[str, int],
@@ -282,6 +280,15 @@ def _run_company_wiki_json(
     if not isinstance(payload, dict):
         raise FilingFetchError(f"company-wiki {action} response must be an object", stage=action,
             upstream_cause=source_condition(action, "invalid_producer_schema"))
+    if source_request is not None and "operation_schema_version" in payload:
+        # Configured binding and self-declared fingerprints must identify
+        # the original request. Older successful DTOs used opaque IDs.
+        bound_result = ("--failure-result-v1" in command
+                        or uses_source_request_fingerprint(payload.get("request_id")))
+        if bound_result and not matches_source_operation(
+            payload, action=action, expected_request_id=source_request_id(source_request),
+        ):
+            raise invalid_result(action, returncode)
     return payload
 
 
@@ -393,16 +400,7 @@ def _raise_operation_business_failure(
     payload = decode_failure(stdout, action=action, returncode=returncode)
     if payload.get("schema_version") == SOURCE_OPERATION_FAILURE_SCHEMA:
         raise operation_failure_error(payload, source_request, action=action, returncode=returncode)
-    try:
-        result = _validated_operation(payload, action)
-        if (result.get("status") not in {"blocked", "unavailable", "ambiguous", "not_found"}
-                or result["request_id"] != source_request_id(source_request)
-                or result.get("source_ref") is not None or result.get("candidate") is not None
-                or type(result.get("download_events")) is not int
-                or result["download_events"] != 0 or result.get("outcome") is not None):
-            raise invalid_result(action, returncode)
-        _pathless_operation_handle(result, operation=action, request=source_request,
-                                    company_identity={}, stats=None)
-    except FilingFetchError as exc:
-        exc.producer_exit_code = returncode
-        raise
+    raise failed_legacy_operation(
+        payload, operation=action, expected_request_id=source_request_id(source_request),
+        producer_exit_code=returncode,
+    )

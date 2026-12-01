@@ -19,7 +19,7 @@ from ff_provider_cause import (
     validated_acquisition_observation,
     source_condition,
 )
-from ff_source_failure import invalid_result
+from ff_source_failure import invalid_result, matches_source_operation
 from ff_pathless_payload import contains_physical_field as _contains_physical_field
 from ff_local_preparation_observation import (
     local_preparation_observation as _local_preparation_observation,
@@ -321,6 +321,69 @@ def _pathless_operation_gap(
     return gap
 
 
+def failed_legacy_operation(
+    payload: dict[str, Any], *, operation: str, expected_request_id: str,
+    producer_exit_code: int,
+) -> FilingFetchError:
+    """Bind a nonzero legacy reply before consuming its validated failure facts."""
+    if not matches_source_operation(payload, action=operation, expected_request_id=expected_request_id):
+        return invalid_result(operation, producer_exit_code)
+    try:
+        result = _validated_operation(payload, operation)
+    except FilingFetchError as failure:
+        failure.producer_exit_code = producer_exit_code
+        return failure
+    if (result["status"] not in {"blocked", "unavailable", "ambiguous", "not_found"}
+            or result.get("source_ref") is not None or result.get("candidate") is not None
+            or type(result.get("download_events")) is not int
+            or result["download_events"] != 0 or result.get("outcome") is not None):
+        return invalid_result(operation, producer_exit_code)
+    return _source_operation_refusal(result, operation, producer_exit_code=producer_exit_code)
+
+
+def _source_operation_refusal(
+    result: dict[str, Any], operation: str, *, producer_exit_code: int | None = None,
+) -> FilingFetchError:
+    errors = {
+        "ambiguous": ("ambiguous", "ambiguous"),
+        "not_found": ("not_found", "not_found"),
+        "unavailable": ("upstream_error", "upstream_error"),
+        "blocked": ("source_blocked", "source_operation"),
+    }
+    code, stage = errors.get(result["status"], ("upstream_error", "source_operation"))
+    local = result.get("local_preparation")
+    local_cause = None
+    local_observation = None
+    if isinstance(local, dict):
+        local_cause = source_condition(operation, local["reason"])
+        local_cause.update(provider_started=False, usage_complete=True)
+        if "local_read_budget" in local:
+            local_observation = _local_preparation_observation_from_operation(local)
+    # FF-1: the validated candidate detail rides only the disambiguation
+    # codes; the optional machine reason token joins the message so every
+    # envelope (v1/v2/job) sees it without a new protocol field.
+    detail = result.get("candidates")
+    candidates = detail if detail and result["status"] in _OPERATION_CANDIDATE_STATUSES else None
+    machine_reason = result.get("reason")
+    message = f"company-wiki {operation} {result['status']}"
+    if isinstance(machine_reason, str):
+        message = f"{message}: {machine_reason}"
+    return FilingFetchError(
+        message,
+        code=code,
+        stage=stage,
+        candidates=candidates,
+        producer_exit_code=producer_exit_code,
+        upstream_cause=diagnose_acquisition_failure(
+            operation, result.get("acquisition_failure")
+        ) or local_cause or source_condition(operation, "source_not_found" if result["status"] == "not_found" else "unknown"),
+        acquisition_failure=validated_acquisition_failure(result.get("acquisition_failure")),
+        acquisition_observation=validated_acquisition_observation(
+            result.get("acquisition_observation")),
+        local_preparation_observation=local_observation,
+    )
+
+
 def _pathless_operation_handle(
     payload: dict[str, Any],
     *,
@@ -332,43 +395,7 @@ def _pathless_operation_handle(
 ) -> dict[str, Any]:
     result = _validated_operation(payload, operation)
     if result["status"] != "completed":
-        errors = {
-            "ambiguous": ("ambiguous", "ambiguous"),
-            "not_found": ("not_found", "not_found"),
-            "unavailable": ("upstream_error", "upstream_error"),
-            "blocked": ("source_blocked", "source_operation"),
-        }
-        code, stage = errors.get(result["status"], ("upstream_error", "source_operation"))
-        local = result.get("local_preparation")
-        local_cause = None
-        local_observation = None
-        if isinstance(local, dict):
-            local_cause = source_condition(operation, local["reason"])
-            local_cause.update(provider_started=False, usage_complete=True)
-            if "local_read_budget" in local:
-                local_observation = _local_preparation_observation_from_operation(local)
-        # FF-1: the validated candidate detail rides only the disambiguation
-        # codes; the optional machine reason token joins the message so every
-        # envelope (v1/v2/job) sees it without a new protocol field.
-        detail = result.get("candidates")
-        candidates = detail if detail and result["status"] in _OPERATION_CANDIDATE_STATUSES else None
-        machine_reason = result.get("reason")
-        message = f"company-wiki {operation} {result['status']}"
-        if isinstance(machine_reason, str):
-            message = f"{message}: {machine_reason}"
-        raise FilingFetchError(
-            message,
-            code=code,
-            stage=stage,
-            candidates=candidates,
-            upstream_cause=diagnose_acquisition_failure(
-                operation, result.get("acquisition_failure")
-            ) or local_cause or source_condition(operation, "source_not_found" if result["status"] == "not_found" else "unknown"),
-            acquisition_failure=validated_acquisition_failure(result.get("acquisition_failure")),
-            acquisition_observation=validated_acquisition_observation(
-                result.get("acquisition_observation")),
-            local_preparation_observation=local_observation,
-        )
+        raise _source_operation_refusal(result, operation)
     outcome = result.get("outcome")
     events = result.get("download_events")
     if outcome not in {"reused_existing", "reused_after_discovery", "downloaded_new"}:

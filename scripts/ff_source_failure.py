@@ -37,6 +37,7 @@ _REQUEST_FIELDS = (
 )
 SOURCE_OPERATION_FAILURE_SCHEMA = "source-operation-failure/1"
 _QUERY_FAILURE_FIELDS = {"schema_version", "status", "reason", "matches", "candidates"}
+_SOURCE_REQUEST_ID_PREFIX = "urn:company-wiki:source-request:sha256:"
 
 
 def source_request_id(request: dict[str, Any]) -> str:
@@ -58,7 +59,19 @@ def source_request_id(request: dict[str, Any]) -> str:
     data = json.dumps(
         identity, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
     ).encode("utf-8")
-    return "urn:company-wiki:source-request:sha256:" + hashlib.sha256(data).hexdigest()
+    return _SOURCE_REQUEST_ID_PREFIX + hashlib.sha256(data).hexdigest()
+
+
+def uses_source_request_fingerprint(value: Any) -> bool:
+    """Recognize the public fingerprint namespace, including a malformed digest."""
+    return isinstance(value, str) and value.startswith(_SOURCE_REQUEST_ID_PREFIX)
+
+
+def matches_source_operation(
+    payload: dict[str, Any], *, action: str, expected_request_id: str,
+) -> bool:
+    """Acquisition data belongs only to the attempt whose public request produced it."""
+    return payload.get("operation") == action and payload.get("request_id") == expected_request_id
 
 
 def invalid_result(action: str, returncode: int | None = None) -> FilingFetchError:
@@ -85,7 +98,9 @@ def operation_failure_error(
     payload: dict[str, Any], request: dict[str, Any], *, action: str, returncode: int,
 ) -> FilingFetchError:
     """Bind the returned failure to the original request before using accounting."""
-    if payload.get("operation") != action or payload.get("request_id") != source_request_id(request):
+    if not matches_source_operation(
+        payload, action=action, expected_request_id=source_request_id(request),
+    ):
         return FilingFetchError(
             "company-wiki failure receipt does not name the original request", code="fatal", stage=action,
             producer_exit_code=returncode, upstream_cause=source_condition(action, "invalid_producer_schema"),
