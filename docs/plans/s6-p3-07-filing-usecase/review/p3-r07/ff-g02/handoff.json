@@ -1,7 +1,7 @@
 {
   "schema_version": "p3-r07-ff-g02-handoff/1",
   "card": "FF-G02",
-  "status": "IMPLEMENTED_REVIEWED_AWAITING_ROOT_MERGE",
+  "status": "INSPECTED_CANDIDATE_AWAITING_RELEASE_CI",
   "scope": "filing-fetch read side and public projection of the optional operation candidate detail",
   "base_commit": "2a536b13040622f25849148cdef84e042cb545b5",
   "source_commit": "75311ce",
@@ -40,7 +40,11 @@
     "owner": "scripts/ff_source_candidate.py",
     "read_side": "interpret_operation_candidates(value) -> (public records, isolation lines)",
     "public_projection": "projected_error_candidates(value) -> surviving public copies or None",
-    "shared_by": ["v2 short request error envelope", "ff-job error view", "ff-job stored error read"]
+    "shared_by": [
+      "v2 short request error envelope",
+      "ff-job error view",
+      "ff-job stored error read"
+    ]
   },
   "isolation_diagnostic": {
     "channel": "FilingFetchError.debug_trace (existing per-candidate trace; surfaced by the v1 --debug response and readable on the exception)",
@@ -84,7 +88,10 @@
     "command": "python scripts/fetch_filing.py --request-file request.json --config company_wiki.json --jobs-dir jobs",
     "only_cwp_subprocess_replaced": true,
     "ensure_really_hit": true,
-    "cwp_subcommands": ["identify", "ensure"],
+    "cwp_subcommands": [
+      "identify",
+      "ensure"
+    ],
     "allow_download_reached_the_producer": false,
     "max_cost_usd": "0",
     "calls": 2,
@@ -133,5 +140,8 @@
     "target": "origin/codex/s6-p3-r07-ff-remediation",
     "note": "the card requires fixing all review findings and re-verifying before pushing the candidate; push waits for the independent review"
   },
-  "production_source_or_api_io": false
+  "production_source_or_api_io": false,
+  "root_review": "root-review.json",
+  "accepted_source_revision": "0afebd2c7438e9c79a7352ab69925bd276d724c1",
+  "accepted_candidate_branch": "codex/s6-g02-ff-acceptance"
 }

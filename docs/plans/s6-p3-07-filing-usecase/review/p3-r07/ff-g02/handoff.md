@@ -1,5 +1,7 @@
 # FF-G02 · 交接：候选文档诊断完整保留
 
+> 更新后候选与正式独审见[总控接收复验](root-review.md)。下文为原作者交接时的观察。
+
 卡片：`FF-G02`（`docs/plans/ecosystem-quality-audit-2026-11-27/harness_lanes/g8-ff-candidate-diagnostics.md`）
 门禁台账：FF-G02 = **REMOVE**（删 5 条上限、闭集合与 6 值枚举，开放透传全部诊断候选，单条畸形降为 warning）。
 本卡只签收 FF-G02。
@@ -14,7 +16,7 @@
 | 源码提交 | `75311ce` — `fix(ff): read the whole candidate list instead of rejecting it` |
 | 证据提交 | 见本文件所在提交（handoff 与证据，不自引哈希） |
 | 改动文件 | `scripts/ff_source_candidate.py`、`scripts/filing_fetch/domain/operations.py`、`tests/test_ff1_envelope_candidates.py`、新增 `tests/test_ff_g02_candidate_diagnostics.py` |
-| PR / 并线 | 未开 PR；候选分支已推送，**并线由 ROOT 统一接收与安排** |
+| PR / 并线 | 作者原候选未推送，**并线由 ROOT 统一接收与安排** |
 
 源码文件 SHA-256（冻结源码）：
 
