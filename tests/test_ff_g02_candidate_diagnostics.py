@@ -461,6 +461,8 @@ def test_nullable_candidate_metadata_remains_optional_on_public_subprocess(tmp_p
     raw[6]["provider"] = {"api_key": "synthetic-credential-marker"}
     tracked[6].pop("provider")
     raw[8]["exclusion_reason"] = tracked[8]["exclusion_reason"] = "provider_policy_new"
+    raw[8]["provider_document_id"] = private
+    tracked[8].pop("provider_document_id")
     raw[10]["content_sha256"] = "invalid-digest"
     tracked.pop(10)
 
@@ -533,3 +535,20 @@ def test_nullable_candidate_metadata_remains_optional_on_public_subprocess(tmp_p
     calls = [json.loads(line) for line in call_log.read_text(encoding="utf-8").splitlines()]
     assert [call[0] for call in calls] == ["identify", "ensure"]
     assert "--allow-download" not in calls[-1][1]
+
+
+def test_absolute_path_values_are_omitted_without_filtering_document_text(tmp_path):
+    private = str(tmp_path / "marker-private")
+    title_mentions_path = f"Quarterly release discusses {private} as an example"
+    first = _candidate(1, title=title_mentions_path, provider_document_id=private)
+    durable_identity = {"ticker": "ACME", "source_url": tmp_path.as_uri()}
+    good = _candidate(2)
+    expected = dict(first)
+    expected.pop("provider_document_id")
+
+    result = _raised(_operation(candidates=[first, good]))
+    assert result.candidates == [expected, good]
+    assert result.debug_trace == ["candidate[0]: invalid:provider_document_id"]
+    assert projected_error_candidates([first, durable_identity, good]) == [
+        expected, {"ticker": "ACME"}, good,
+    ]

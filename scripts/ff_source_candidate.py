@@ -124,6 +124,9 @@ _CANDIDATE_OPTIONAL_TEXT = (
 # FF reads them, it does not police them.
 _CANDIDATE_OPEN_VOCABULARY = frozenset({"publication_status", "exclusion_reason"})
 _DIAGNOSTIC_TOKEN = re.compile(r"[a-z][a-z0-9_]*")
+# An absolute local location is not a public metadata value. Match the
+# start of a value so a document title mentioning a path remains readable.
+_ABSOLUTE_LOCAL_LOCATION = re.compile(r"(?:[a-z]:[\\/]|[\\/]|file:)", re.IGNORECASE)
 _URN_RE = re.compile(r"urn:[a-z0-9][a-z0-9.:-]{0,255}")
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
@@ -144,7 +147,9 @@ def _has_text(value: object) -> bool:
 
 
 def _candidate_value_is_public(field: str, value: object) -> bool:
-    if isinstance(value, str) and redact_text(value) != value:
+    if isinstance(value, str) and (
+        _ABSOLUTE_LOCAL_LOCATION.match(value.lstrip()) or redact_text(value) != value
+    ):
         return False
     if field in _CANDIDATE_OPEN_VOCABULARY:
         return isinstance(value, str) and _DIAGNOSTIC_TOKEN.fullmatch(value) is not None
