@@ -1,0 +1,93 @@
+{
+  "card": "FF-G02",
+  "schema_version": "ff-g02-candidate-diagnostics-evidence/1",
+  "baseline_commit": "2a536b13040622f25849148cdef84e042cb545b5",
+  "implementation_commit": "75311ce",
+  "harness": {
+    "kind": "offline company-wiki stub (the CWP subprocess only)",
+    "public_entry": "python scripts/fetch_filing.py --request-file request.json --config company_wiki.json --jobs-dir jobs",
+    "isolated_root": "C:/Temp/s6a/ff-g02-e2e",
+    "request": {
+      "schema_version": "2.0",
+      "company_query": "Fixture Co",
+      "market": "HK",
+      "document_kind": "semi_annual_report",
+      "mode": "latest_as_of",
+      "as_of_date": "2026-10-21",
+      "filing_intent": "reuse_only",
+      "acquisition_limits": {
+        "max_bytes": 1048576,
+        "timeout_seconds": 30,
+        "max_cost_usd": "0"
+      }
+    },
+    "baseline_run": "a throwaway detached worktree at the baseline commit ran the SAME stub and the SAME request; it was removed again afterwards"
+  },
+  "scenarios": [
+    {
+      "scenario": "five_records",
+      "baseline": {"exit_code": 2, "status": "ambiguous", "candidate_count": 5, "upstream_cause_code": "unknown", "downloads": 0},
+      "after": {"exit_code": 2, "status": "ambiguous", "candidate_count": 5, "calls": 2, "downloads": 0},
+      "verdict": "unchanged - the five-record case already worked and still works"
+    },
+    {
+      "scenario": "twelve_records",
+      "baseline": {"exit_code": 2, "status": "upstream_error", "candidate_count": 0, "upstream_cause_code": "invalid_producer_schema", "downloads": 0},
+      "after": {"exit_code": 2, "status": "ambiguous", "candidate_count": 12, "calls": 2, "downloads": 0},
+      "verdict": "repaired - the five-record cap no longer rejects the whole reply"
+    },
+    {
+      "scenario": "two_records_with_new_reason",
+      "baseline": {"exit_code": 2, "status": "upstream_error", "candidate_count": 0, "upstream_cause_code": "invalid_producer_schema", "downloads": 0},
+      "after": {"exit_code": 2, "status": "ambiguous", "candidate_count": 2, "calls": 2, "downloads": 0},
+      "verdict": "repaired - a new exclusion_reason is readable and the extension field does not change the business status"
+    },
+    {
+      "scenario": "twelve_records_with_new_reason",
+      "baseline": {"exit_code": 2, "status": "upstream_error", "candidate_count": 0, "upstream_cause_code": "invalid_producer_schema", "downloads": 0},
+      "after": {"exit_code": 2, "status": "ambiguous", "candidate_count": 12, "calls": 2, "downloads": 0},
+      "verdict": "repaired - the trailing evidence stays reachable in a long list"
+    },
+    {
+      "scenario": "twelve_records_one_broken",
+      "baseline": {"exit_code": 2, "status": "upstream_error", "candidate_count": 0, "upstream_cause_code": "invalid_producer_schema", "downloads": 0},
+      "after": {"exit_code": 2, "status": "ambiguous", "candidate_count": 11, "calls": 2, "downloads": 0},
+      "verdict": "repaired - one malformed record is isolated and the other eleven stay visible"
+    },
+    {
+      "scenario": "no_candidates",
+      "after": {"exit_code": 2, "status": "ambiguous", "candidate_count": 0, "calls": 2, "downloads": 0, "hint_present": false},
+      "verdict": "unchanged - no candidate list, no candidate block, no hint"
+    },
+    {
+      "scenario": "not_found_status",
+      "after": {"exit_code": 2, "status": "not_found", "candidate_count": 3, "calls": 2, "downloads": 0, "hint_present": false},
+      "verdict": "unchanged - not_found keeps its own status and its own no-hint face"
+    }
+  ],
+  "public_entry_observations": {
+    "company_wiki_subcommands": ["identify", "ensure"],
+    "ensure_argv": [
+      "ensure", "--entity", "Fixture Co", "--document-kind", "semi_annual_report",
+      "--as-of-date", "2026-10-21", "--market", "HK", "--security-id", "HK:0001",
+      "--identity-scope", "listing",
+      "--issuer-link-id", "issuer-link-v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--mode", "latest_as_of", "--max-download-bytes", "1048576",
+      "--max-download-seconds", "30", "--max-download-cost-usd", "0", "--source-ref-v2"
+    ],
+    "ensure_really_hit": true,
+    "allow_download_reached_the_producer": false,
+    "max_cost_usd": "0",
+    "calls": 2,
+    "downloads": 0,
+    "exit_code": 2,
+    "first_candidate_document_id": "urn:company-wiki:document:sha256:0000000000000000000000000000000000000000000000000000000000000001",
+    "last_candidate_document_id": "urn:company-wiki:document:sha256:000000000000000000000000000000000000000000000000000000000000000c",
+    "candidate_order_preserved": true,
+    "stderr": ""
+  },
+  "zero_residual_check": {
+    "command": "git grep -n \"CANDIDATE_DETAIL_LIMIT\" -- scripts/",
+    "hits": 0
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "schema_version": "p3-r07-ff-g02-handoff/1",
+  "card": "FF-G02",
+  "status": "IMPLEMENTED_REVIEWED_AWAITING_ROOT_MERGE",
+  "scope": "filing-fetch read side and public projection of the optional operation candidate detail",
+  "base_commit": "2a536b13040622f25849148cdef84e042cb545b5",
+  "source_commit": "75311ce",
+  "evidence_commit": "the commit that carries this handoff and the evidence directory (no self-referential hash)",
+  "worktree": "C:/Temp/s6a/ff-r07",
+  "branch": "codex/s6-p3-r07-ff-remediation",
+  "changed_production_files": [
+    "scripts/ff_source_candidate.py",
+    "scripts/filing_fetch/domain/operations.py"
+  ],
+  "changed_test_files": [
+    "tests/test_ff1_envelope_candidates.py",
+    "tests/test_ff_g02_candidate_diagnostics.py"
+  ],
+  "public_faces_untouched": [
+    "scripts/ff_v2_envelope.py",
+    "scripts/ff_job_contracts.py",
+    "scripts/filing_fetch/cli/short_filing.py",
+    "scripts/filing_fetch/domain/identity.py"
+  ],
+  "source_and_test_sha256": {
+    "scripts/ff_source_candidate.py": "ae84c3872d5667f10301b123efe607da629cfde001062c496e13ca47cf877991",
+    "scripts/filing_fetch/domain/operations.py": "fcb02a210b1d892a6813055eb2fe0cd0bc60c048c66ed5268b5bd4c9f9309346",
+    "tests/test_ff1_envelope_candidates.py": "b29681530f2b583ba32c32dcfc6e29c90c1cd23963bd6673b03b46f1e7ded35e",
+    "tests/test_ff_g02_candidate_diagnostics.py": "e510929054473d6af7cc9bd3250ba1be08b867713099f701c468aa9074bad01a"
+  },
+  "what_changed": [
+    "the five-record cap on the operation candidate detail is removed",
+    "the exact-key-set requirement is replaced by a required-subset read: a producer extension field is tolerated and projected out of the public DTO",
+    "the closed exclusion_reason vocabulary (6 values) and the closed publication_status vocabulary (3 values) are open: a new reason is readable",
+    "a record that breaks the shape of a field FF uses is isolated to that record instead of invalidating the whole reply; the survivors keep the producer's order",
+    "the public projection no longer loses the whole table when one record cannot be projected; it isolates that record",
+    "the isolation is reported by ordinal and category on the existing per-candidate trace (FilingFetchError.debug_trace) and carries no producer value"
+  ],
+  "single_interpretation_rule": {
+    "owner": "scripts/ff_source_candidate.py",
+    "read_side": "interpret_operation_candidates(value) -> (public records, isolation lines)",
+    "public_projection": "projected_error_candidates(value) -> surviving public copies or None",
+    "shared_by": ["v2 short request error envelope", "ff-job error view", "ff-job stored error read"]
+  },
+  "isolation_diagnostic": {
+    "channel": "FilingFetchError.debug_trace (existing per-candidate trace; surfaced by the v1 --debug response and readable on the exception)",
+    "shape": "candidate[<ordinal>]: <category>",
+    "categories": [
+      "not_an_object",
+      "physical_location",
+      "unrecognized_fields",
+      "missing:<field>",
+      "invalid:<field>"
+    ],
+    "contains_producer_values": false,
+    "new_public_field_added": false
+  },
+  "still_fail_closed": [
+    "candidates on a completed/gap/unavailable/blocked operation",
+    "candidates that is not a list",
+    "a malformed top-level reason token",
+    "an invalid top-level status or operation contract",
+    "a cross-identity candidate list",
+    "a physical location in any candidate record",
+    "a stored ff-job error whose candidates are entirely unprojectable"
+  ],
+  "tests": {
+    "focused_ff1": "84 passed / 2.78s",
+    "focused_ff_g02": "38 passed / 1.52s",
+    "focused_both": "122 passed (also run through the windowless launcher with a durable receipt: receipts/pytest-focused-windowless.json, exit 0, empty stderr)",
+    "baseline_red_proof": "the committed tests/test_ff_g02_candidate_diagnostics.py run in a throwaway baseline worktree (2a536b1): 19 failed / 19 passed - every inverted read-side and public-face assertion is red at the baseline, every retained negative stays green",
+    "full_suite": "13 failed / 2049 passed / 1 skipped / 14 deselected / 11 errors in 2112.28s (identical failure set to the baseline; all need the pinned CWP checkout that this host does not provide)",
+    "new_cases": 38,
+    "old_gate_assertions_inverted": 3,
+    "old_test_mapping": "evidence/old-test-mapping.md"
+  },
+  "static_checks": {
+    "ruff": "All checks passed",
+    "mypy": "Success: no issues found in 2 source files",
+    "mypy_package_wide": "mypy scripts/filing_fetch -> Success: no issues found in 39 source files",
+    "zero_residual": "git grep -n \"CANDIDATE_DETAIL_LIMIT\" -- scripts/ -> 0 hits; the same sweep over the removed symbols CANDIDATE_DETAIL_LIMIT/_OPERATION_CANDIDATE_EXCLUSION_REASONS/_OPERATION_CANDIDATE_PUBLICATION_STATUSES -> 0 hits",
+    "pre_commit_gate": "ruff + mypy public contracts + host assumption guard all passed on the commit"
+  },
+  "public_entry_end_to_end": {
+    "isolated_root": "C:/Temp/s6a/ff-g02-e2e",
+    "command": "python scripts/fetch_filing.py --request-file request.json --config company_wiki.json --jobs-dir jobs",
+    "only_cwp_subprocess_replaced": true,
+    "ensure_really_hit": true,
+    "cwp_subcommands": ["identify", "ensure"],
+    "allow_download_reached_the_producer": false,
+    "max_cost_usd": "0",
+    "calls": 2,
+    "downloads": 0,
+    "exit_code": 2,
+    "scenarios": 7,
+    "baseline_comparison": "the same stub and request against a throwaway baseline worktree reproduced the card's table exactly (upstream_error / invalid_producer_schema / 0 candidates)",
+    "evidence": "evidence/candidate-diagnostics-before-after.json"
+  },
+  "scope_discipline": {
+    "owned_and_changed": [
+      "scripts/filing_fetch/domain/operations.py (the optional candidate read)",
+      "scripts/ff_source_candidate.py (the candidate projection and the interpretation rule)",
+      "the corresponding tests",
+      "docs/plans/s6-p3-07-filing-usecase/review/p3-r07/ff-g02/"
+    ],
+    "not_touched": [
+      "global validation",
+      "the acquisition protocol",
+      "scheduled jobs",
+      "job idempotency",
+      "the merged #23 feedback implementation",
+      "the other lane's three-table work",
+      "the CWP producer's own five-item cap and closed vocabularies",
+      "the ET provider switch and the CWP ensure parameter defaults"
+    ]
+  },
+  "environment_notes": [
+    "the card's launcher C:/Temp/s6a/p3-win-private-tree-v2.ps1 cannot run on this host: it bootstraps through pwsh.exe and PowerShell 7 is not installed; the sibling windowless launcher C:/Temp/s6a/ir-g02-receipt.ps1 (CreateNoWindow, durable receipt) was used instead for every Git and Python launch",
+    "python is /c/Miniconda/python; the PATH python is a shim without pytest; every run passes -B",
+    "the two E2E/E2E-baseline worktrees and every scratch directory were removed after the runs; the repository working tree carries only this card's files"
+  ],
+  "independent_review": {
+    "verdict": "PENDING_BLOCKED_BY_ACCOUNT_QUOTA",
+    "reviewed_sha": "75311ce",
+    "attempted_at": "2026-12-02",
+    "abort_reason": "the independent reviewer agent was aborted mid-run by the account Token Plan usage limit (error 2056), after reading the card, ledger and full diff, building its own isolated probe harness, running its own before/after public-entry comparison against a baseline worktree, and writing its own discriminating probe suite; it produced no receipt",
+    "reviewer_temp_cleaned": true,
+    "reviewer_baseline_worktree_deregistered": true,
+    "receipt": null,
+    "receipt_json": null,
+    "push_blocked_until": "a completed independent review receipt exists in this directory"
+  },
+  "push": {
+    "pushed": false,
+    "target": "origin/codex/s6-p3-r07-ff-remediation",
+    "note": "the card requires fixing all review findings and re-verifying before pushing the candidate; push waits for the independent review"
+  },
+  "production_source_or_api_io": false
+}

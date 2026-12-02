@@ -1,0 +1,47 @@
+{
+  "card": "FF-G02",
+  "schema_version": "ff-g02-pre-existing-failure-comparison/1",
+  "purpose": "Prove that the failures observed in the full suite are pre-existing and environmental, not caused by the FF-G02 change.",
+  "method": "The same five test files were run twice: once in the FF-G02 worktree at the implementation commit, once in a throwaway detached worktree at the baseline commit. The failure NAME SETS were diffed.",
+  "command": "/c/Miniconda/python -B -m pytest -q --timeout=600 tests/test_e2e_isolated_wiki.py tests/test_fc1307a_host_assumption_gate.py tests/test_fetch_filing.py tests/test_w20_replay_return_r2.py tests/test_fc803_minimal_download.py",
+  "baseline": {
+    "commit": "2a536b13040622f25849148cdef84e042cb545b5",
+    "exit_code": 1,
+    "summary": "13 failed, 124 passed, 11 errors, 38 subtests passed in 62.75s"
+  },
+  "implementation": {
+    "commit": "75311ce",
+    "exit_code": 1,
+    "summary": "13 failed, 124 passed, 11 errors, 38 subtests passed in 51.82s"
+  },
+  "failure_name_sets_identical": true,
+  "diff_command": "diff <(grep -E '^(FAILED|ERROR)' <baseline log> | sort) <(grep -E '^(FAILED|ERROR)' <implementation log> | sort)",
+  "diff_result": "no difference",
+  "shared_failures": [
+    "tests/test_e2e_isolated_wiki.py::test_e2e_reuse_does_not_call_busy_catalog_write_operations",
+    "tests/test_e2e_isolated_wiki.py::test_e2e_legacy_worker_state_does_not_gate_bounded_request[paused]",
+    "tests/test_e2e_isolated_wiki.py::test_e2e_legacy_worker_state_does_not_gate_bounded_request[legacy-flag]",
+    "tests/test_e2e_isolated_wiki.py::test_e2e_legacy_worker_state_does_not_gate_bounded_request[enabled]",
+    "tests/test_fc1307a_host_assumption_gate.py::test_fc1307a_vendored_scanner_matches_the_pinned_cwp_release",
+    "tests/test_fetch_filing.py::FilingFetchTests::test_cli_stdin_accepts_utf8_chinese_query",
+    "tests/test_w20_replay_return_r2.py::test_probe_distinguishes_unavailable_catalog_from_authoritative_miss",
+    "tests/test_w20_replay_return_r2.py::test_concurrent_probes_for_two_companies_do_not_cross",
+    "tests/test_e2e_isolated_wiki.py::test_e2e_current_v2_reuses_each_market_and_cwp_can_open_the_exact_original[CN]",
+    "tests/test_e2e_isolated_wiki.py::test_e2e_current_v2_reuses_each_market_and_cwp_can_open_the_exact_original[HK]",
+    "tests/test_e2e_isolated_wiki.py::test_e2e_current_v2_reuses_each_market_and_cwp_can_open_the_exact_original[US]",
+    "tests/test_e2e_isolated_wiki.py::test_e2e_scope_mismatch_cannot_reuse_a_nearby_original[kind]",
+    "tests/test_e2e_isolated_wiki.py::test_e2e_scope_mismatch_cannot_reuse_a_nearby_original[year]",
+    "tests/test_e2e_isolated_wiki.py::test_e2e_scope_mismatch_cannot_reuse_a_nearby_original[information-date]",
+    "tests/test_fc803_minimal_download.py::test_lt09_second_request_adds_no_provider_dispatch_or_writes",
+    "tests/test_fc803_minimal_download.py::test_lt02_fetches_only_the_new_period_and_keeps_the_old_original",
+    "tests/test_fc803_minimal_download.py::test_lt01_latest_existing_original_adds_no_download",
+    "tests/test_fc803_minimal_download.py::test_lt05_provider_failure_does_not_mutate_or_occlude_the_cached_period",
+    "tests/test_fc803_minimal_download.py::test_lt07_future_filing_is_not_dispatched_or_relabelled"
+  ],
+  "root_cause": "Every one of them needs the pinned company-wiki release checkout that the CI provides through the COMPANY_WIKI_REPO environment variable (tests/e2e_support/cwp_runtime.py raises 'COMPANY_WIKI_REPO must identify the CI's pinned CWP release checkout'). That checkout is not available on this host, so the failure happens in the fixture, before any filing-fetch code runs.",
+  "full_suite": {
+    "command": "/c/Miniconda/python -B -m pytest -q --timeout=900 tests/ --ignore=tests/test_du11_transcript_reuse_e2e.py",
+    "summary": "13 failed, 2049 passed, 1 skipped, 14 deselected, 11 errors, 51 subtests passed in 2112.28s",
+    "note": "tests/test_du11_transcript_reuse_e2e.py was excluded for the same environmental reason (it needs the pinned CWP checkout); it errors at collection on the baseline as well."
+  }
+}
