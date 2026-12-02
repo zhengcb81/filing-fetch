@@ -1,5 +1,7 @@
 # Task Plan: s6-p3-07-feedback-publication-owner (P3-07C 运行回馈投递与原诊断归属)
 
+**当前交接（2026-12-02）**　作者版 `2abee83d` 已收。总控在 `70fed2be` 上合成，产品提交 `0edb96c7`。正式 wheel 已纳入反馈 CLI、投递、诊断和独立环境，原门面改为静态转发。Windows、Ubuntu 对照同一路径错误的 15 条复验均通过，等最终候选的独立冷复验与 GitHub CI。最新发布信息见 [进度](progress.md)。
+
 PLAN_ID=s6-p3-07-feedback-publication-owner · PWF_PLAN_ROOT=docs/plans
 Lane card: C:/Temp/s6a/cwp-s6-state/docs/plans/ecosystem-quality-audit-2026-11-27/harness_lanes/p3-07c-ff-feedback-publication-owner.md
 
@@ -52,8 +54,8 @@ Lane card: C:/Temp/s6a/cwp-s6-state/docs/plans/ecosystem-quality-audit-2026-11-2
   空目录 + 全新 venv 冒烟通过（ff-job / ff-job-feedback 公开命令、日志冷读）。
   仓内 pyproject 未动（总控范围），精确补丁在交接文档。
 
-### Phase 5: 独立 agent 复审并修复 — 状态：in_progress
-### Phase 6: 提交本卡分支与交接 — 状态：pending
+### Phase 5: 独立 agent 复审并修复 — 状态：completed（作者交接）
+### Phase 6: 提交本卡分支与交接 — 状态：completed（作者分支与交接 2abee83d）
 
 ## 裁决记录（第一步结论，与探针证据对应）
 

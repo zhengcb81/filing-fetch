@@ -1,5 +1,7 @@
 # Findings: s6-p3-07-feedback-publication-owner
 
+**当前设计（2026-12-02）**　以下“平铺懒转发”和“仓外补 wheel”描述的是作者提交。总控已在 `0edb96c7` 抽出无反向依赖的调用环境，公开门面静态引入所有者，并把实际模块装入正式 wheel。真实故障发现的三类原因和跨平台复验见 [进度](progress.md)。
+
 ## 旧代码三个吞错点（第一步探针证实，见 evidence/old-code-observations.json）
 
 1. **`_SinkNotice.note` 单槽覆盖**：`publish()` 同一调用里运行日志与回馈投递

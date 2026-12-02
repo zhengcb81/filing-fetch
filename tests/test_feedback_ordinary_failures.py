@@ -10,6 +10,8 @@ import sys
 
 import pytest
 
+from feedback_sink_faults import append_fault, assert_sink_failures, mkdir_fault
+
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 
 
@@ -277,11 +279,14 @@ def test_unavailable_feedback_outboxes_warn_without_changing_job_protocol(tmp_pa
     assert failed.returncode == baseline.returncode == 2
     assert failed.stdout == baseline.stdout
     notices = failed.stderr.splitlines()
-    # The detail staging and the native delivery are two truly different
-    # failures; each reports its own original cause once, in fault order.
-    assert [line.split(" unavailable", 1)[0].removeprefix("warning: filing-fetch ").strip()
-            for line in notices] == ["feedback detail", "feedback publication"]
-    assert all(re.search(r"\([A-Za-z]+Error\)$", line) for line in notices)
+    # The terminal reports the host's precise failures, once per component and cause.
+    assert_sink_failures(failed.stderr, [
+        ("feedback detail", mkdir_fault(blocked)),
+        ("feedback detail", mkdir_fault(original)),
+        ("feedback publication", append_fault(blocked / "sidecar")),
+        ("feedback publication", mkdir_fault(blocked)),
+        ("feedback publication", mkdir_fault(original)),
+    ])
     assert all(str(blocked) not in line and "unavailable-private-path" not in line for line in notices)
     assert not (jobs / "jobs").exists()
 

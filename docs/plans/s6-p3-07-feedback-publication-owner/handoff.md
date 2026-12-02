@@ -1,5 +1,7 @@
 # Handoff: s6-p3-07-feedback-publication-owner (P3-07C)
 
+**总控接收（2026-12-02）**　作者最终交付 `2abee83d`，总控合成产品 `0edb96c7`。本页第 1–7 节为作者交接快照。实际 wheel、独立原因、跨平台与发布以本文末尾总控记录和 [进度](progress.md) 为准。
+
 Lane card: `C:/Temp/s6a/cwp-s6-state/docs/plans/ecosystem-quality-audit-2026-11-27/harness_lanes/p3-07c-ff-feedback-publication-owner.md`
 工作区 `C:/Temp/s6a/ff-fb3` · 分支 `codex/s6-p3-ff-feedback-contract-owners` · 开工基线 `36671df2f07235f40ed200b772e0e0c18d3d7654`
 交付 HEAD `0591dd16f25c1782fc555ff07c59253f7a0c8d46`（复审所验冻结源码 + Minor

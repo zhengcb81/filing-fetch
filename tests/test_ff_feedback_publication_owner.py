@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from feedback_sink_faults import assert_sink_failures, mkdir_fault
 from ff_feedback_packets import FEEDBACK_FIELDS
 from ff_runtime_feedback import (
     CliDiagnostics,
@@ -81,8 +82,12 @@ def test_simultaneous_runtime_log_and_delivery_failures_are_both_visible(tmp_pat
     stderr = capsys.readouterr().err
     assert offered is False
     # Fault order: the journal is attempted before the packet destinations.
-    assert alarm_components(stderr) == ["runtime log", "feedback publication"], stderr
-    assert all("(FileExistsError)" in line for line in alarms(stderr))
+    assert_sink_failures(stderr, [
+        ("runtime log", mkdir_fault(override / "logs")),
+        ("runtime log", mkdir_fault(native / "logs")),
+        ("feedback publication", mkdir_fault(override)),
+        ("feedback publication", mkdir_fault(native / "observations")),
+    ])
     assert native.read_bytes() == b"blocked-destination"
     assert override.read_bytes() == b"blocked-destination"
     assert list(tmp_path.rglob("*.jsonl")) == [] and not (native / "logs").exists()
@@ -275,8 +280,12 @@ def test_public_command_reports_both_sink_failures_at_the_public_entry(tmp_path)
     assert result.returncode == 2
     assert json.loads(result.stdout)["error"]["code"] == "request_error"
     # Fault order through the public entry: journal first, then packet delivery.
-    assert alarm_components(result.stderr) == ["runtime log", "feedback publication"]
-    assert all("(FileExistsError)" in line for line in alarms(result.stderr))
+    assert_sink_failures(result.stderr, [
+        ("runtime log", mkdir_fault(override / "logs")),
+        ("runtime log", mkdir_fault(jobs / "logs")),
+        ("feedback publication", mkdir_fault(override)),
+        ("feedback publication", mkdir_fault(jobs / "observations")),
+    ])
     assert str(tmp_path) not in result.stderr and "blocked-destination" not in result.stderr
     assert override.read_bytes() == b"blocked-destination"
     assert (jobs / "observations").read_bytes() == b"blocked-destination"
