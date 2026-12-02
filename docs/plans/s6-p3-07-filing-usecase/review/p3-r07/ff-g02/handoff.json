@@ -142,6 +142,6 @@
   },
   "production_source_or_api_io": false,
   "root_review": "root-review.json",
-  "accepted_source_revision": "0afebd2c7438e9c79a7352ab69925bd276d724c1",
+  "accepted_source_revision": "551da5704654d3971a8094e0c96f5a00eb8c8e60",
   "accepted_candidate_branch": "codex/s6-g02-ff-acceptance"
 }

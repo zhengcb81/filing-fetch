@@ -18,7 +18,27 @@
     "reviewed_source": "0afebd2c7438e9c79a7352ab69925bd276d724c1",
     "verdict": "ACCEPT",
     "reviewer": "independent Codex subagent ff_g02_review",
-    "result": "在同一冻结版本独立复跑两个候选用例文件 127/127，含绝对路径、合法标题和真实离线子进程。又核对旧 file URI 移除、合法 HTTPS 保留、历史作业位置字段校验，未发现阻断；复核的定向四项临时树已自动清理，较宽复跑的宿主清理单独核对。"
+    "result": "在同一冻结版本独立复跑两个候选用例文件 127/127，含绝对路径、合法标题和真实离线子进程。又核对旧 file URI 移除、合法 HTTPS 保留、历史作业位置字段校验，未发现阻断；复核的定向四项临时树已自动清理，较宽复跑的宿主清理单独核对。",
+    "broad_replay_test_tree_verified_clean": true
   },
-  "test_tree_removed": true
+  "test_tree_removed": true,
+  "first_ci_boundary_failure": {
+    "candidate": "8886bf3c5448490d04e4ce910ee6146d3a241107",
+    "run": 46995067596,
+    "test": "test_durable_job_preserves_original_outcome_when_delivery_fails",
+    "cause": "domain projection imported the concrete runtime log host",
+    "platforms": [
+      "windows",
+      "linux"
+    ]
+  },
+  "final_source_revision": "551da5704654d3971a8094e0c96f5a00eb8c8e60",
+  "final_focused_passed": 141,
+  "installed_command_passed": true,
+  "exact_followup_independent_review": {
+    "reviewed_source": "551da5704654d3971a8094e0c96f5a00eb8c8e60",
+    "verdict": "ACCEPT",
+    "cold_import_test_passed": 1,
+    "test_tree_removed": true
+  }
 }
