@@ -64,6 +64,11 @@ def _request() -> dict:
     }
 
 
+def _broken_field(overrides: dict) -> str:
+    """The one field a broken record breaks - the isolation category names it."""
+    return next(iter(overrides))
+
+
 class TestC1OperationContract:
     def test_ambiguous_operation_mounts_validated_candidates(self):
         payload = _operation_with_candidates(status="ambiguous", reason="multiple_candidates")
@@ -131,8 +136,6 @@ class TestC1OperationContract:
     @pytest.mark.parametrize(
         "overrides",
         [
-            {"exclusion_reason": "published_date_mismatch"},  # outside the closed set
-            {"publication_status": "pending"},
             {"publication_status": None},
             {"publication_status": []},
             {"exclusion_reason": {}},
@@ -154,35 +157,98 @@ class TestC1OperationContract:
             {"form_type": " spaced "},
         ],
     )
-    def test_bad_candidate_shapes_fail_closed(self, overrides):
+    def test_bad_candidate_shapes_are_isolated_not_fatal(self, overrides):
+        # FF-G02: a record that breaks a field FF uses is isolated to that
+        # record. The other record survives and the business status is the
+        # upstream's own, not a schema rejection.
         payload = _operation_with_candidates(status="ambiguous", reason=None)
         payload["candidates"][0].update(overrides)
         with pytest.raises(FilingFetchError) as caught:
-            ff_operations._validated_operation(payload, "ensure")
-        assert caught.value.code == "upstream_error"
-        assert caught.value.upstream_cause["code"] == "invalid_producer_schema"
+            ff_operations.interpret_pathless_operation(
+                payload, operation="ensure", request=_request(),
+                company_identity={}, stats={"calls": 0, "downloads": 0},
+            )
+        assert caught.value.code == "ambiguous"
+        assert caught.value.candidates == [payload["candidates"][1]]
+        assert caught.value.debug_trace == ["candidate[0]: invalid:" + _broken_field(overrides)]
 
     @pytest.mark.parametrize(
-        "mutation",
+        "overrides",
         [
-            lambda item: item.update({"path": "hidden/original.pdf"}),
-            lambda item: item.update({"extra": "not part of contract"}),
-            lambda item: item.pop("exclusion_reason"),
-            lambda item: item.update({"publication_status": "future", "extra": 1}),
+            {"exclusion_reason": "published_date_mismatch"},  # a new reason is readable
+            {"publication_status": "pending"},  # a new status is readable
         ],
     )
-    def test_extra_or_missing_candidate_fields_fail_closed(self, mutation):
+    def test_new_reason_and_status_values_are_readable(self, overrides):
+        # FF-G02: the reason vocabulary is open. A producer that learns a new
+        # business reason publishes it; FF reads it instead of rejecting the
+        # whole candidate list.
+        payload = _operation_with_candidates(status="ambiguous", reason=None)
+        payload["candidates"][0].update(overrides)
+        with pytest.raises(FilingFetchError) as caught:
+            ff_operations.interpret_pathless_operation(
+                payload, operation="ensure", request=_request(),
+                company_identity={}, stats={"calls": 0, "downloads": 0},
+            )
+        assert caught.value.code == "ambiguous"
+        assert caught.value.candidates == payload["candidates"]
+        assert caught.value.debug_trace is None
+
+    @pytest.mark.parametrize(
+        "mutation, category",
+        [
+            (lambda item: item.update({"path": "hidden/original.pdf"}),
+             "physical_location"),
+            (lambda item: item.pop("exclusion_reason"), "missing:exclusion_reason"),
+        ],
+    )
+    def test_unsafe_or_incomplete_candidate_records_are_isolated(self, mutation, category):
         payload = _operation_with_candidates(status="ambiguous", reason=None)
         mutation(payload["candidates"][0])
         with pytest.raises(FilingFetchError) as caught:
-            ff_operations._validated_operation(payload, "ensure")
-        assert caught.value.code == "upstream_error"
+            ff_operations.interpret_pathless_operation(
+                payload, operation="ensure", request=_request(),
+                company_identity={}, stats={"calls": 0, "downloads": 0},
+            )
+        assert caught.value.code == "ambiguous"
+        assert caught.value.candidates == [payload["candidates"][1]]
+        assert caught.value.debug_trace == [f"candidate[0]: {category}"]
 
-    def test_more_than_five_candidates_fail_closed(self):
-        payload = _operation_with_candidates(status="ambiguous", count=6, reason=None)
+    @pytest.mark.parametrize(
+        "mutation, expected",
+        [
+            (lambda item: item.update({"extra": "not part of contract"}),
+             _candidate(1)),
+            (lambda item: item.update({"publication_status": "future", "extra": 1}),
+             _candidate(1, publication_status="future")),
+        ],
+    )
+    def test_producer_extension_fields_are_tolerated_and_projected_out(self, mutation, expected):
+        # FF-G02: a field FF does not use is tolerated on the wire and never
+        # reaches the public candidate DTO.
+        payload = _operation_with_candidates(status="ambiguous", reason=None)
+        mutation(payload["candidates"][0])
         with pytest.raises(FilingFetchError) as caught:
-            ff_operations._validated_operation(payload, "ensure")
-        assert caught.value.code == "upstream_error"
+            ff_operations.interpret_pathless_operation(
+                payload, operation="ensure", request=_request(),
+                company_identity={}, stats={"calls": 0, "downloads": 0},
+            )
+        assert caught.value.code == "ambiguous"
+        assert caught.value.candidates == [expected, _candidate(2)]
+        assert "extra" not in caught.value.candidates[0]
+
+    def test_more_than_five_candidates_are_all_read(self):
+        # FF-G02: the candidate list is not capped. Every record the producer
+        # published reaches the caller, in the producer's order.
+        payload = _operation_with_candidates(status="ambiguous", count=12, reason=None)
+        with pytest.raises(FilingFetchError) as caught:
+            ff_operations.interpret_pathless_operation(
+                payload, operation="ensure", request=_request(),
+                company_identity={}, stats={"calls": 0, "downloads": 0},
+            )
+        assert caught.value.code == "ambiguous"
+        assert caught.value.candidates == payload["candidates"]
+        assert len(caught.value.candidates) == 12
 
     def test_five_candidates_are_accepted(self):
         payload = _operation_with_candidates(status="ambiguous", count=5, reason=None)
@@ -277,15 +343,26 @@ class TestC2V2ErrorEnvelope:
             [{"ticker": "GOOGL", "path": "hidden/original.pdf"}],
             ["not-a-dict"],
             [{"unknown_only": "junk"}],
-            [{"ticker": "GOOGL"}, {"bundle": "originals.bundle"}],
         ],
     )
     def test_unsafe_candidates_are_dropped_not_leaked(self, unsafe):
+        # Nothing survives the safety projection: the block is dropped whole.
         result = error_envelope(
             "identity_error", "ambiguous", retryable=False, candidates=unsafe,
         )
         assert "candidates" not in result["filing"]
         assert "hint" not in result["filing"]
+
+    def test_one_unsafe_candidate_does_not_clear_the_others(self):
+        # FF-G02: a record that cannot be projected is isolated to that
+        # record. The unrelated record still reaches the caller, and nothing
+        # unsafe is projected.
+        result = error_envelope(
+            "identity_error", "ambiguous", retryable=False,
+            candidates=[{"ticker": "GOOGL"}, {"bundle": "originals.bundle"}],
+        )
+        assert result["filing"]["candidates"] == [{"ticker": "GOOGL"}]
+        assert "bundle" not in str(result["filing"])
 
     def test_unknown_keys_are_projected_out_of_identity_candidates(self):
         raw = [dict(item, credentials="api-key", collector="x") for item in _IDENTITY_CANDIDATES]
