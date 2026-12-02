@@ -77,3 +77,10 @@ FF 本仓工具 `tools/verify_plan_claims.py` 已直接修正。带日期的实�
 ### 2026-12-02　证据归属的独立反例
 
 两位独审分别复现了旧版检查器把“尚未通过”或“0 passed”当作实跑成功，以及让某阶段借用另一阶段的命令、日期。补入复现后，旧版定向结果为 2 failed、1 passed。当前工具在每段 Markdown 运行记录里关联日期、命令、实际通过结果；子段可继承共同的测试命令、日期，阶段间各自保留结果。单独的整卡集成回归能与有编号的阶段并存，在报告里各有归属。未改动的原作者 PWF 仍有四项整卡证据。验收使用 `python -m pytest -q tests/test_verify_plan_claims.py` 和 `python tools/verify_plan_claims.py --plan-dir .`，完整发布记录以本卡 PR 为准。
+
+
+## 2026-12-02　P3-07C 验收并线
+
+两位独审在最终候选 `cf0724e1317fee66dcecd4b7a089c42553786c70` 通过。独立的运行探针分别复验了六组和七组输入，覆盖中文原稿、零通过、否定、失败后实测成功、跨阶段隔离及共享运行。工具专项 15/15，本仓 33/33 份计划通过。交付侧已复验七个正式 wheel 入口、强停后原作业恢复、历史费用、备用投递及错误原因保存。临时试验目录已还原，没有供应商下载或付费。
+
+[#23](https://github.com/zhengcb81/filing-fetch/pull/23) 的 [Windows、Ubuntu 六分片和覆盖率](https://github.com/zhengcb81/filing-fetch/actions/runs/46967058825) 七项全部通过，正式主线合并提交为 `f939ff55af6d288c8e1553bfc1656cf9d30ce59d`。P3-07C 已结案。P3-07 其余职责和边界工作的后续验收见[本仓整卡地图](../s6-p3-07-filing-usecase/review-phase3-exit.md)。

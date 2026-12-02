@@ -1,6 +1,6 @@
 # Task Plan: s6-p3-07-feedback-publication-owner (P3-07C 运行回馈投递与原诊断归属)
 
-**当前交接（2026-12-02）**　作者版 `2abee83d` 已收。总控在 `70fed2be` 上合成，产品提交 `0edb96c7`。正式 wheel 已纳入反馈 CLI、投递、诊断和独立环境，原门面改为静态转发。Windows、Ubuntu 对照同一路径错误的 15 条复验均通过，等最终候选的独立冷复验与 GitHub CI。最新发布信息见 [进度](progress.md)。
+**当前交接（2026-12-02）**　作者版 `2abee83d` 已收。总控在 `70fed2be` 上合成，产品提交 `0edb96c7`。正式 wheel 已纳入反馈 CLI、投递、诊断和独立环境，原门面改为静态转发。Windows、Ubuntu 的 15 条定向复验均通过。最终候选 `cf0724e1` 经两位独审和七项 CI 验证，[#23](https://github.com/zhengcb81/filing-fetch/pull/23) 已合入主线 `f939ff55`。本卡已完成，详见 [进度](progress.md) 和 [独审](independent-integration-review-20261202.md)。
 
 PLAN_ID=s6-p3-07-feedback-publication-owner · PWF_PLAN_ROOT=docs/plans
 Lane card: C:/Temp/s6a/cwp-s6-state/docs/plans/ecosystem-quality-audit-2026-11-27/harness_lanes/p3-07c-ff-feedback-publication-owner.md
@@ -52,12 +52,12 @@ Lane card: C:/Temp/s6a/cwp-s6-state/docs/plans/ecosystem-quality-audit-2026-11-2
   ci 15 / complexity 9 / usage-continuity 19 / acquisition-consumer 77 全过。
 - wheel：仓外副本打 3 行 py-modules 补丁后构建，四个回馈模块齐含；
   空目录 + 全新 venv 冒烟通过（ff-job / ff-job-feedback 公开命令、日志冷读）。
-  仓内 pyproject 未动（总控范围），精确补丁在交接文档。
+  作者阶段留下的仓内 pyproject 安装缺口已由总控修复。正式 wheel 已从空目录验证七个入口。
 
 ### Phase 5: 独立 agent 复审并修复 — 状态：completed
 - 作者独审和总控冻结代码冷复验见 [独审报告](independent-integration-review-20261202.md)。
 ### Phase 6: 提交本卡分支与交接 — 状态：completed
-- 作者分支交接 2abee83d 已纳入总控候选，正式发布按 [进度](progress.md) 跟踪。
+- 作者分支交接 2abee83d 已完整并入正式主线，合并提交和远端 CI 见 [进度](progress.md)。
 
 ## 裁决记录（第一步结论，与探针证据对应）
 

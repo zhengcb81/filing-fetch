@@ -228,3 +228,6 @@ Windows 定向组合 60 项通过，见 C:/Temp/s6a/ff-read-owner-pin-green.xml�
 ## 2026-12-02　P3-07C 接收
 
 原作业结果投影失败的 [#22](https://github.com/zhengcb81/filing-fetch/pull/22) 精确源码 `96ba14da` 通过 Windows、Ubuntu 各三个分片及聚合，合入 main `70fed2be`。运行回馈作者交接和总控补验在 [P3-07C](../s6-p3-07-feedback-publication-owner/handoff.md)。P3-R07 的全仓业务门禁清理、Phase 1/2 补验和 P3-07 其余架构出口继续分别记录。
+
+
+P3-07C 已由 [#23](https://github.com/zhengcb81/filing-fetch/pull/23) 合入主线 `f939ff55`。最终候选 `cf0724e1` 的 Windows 和 Ubuntu 三分片及覆盖率七项均通过。回馈投递、原诊断、正式 wheel 及证据归属的同版独审和恢复记录见[子卡进度](../s6-p3-07-feedback-publication-owner/progress.md)。整卡其余边界、Phase 1/2 补验及 P3-R07 分别按所属计划推进。
