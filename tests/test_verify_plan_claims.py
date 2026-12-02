@@ -193,3 +193,46 @@ def test_unobserved_work_and_unchecked_tasks_are_still_reported():
     problems, _ = verify(plan + "\n- [ ] pending real run",
                          "2026-12-02\npython -m pytest\n15 passed")
     assert any("unchecked" in item for item in problems)
+
+
+def test_proposed_or_zero_results_do_not_certify_progress_and_later_success_can():
+    from tools.verify_plan_claims import verify
+
+    plan = "### Phase 1 — 运行 — 状态：completed"
+    command = "2026-12-02\npython -m pytest tests/test_delivery.py\n"
+    negatives = (
+        "计划明天执行。尚未通过，未执行测试。",
+        "Tests have not yet passed.",
+        "0 passed, 2 failed",
+        "0 tests passed",
+        "0 项通过",
+        "通过 python -m pytest 运行，尚未执行。",
+        "先通过命令重现失败。",
+        "The tests should pass; expected 15 passed.",
+    )
+    for observation in negatives:
+        problems, report = verify(plan, command + observation)
+        assert problems and report[0]["evidence"] is False, observation
+    for positive in ("15 passed", "复验通过", "全绿", "1,000 passed"):
+        problems, report = verify(plan, command + "首轮未通过。\n" + positive)
+        assert not problems and report[0]["evidence_scope"] == "plan", positive
+
+
+def test_phase_evidence_cannot_borrow_another_phases_command_or_date():
+    from tools.verify_plan_claims import verify
+
+    plan = "### Phase 1 — A — 状态：completed"
+    other = "## Phase 1\n验收通过\n## Phase 2\n2026-12-02\npython -m pytest tests/test_other.py\n15 passed"
+    problems, report = verify(plan, other)
+    assert problems and report[0]["evidence_scope"] is None
+    shared = "## 2026-12-02 shared run\npython -m pytest tests/test_all.py\n15 passed\n## Phase 10\nplanning"
+    problems, report = verify(plan, shared)
+    assert not problems and report[0]["evidence_scope"] == "plan"
+
+
+def test_child_run_can_inherit_its_parent_date_and_test_command():
+    from tools.verify_plan_claims import verify
+
+    plan = "### Phase 1 — A — 状态：completed"
+    log = "# 2026-12-02\npython -m pytest tests/test_all.py\n## 第 1 阶段\n15 passed"
+    assert verify(plan, log)[1][0]["evidence_scope"] == "phase"

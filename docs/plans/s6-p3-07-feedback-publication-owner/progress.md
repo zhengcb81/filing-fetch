@@ -72,3 +72,8 @@ PLAN_ID=s6-p3-07-feedback-publication-owner · PWF_PLAN_ROOT=docs/plans
 在正式 CI 的 Ubuntu 0 分片，旧 PWF 验证器按“Phase N”字面查进度。作者表格已有证据，进度里的中文阶段标题与配套施工计划的英文编号没有对应，正式验证报四处证据缺失。现给已有六个阶段的实证直接附上原卡编号，完整保留旧版真实红例。最终独审在两个隔离 Git 归档复验了 [真实故障、wheel 与冷读](independent-integration-review-20261202.md)。生产提交为 `0edb96c7`。测试修订为 `687cb638`。九个由总控创建的 Windows pytest 临时根已删除，原测试现场恢复。
 
 FF 本仓工具 `tools/verify_plan_claims.py` 已直接修正。带日期的实跑命令和结果可来自中文或无编号的正常进度记录，未分阶段的证据在 JSON 标为 `evidence_scope=plan`。有明确阶段结果才标为 `phase`，数字按完整编号比较。未记录观察和自相矛盾的完成声明继续报出。实跑 `python tools/verify_plan_claims.py --plan-dir .` 检查了 33 份计划。另在完全未改的作者版 PWF 上运行同一工具，原来的四个误拒均放行，并明确仅为整卡证据。开发工具 12 项正反例通过。原报告的故障场景、源码、安装和实际发布 CI 各自保存独立证据。
+
+
+### 2026-12-02　证据归属的独立反例
+
+两位独审分别复现了旧版检查器把“尚未通过”或“0 passed”当作实跑成功，以及让某阶段借用另一阶段的命令、日期。补入复现后，旧版定向结果为 2 failed、1 passed。当前工具在每段 Markdown 运行记录里关联日期、命令、实际通过结果；子段可继承共同的测试命令、日期，阶段间各自保留结果。单独的整卡集成回归能与有编号的阶段并存，在报告里各有归属。未改动的原作者 PWF 仍有四项整卡证据。验收使用 `python -m pytest -q tests/test_verify_plan_claims.py` 和 `python tools/verify_plan_claims.py --plan-dir .`，完整发布记录以本卡 PR 为准。

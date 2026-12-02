@@ -22,6 +22,7 @@ import json
 import os
 import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -73,39 +74,81 @@ def parse_plan(plan_text: str) -> list[dict]:
 
 
 _PHASE_NUMBER = re.compile(
-    r"^\s*(?:#{1,6}\s+|[-*]\s+|\|\s*)?(?:\*\*)?"
+    r"^\s*(?:[-*]\s+|\|\s*)?(?:\*\*)?"
     r"(?:Phase\s*[:#]?\s*(\d+)(?!\d)|第\s*(\d+)\s*阶段|阶段\s*[:：#]?\s*(\d+)(?!\d))",
-    re.IGNORECASE | re.MULTILINE,
+    re.IGNORECASE,
+)
+_PROGRESS_HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.*)")
+_RUN_DATE = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
+_TEST_COMMAND = re.compile(r"\bpytest\b|\bpython(?:3(?:\.\d+)?)?\s+(?:-m\s+unittest\b|[\w./-]+\.py\b)")
+_PASS = re.compile(
+    r"(?:(?P<count>\d+)\s*(?:(?:tests?|测试|项|例|条|个)\s*)*)?"
+    r"(?:\bpassed\b|通过(?=$|[\s\d，。；）)\].,:：;！!]|了)|全绿)", re.I,
+)
+_UNOBSERVED_PREFIX = re.compile(
+    r"(?:\b(?:no|not|never|zero|should|must|will|would|expect(?:ed)?|"
+    r"require(?:s|d)?)\b(?:\s+[\w-]+){0,4}\s*|"
+    r"(?:尚未|未能|没有|无法|未|不能|并非|尚待|需要|应当|必须|预计|预期|计划|零|不)"
+    r"[\w ]{0,6})$", re.I,
 )
 
 
-def _recorded_evidence_scope(progress_text: str, phase_number: int) -> str | None:
-    """Index dated test observations without requiring a translated or numbered title."""
-    has_command = bool(re.search(r"pytest|python [\w./-]+\.py", progress_text))
-    has_result = bool(re.search(r"passed|通过|全绿", progress_text))
-    has_date = bool(re.search(r"\d{4}-\d{2}-\d{2}", progress_text))
-    if not (has_command and has_result and has_date):
-        return None
-    headings = list(_PHASE_NUMBER.finditer(progress_text))
-    if not headings:
-        return "plan"
-    matches_phase = False
-    for index, heading in enumerate(headings):
-        number = int(next(value for value in heading.groups() if value is not None))
-        if number != phase_number:
-            continue
-        matches_phase = True
-        end = headings[index + 1].start() if index + 1 < len(headings) else len(progress_text)
-        if re.search(r"passed|通过|全绿", progress_text[heading.end():end]):
-            return "phase"
-    # A shared run can support the plan. Only a phase with its own outcome
-    # receives phase-level attribution; a record for a different number cannot.
-    return "plan" if matches_phase else None
+def _has_observed_pass(line: str) -> bool:
+    """Only affirmative outcomes count; an earlier failed attempt can precede one."""
+    for clause in re.split(r"[。；;，,！？!?|]|\.\s", re.sub(r"(?<=\d),(?=\d)", "", line)):
+        for match in _PASS.finditer(clause):
+            if match["count"] is not None and int(match["count"]) == 0:
+                continue
+            if match[0].endswith("通过") and re.match(r"\s*(?:python|pytest|命令|运行|执行)", clause[match.end():], re.I):
+                continue
+            if not _UNOBSERVED_PREFIX.search(clause[:match.start()]):
+                return True
+    return False
+
+
+@dataclass
+class _ProgressSection:
+    level: int
+    phase: int | None
+    dated: bool = False
+    command: bool = False
+    passed: bool = False
+
+
+def _recorded_runs(progress_text: str) -> set[int | None]:
+    """Attribute observations to their Markdown section, inheriting only run context."""
+    scopes: set[int | None] = set()
+    sections = [_ProgressSection(0, None)]
+    for line in progress_text.splitlines():
+        heading = _PROGRESS_HEADING.match(line)
+        title = heading[2] if heading else line
+        numbered = _PHASE_NUMBER.match(title)
+        if heading or numbered:
+            # Plain list/table phase labels, like Markdown siblings, start fresh.
+            level = len(heading[1]) if heading else 7
+            while sections[-1].level >= level:
+                sections.pop()
+            parent = sections[-1]
+            phase = next((int(n) for n in numbered.groups() if n), None) if numbered else parent.phase
+            sections.append(_ProgressSection(level, phase, parent.dated, parent.command))
+        section = sections[-1]
+        section.dated |= bool(_RUN_DATE.search(line))
+        section.command |= bool(_TEST_COMMAND.search(line))
+        section.passed |= _has_observed_pass(line)
+        if section.dated and section.command and section.passed:
+            scopes.add(section.phase)
+    return scopes
+
+
+def _evidence_scope(runs: set[int | None], phase_number: int) -> str | None:
+    if phase_number in runs:
+        return "phase"
+    return "plan" if None in runs else None
 
 
 def evidence_in_progress(progress_text: str, phase_number: int) -> bool:
     """Preserve the boolean query for callers that just need evidence availability."""
-    return _recorded_evidence_scope(progress_text, phase_number) is not None
+    return _evidence_scope(_recorded_runs(progress_text), phase_number) is not None
 
 
 # WU-8.3: a completed phase whose DoD requires a 4-week observation period is
@@ -352,9 +395,10 @@ def verify(plan_text: str, progress_text: str) -> tuple[list[str], list[dict]]:
         return [], []
     problems: list[str] = []
     report: list[dict] = []
+    runs = _recorded_runs(progress_text)
     for phase in parse_plan(plan_text):
         number = phase["number"]
-        scope = _recorded_evidence_scope(progress_text, number)
+        scope = _evidence_scope(runs, number)
         entry: dict = {
             "phase": number,
             "unchecked_items": phase["unchecked"],
