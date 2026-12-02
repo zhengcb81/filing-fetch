@@ -54,8 +54,10 @@ Lane card: C:/Temp/s6a/cwp-s6-state/docs/plans/ecosystem-quality-audit-2026-11-2
   空目录 + 全新 venv 冒烟通过（ff-job / ff-job-feedback 公开命令、日志冷读）。
   仓内 pyproject 未动（总控范围），精确补丁在交接文档。
 
-### Phase 5: 独立 agent 复审并修复 — 状态：completed（作者交接）
-### Phase 6: 提交本卡分支与交接 — 状态：completed（作者分支与交接 2abee83d）
+### Phase 5: 独立 agent 复审并修复 — 状态：completed
+- 作者独审和总控冻结代码冷复验见 [独审报告](independent-integration-review-20261202.md)。
+### Phase 6: 提交本卡分支与交接 — 状态：completed
+- 作者分支交接 2abee83d 已纳入总控候选，正式发布按 [进度](progress.md) 跟踪。
 
 ## 裁决记录（第一步结论，与探针证据对应）
 

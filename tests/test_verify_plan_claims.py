@@ -157,3 +157,39 @@ def test_declared_path_separators_and_case_are_normalised(tmp_path):
     )
 
     assert _archived_by_manifest(plan) is True
+
+
+def test_public_verifier_accepts_real_plan_level_runs_without_english_phase_labels(tmp_path):
+    from tools.verify_plan_claims import verify
+
+    (tmp_path / "progress.md").write_text(
+        "## 2026-12-02\n### 双目的地回归\npython -m pytest tests/test_delivery.py\n15 passed\n",
+        encoding="utf-8",
+    )
+    plan = "### Phase 1 — 存储 — 状态：completed\n### Phase 2 — 投递 — 状态：completed"
+    problems, report = verify(plan, (tmp_path / "progress.md").read_text(encoding="utf-8"))
+    assert problems == []
+    assert [(row["phase"], row["evidence_scope"]) for row in report] == [(1, "plan"), (2, "plan")]
+
+
+def test_numbered_progress_identifies_its_phase_exactly_in_either_language():
+    from tools.verify_plan_claims import verify
+
+    plan = "### Phase 1 — 已完成 — 状态：completed"
+    run = "\n2026-12-02\npython -m pytest tests/test_delivery.py\n15 passed"
+    for section in ("## Phase 1", "## 阶段 1", "## 第 1 阶段"):
+        problems, report = verify(plan, section + run)
+        assert not problems and report[0]["evidence_scope"] == "phase"
+    problems, report = verify(plan, "## Phase 10" + run)
+    assert problems and report[0]["evidence"] is False
+
+
+def test_unobserved_work_and_unchecked_tasks_are_still_reported():
+    from tools.verify_plan_claims import verify
+
+    plan = "### Phase 1 — 已完成 — 状态：completed"
+    problems, report = verify(plan, "## 2026-12-02\n### 整理完成")
+    assert problems and report[0]["evidence"] is False
+    problems, _ = verify(plan + "\n- [ ] pending real run",
+                         "2026-12-02\npython -m pytest\n15 passed")
+    assert any("unchecked" in item for item in problems)
