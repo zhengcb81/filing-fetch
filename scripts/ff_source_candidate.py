@@ -17,6 +17,7 @@ from typing import Any
 from ff_errors import FilingFetchError
 from filing_fetch.domain.filing_resolution import validate_handle_metadata
 from ff_pathless_payload import contains_physical_field
+from ff_runtime_log import redact_text
 from ff_source_ref import validate_source_ref
 
 SOURCE_CANDIDATE_FIELDS = frozenset(
@@ -106,11 +107,12 @@ CANDIDATE_UNRECOGNIZED_FIELDS = "unrecognized_fields"
 CANDIDATE_MISSING = "missing"
 CANDIDATE_INVALID = "invalid"
 
-# The fields FF uses, in a stable order: the missing-field diagnostic names
-# the first absent field, so the same broken record always reports the same
-# category.
-_CANDIDATE_DETAIL_ORDER = tuple(sorted(CANDIDATE_DETAIL_FIELDS))
-_CANDIDATE_REQUIRED_TEXT = ("title", "document_kind")
+# Identifying facts from the producer. Optional metadata contributes context
+# and cannot invalidate the candidate by itself.
+_OPERATION_CANDIDATE_CORE = (
+    "byte_size", "content_sha256", "document_id", "document_kind", "title",
+)
+_CANDIDATE_REQUIRED_TEXT = frozenset({"title", "document_kind"})
 _CANDIDATE_OPTIONAL_TEXT = (
     "provider",
     "provider_document_id",
@@ -120,7 +122,8 @@ _CANDIDATE_OPTIONAL_TEXT = (
 )
 # The producer extends these vocabularies as it learns new business reasons;
 # FF reads them, it does not police them.
-_CANDIDATE_OPEN_VOCABULARY = ("publication_status", "exclusion_reason")
+_CANDIDATE_OPEN_VOCABULARY = frozenset({"publication_status", "exclusion_reason"})
+_DIAGNOSTIC_TOKEN = re.compile(r"[a-z][a-z0-9_]*")
 _URN_RE = re.compile(r"urn:[a-z0-9][a-z0-9.:-]{0,255}")
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
@@ -135,61 +138,68 @@ def candidate_isolation(index: int, category: str) -> str:
     return f"candidate[{index}]: {category}"
 
 
-def _interpret_operation_candidate(item: object) -> tuple[dict[str, Any] | None, str]:
-    """Interpret one operation candidate record against the fields FF uses.
 
-    Returns the public copy and an empty category, or None and the category
-    that isolated the record.
-    """
+def _has_text(value: object) -> bool:
+    return isinstance(value, str) and bool(value) and value == value.strip()
+
+
+def _candidate_value_is_public(field: str, value: object) -> bool:
+    if isinstance(value, str) and redact_text(value) != value:
+        return False
+    if field in _CANDIDATE_OPEN_VOCABULARY:
+        return isinstance(value, str) and _DIAGNOSTIC_TOKEN.fullmatch(value) is not None
+    if field in _CANDIDATE_REQUIRED_TEXT:
+        return _has_text(value)
+    if field in _CANDIDATE_OPTIONAL_TEXT:
+        return value is None or _has_text(value)
+    if field == "fiscal_year":
+        return value is None or type(value) is int
+    if field == "document_id":
+        return isinstance(value, str) and _URN_RE.fullmatch(value) is not None
+    if field == "content_sha256":
+        return isinstance(value, str) and _SHA256_RE.fullmatch(value) is not None
+    if field == "byte_size":
+        return type(value) is int and value >= 0
+    # Error views also accept the legacy partial identity candidate shape.
+    return value is None or type(value) in (str, bool, int)
+
+
+def _project_known_values(
+    item: dict[str, Any], fields: frozenset[str],
+) -> tuple[dict[str, Any], list[str]]:
+    """Copy only typed public values; invalid values never reach diagnostics."""
+    record = {}
+    discarded = []
+    for field, value in item.items():
+        if field not in fields:
+            continue
+        if _candidate_value_is_public(field, value):
+            record[field] = value
+        else:
+            discarded.append(field)
+    return record, discarded
+
+
+def _interpret_operation_candidate(item: object) -> tuple[dict[str, Any] | None, list[str]]:
     if not isinstance(item, dict):
-        return None, CANDIDATE_NOT_AN_OBJECT
+        return None, [CANDIDATE_NOT_AN_OBJECT]
     if contains_physical_field(item):
-        return None, CANDIDATE_PHYSICAL_LOCATION
-    if not any(field in item for field in _CANDIDATE_DETAIL_ORDER):
-        # Nothing FF uses is here: the record carries no candidate detail.
-        return None, CANDIDATE_UNRECOGNIZED_FIELDS
-    for field in _CANDIDATE_DETAIL_ORDER:
-        if field not in item:
-            return None, f"{CANDIDATE_MISSING}:{field}"
-    document_id = item["document_id"]
-    if (
-        not isinstance(document_id, str)
-        or not document_id.strip()
-        or document_id != document_id.strip()
-        or not _URN_RE.fullmatch(document_id)
-    ):
-        return None, f"{CANDIDATE_INVALID}:document_id"
-    for field in _CANDIDATE_REQUIRED_TEXT:
-        value = item[field]
-        if not isinstance(value, str) or not value.strip() or value != value.strip():
-            return None, f"{CANDIDATE_INVALID}:{field}"
-    for field in _CANDIDATE_OPTIONAL_TEXT:
-        value = item[field]
-        if value is not None and (
-            not isinstance(value, str) or not value.strip() or value != value.strip()
-        ):
-            return None, f"{CANDIDATE_INVALID}:{field}"
-    fiscal_year = item["fiscal_year"]
-    if fiscal_year is not None and type(fiscal_year) is not int:
-        return None, f"{CANDIDATE_INVALID}:fiscal_year"
-    digest = item["content_sha256"]
-    if not isinstance(digest, str) or not _SHA256_RE.fullmatch(digest):
-        return None, f"{CANDIDATE_INVALID}:content_sha256"
-    byte_size = item["byte_size"]
-    if type(byte_size) is not int or byte_size < 0:
-        return None, f"{CANDIDATE_INVALID}:byte_size"
-    for field in _CANDIDATE_OPEN_VOCABULARY:
-        value = item[field]
-        if not isinstance(value, str) or not value.strip() or value != value.strip():
-            return None, f"{CANDIDATE_INVALID}:{field}"
-    return {field: item[field] for field in _CANDIDATE_DETAIL_ORDER}, ""
+        return None, [CANDIDATE_PHYSICAL_LOCATION]
+    if not CANDIDATE_DETAIL_FIELDS.intersection(item):
+        return None, [CANDIDATE_UNRECOGNIZED_FIELDS]
+    record, discarded = _project_known_values(item, CANDIDATE_DETAIL_FIELDS)
+    for field in _OPERATION_CANDIDATE_CORE:
+        if field not in record:
+            reason = CANDIDATE_INVALID if field in item else CANDIDATE_MISSING
+            return None, [f"{reason}:{field}"]
+    return record, [f"{CANDIDATE_INVALID}:{field}" for field in sorted(discarded)]
 
 
 def interpret_operation_candidates(value: object) -> tuple[list[dict[str, Any]], list[str]]:
     """Interpret the optional operation candidate detail (FF-G02).
 
-    Returns the interpretable records (public copies, producer order kept)
-    and one diagnostic line per isolated record.
+    Returns the records in producer order and diagnostic lines for discarded
+    fields or records.
 
     The candidate list is diagnostic evidence, not a gate, so the reader is
     deliberately tolerant:
@@ -199,19 +209,18 @@ def interpret_operation_candidates(value: object) -> tuple[list[dict[str, Any]],
       public copy (it is not a field FF uses);
     - ``exclusion_reason`` and ``publication_status`` are open vocabularies:
       a new reason is readable, never a reason to reject the whole list;
-    - a record that breaks the shape of a field FF uses is isolated to that
-      record; the rest of the list still reaches the caller.
+    - malformed optional values are omitted; a broken identifying field
+      isolates only its own record.
     """
     if not isinstance(value, list):
         return [], []
     records: list[dict[str, Any]] = []
     isolated: list[str] = []
     for index, item in enumerate(value):
-        record, category = _interpret_operation_candidate(item)
-        if record is None:
-            isolated.append(candidate_isolation(index, category))
-            continue
-        records.append(record)
+        record, defects = _interpret_operation_candidate(item)
+        isolated.extend(candidate_isolation(index, category) for category in defects)
+        if record is not None:
+            records.append(record)
     return records, isolated
 
 
@@ -236,7 +245,7 @@ def projected_error_candidates(value: object) -> list[dict[str, Any]] | None:
     for item in value:
         if not isinstance(item, dict) or contains_physical_field(item):
             continue
-        cleaned = {key: child for key, child in item.items() if key in _ERROR_CANDIDATE_FIELDS}
+        cleaned, _ = _project_known_values(item, _ERROR_CANDIDATE_FIELDS)
         if not cleaned:
             continue
         projected.append(cleaned)

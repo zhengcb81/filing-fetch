@@ -15,6 +15,9 @@ from __future__ import annotations
 
 import io
 import json
+from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -184,7 +187,9 @@ class TestG02ReadSide:
         ])
         exc = _raised(payload)
         assert exc.code == "ambiguous"
-        assert exc.candidates == [_candidate(2)]
+        sparse = _candidate(3)
+        sparse.pop("fiscal_year")
+        assert exc.candidates == [_candidate(2), sparse]
         assert exc.debug_trace == [
             "candidate[0]: invalid:content_sha256",
             "candidate[2]: invalid:fiscal_year",
@@ -401,3 +406,130 @@ def _cli_request() -> dict:
             "max_cost_usd": "0",
         },
     }
+
+
+@pytest.mark.parametrize("field", ["publication_status", "exclusion_reason"])
+def test_candidate_machine_codes_preserve_new_reason_without_raw_diagnostic(field, tmp_path):
+    private = str(tmp_path / "marker-private")
+    credential = "ghp_" + "synthetic_credential_marker"
+    valid = "provider_policy_new"
+    candidates = [
+        _candidate(1, **{field: private}),
+        _candidate(2, **{field: credential}),
+        _candidate(3, **{field: valid}),
+    ]
+    expected = [dict(item) for item in candidates]
+    for item in expected[:2]:
+        item.pop(field)
+    reading = _raised(_operation(candidates=candidates))
+    assert reading.code == "ambiguous"
+    assert reading.candidates == expected
+    assert reading.debug_trace == [
+        f"candidate[0]: invalid:{field}",
+        f"candidate[1]: invalid:{field}",
+    ]
+
+    for visible in (
+        error_envelope("ambiguous", "fixture", retryable=False, candidates=candidates)["filing"]["candidates"],
+        error_view_from_exception(
+            FilingFetchError("fixture", code="ambiguous", candidates=candidates),
+            "job-fixture",
+        )["candidates"],
+    ):
+        assert visible == expected
+
+
+def test_durable_candidate_projection_drops_nested_private_data():
+    good = _candidate(1)
+    bad = _candidate(2, title={"api_key": "synthetic-credential-marker"})
+    projected = projected_error_candidates([good, bad])
+    assert projected[0] == good
+    assert projected[1]["document_id"] == bad["document_id"]
+    assert "title" not in projected[1]
+    assert "synthetic-credential-marker" not in json.dumps(projected)
+
+
+def test_nullable_candidate_metadata_remains_optional_on_public_subprocess(tmp_path):
+    private = str(tmp_path / "marker-private")
+    tracked = [_candidate(n) for n in range(1, 13)]
+    raw = [dict(item) for item in tracked]
+    for key in ("provider_document_id", "fiscal_period", "language", "fiscal_year"):
+        raw[1].pop(key)
+        tracked[1].pop(key)
+    raw[4]["publication_status"] = private
+    tracked[4].pop("publication_status")
+    raw[6]["provider"] = {"api_key": "synthetic-credential-marker"}
+    tracked[6].pop("provider")
+    raw[8]["exclusion_reason"] = tracked[8]["exclusion_reason"] = "provider_policy_new"
+    raw[10]["content_sha256"] = "invalid-digest"
+    tracked.pop(10)
+
+    request = tmp_path / "request.json"
+    request.write_text(json.dumps(_cli_request()), encoding="utf-8")
+    config = tmp_path / "ff-config.json"
+    producer = tmp_path / "producer.py"
+    raw_reply = tmp_path / "cwp.json"
+    call_log = tmp_path / "calls.jsonl"
+    identity = {
+        "schema_version": "1.0",
+        "status": "resolved",
+        "reason": "exact ticker",
+        "resolved": {
+            "canonical_name": "Fixture Co",
+            "market": "HK",
+            "exchange": "HKEX",
+            "ticker": "00700",
+            "security_id": "00700",
+            "match_basis": "ticker",
+            "matched_value": "00700",
+            "source_name": "HKEX",
+            "source_url": "https://www.hkexnews.hk",
+            "source_record_id": "urn:company-wiki:security:HK:00700",
+            "verified": True,
+            "active": True,
+        },
+    }
+    raw_reply.write_text(json.dumps({
+        "identify": identity,
+        "ensure": _operation(candidates=raw),
+    }), encoding="utf-8")
+    producer.write_text(
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        "root = Path(__file__).parent\n"
+        "replies = json.loads((root / 'cwp.json').read_text(encoding='utf-8'))\n"
+        "verb = next(arg for arg in sys.argv[1:] if arg in replies)\n"
+        "with (root / 'calls.jsonl').open('a', encoding='utf-8') as log:\n"
+        "    log.write(json.dumps([verb, sys.argv[1:]]) + chr(10))\n"
+        "print(json.dumps(replies[verb]))\n",
+        encoding="utf-8",
+    )
+    config.write_text(json.dumps({
+        "schema_version": "1.0",
+        "connection": {
+            "cwd": str(tmp_path),
+            "commands": {"catalog": [sys.executable, "-B", str(producer)]},
+        },
+    }), encoding="utf-8")
+    script = Path(ff.__file__).resolve()
+    result = subprocess.run(
+        [sys.executable, "-B", str(script), "--request-file", str(request),
+         "--config", str(config), "--jobs-dir", str(tmp_path / "jobs")],
+        cwd=tmp_path,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=30,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    assert result.returncode == 2, result.stderr
+    envelope = json.loads(result.stdout)
+    assert envelope["filing"]["status"] == "ambiguous"
+    assert envelope["filing"]["candidates"] == tracked
+    assert envelope["calls"] == 2 and envelope["downloads"] == 0
+    assert "marker-private" not in result.stdout + result.stderr
+    assert "synthetic-credential-marker" not in result.stdout + result.stderr
+    calls = [json.loads(line) for line in call_log.read_text(encoding="utf-8").splitlines()]
+    assert [call[0] for call in calls] == ["identify", "ensure"]
+    assert "--allow-download" not in calls[-1][1]

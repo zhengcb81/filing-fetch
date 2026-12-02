@@ -136,25 +136,17 @@ class TestC1OperationContract:
     @pytest.mark.parametrize(
         "overrides",
         [
-            {"publication_status": None},
-            {"publication_status": []},
-            {"exclusion_reason": {}},
             {"content_sha256": "not-hex"},
             {"content_sha256": None},
             {"content_sha256": "A" * 64},  # uppercase hex is not the closed shape
             {"byte_size": "1024"},
             {"byte_size": -1},
             {"byte_size": True},  # bool is not an int byte size
-            {"fiscal_year": "2025"},
-            {"fiscal_year": True},
-            {"fiscal_year": 2025.0},  # float is not an int fiscal year
             {"document_id": "hidden/original.pdf"},
             {"document_id": 12345},
             {"title": ""},
             {"title": None},
             {"document_kind": None},
-            {"provider": 7},
-            {"form_type": " spaced "},
         ],
     )
     def test_bad_candidate_shapes_are_isolated_not_fatal(self, overrides):
@@ -171,6 +163,31 @@ class TestC1OperationContract:
         assert caught.value.code == "ambiguous"
         assert caught.value.candidates == [payload["candidates"][1]]
         assert caught.value.debug_trace == ["candidate[0]: invalid:" + _broken_field(overrides)]
+
+    @pytest.mark.parametrize("overrides", [
+            {"publication_status": None},
+            {"publication_status": []},
+            {"exclusion_reason": {}},
+            {"fiscal_year": "2025"},
+            {"fiscal_year": True},
+            {"fiscal_year": 2025.0},  # float is not an int fiscal year
+            {"provider": 7},
+            {"form_type": " spaced "},
+    ])
+    def test_invalid_optional_candidate_value_does_not_lose_original(self, overrides):
+        payload = _operation_with_candidates(status="ambiguous", reason=None)
+        payload["candidates"][0].update(overrides)
+        with pytest.raises(FilingFetchError) as caught:
+            ff_operations.interpret_pathless_operation(
+                payload, operation="ensure", request=_request(),
+                company_identity={}, stats={"calls": 0, "downloads": 0},
+            )
+        field = _broken_field(overrides)
+        expected = _candidate(1)
+        expected.pop(field)
+        assert caught.value.code == "ambiguous"
+        assert caught.value.candidates == [expected, _candidate(2)]
+        assert caught.value.debug_trace == [f"candidate[0]: invalid:{field}"]
 
     @pytest.mark.parametrize(
         "overrides",
@@ -199,7 +216,7 @@ class TestC1OperationContract:
         [
             (lambda item: item.update({"path": "hidden/original.pdf"}),
              "physical_location"),
-            (lambda item: item.pop("exclusion_reason"), "missing:exclusion_reason"),
+            (lambda item: item.pop("content_sha256"), "missing:content_sha256"),
         ],
     )
     def test_unsafe_or_incomplete_candidate_records_are_isolated(self, mutation, category):
