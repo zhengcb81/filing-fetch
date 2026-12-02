@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 from zoneinfo import ZoneInfo
 
-from ff_runtime_feedback import ATTEMPT_ENV, RUN_ENV, implementation_version
+from ff_runtime_feedback import ATTEMPT_ENV, FEEDBACK_SOURCE_FILES, RUN_ENV, implementation_version
 from ff_runtime_log import safe_identity
 from ff_persistence import acquire_file_lock, atomic_write_json, owner_io_path, read_atomic_text
 from ff_refresh_policy import Slot, default_settings, slot_consumed, utc_text, work_scope
@@ -32,7 +32,7 @@ _RUNNER_VERSION = implementation_version(
     related=(
         "ff_scheduled_refresh.py", "ff_refresh_contracts.py", "ff_refresh_deployment.py",
         "ff_refresh_feedback.py", "ff_refresh_owners.py", "ff_refresh_policy.py",
-        "ff_refresh_runner.py", "ff_runtime_feedback.py", "ff_company_wiki_connection.py",
+        "ff_refresh_runner.py", *FEEDBACK_SOURCE_FILES, "ff_company_wiki_connection.py",
         "filing_fetch/domain/refresh_sources.py", "filing_fetch/usecases/refresh_ports.py",
         "filing_fetch/usecases/refresh_progress.py", "filing_fetch/usecases/refresh_reading.py",
         "filing_fetch/usecases/scheduled_refresh.py",

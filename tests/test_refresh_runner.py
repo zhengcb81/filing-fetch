@@ -560,7 +560,8 @@ def test_native_slot_diagnostic_hashes_owner_code_from_empty_cwd(tmp_path, monke
     names = (
         "ff_scheduled_refresh.py", "ff_refresh_contracts.py", "ff_refresh_deployment.py",
         "ff_refresh_feedback.py", "ff_refresh_owners.py", "ff_refresh_policy.py",
-        "ff_refresh_runner.py", "ff_runtime_feedback.py", "ff_company_wiki_connection.py",
+        "ff_refresh_runner.py", "ff_runtime_feedback.py", "ff_feedback_context.py", "ff_feedback_cli.py",
+        "ff_feedback_delivery.py", "ff_feedback_diagnostic.py", "ff_feedback_packets.py", "ff_company_wiki_connection.py",
         "filing_fetch/domain/refresh_sources.py", "filing_fetch/usecases/refresh_ports.py",
         "filing_fetch/usecases/refresh_progress.py", "filing_fetch/usecases/refresh_reading.py",
         "filing_fetch/usecases/scheduled_refresh.py",

@@ -15,7 +15,7 @@ from ff_persistence import atomic_write_json, now_iso, owner_io_path
 from ff_runtime_log import caller_coordinates
 from ff_process_tree import pid_is_alive
 from ff_runtime_feedback import (
-    FeedbackRouting, identity, observation_directories, publish, start_was_offered, terminal_was_offered,
+    FEEDBACK_SOURCE_FILES, FeedbackRouting, identity, observation_directories, publish, start_was_offered, terminal_was_offered,
     source_package_hashes, warn_diagnostic_unavailable,
 )
 
@@ -37,7 +37,7 @@ class Surface:
         """Fingerprint the installed implementation that produced a new receipt."""
         digest = hashlib.sha256()
         shared = ("ff_direct_run.py", "ff_run_input.py", "ff_process_transport.py", "ff_owner_paths.py",
-                  "ff_company_wiki_connection.py", "ff_feedback_packets.py")
+                  "ff_company_wiki_connection.py", *FEEDBACK_SOURCE_FILES)
         try:
             for name in (*self.sources, *shared):
                 digest.update(hashlib.sha256((_OWNER_SOURCE / name).read_bytes()).digest())
@@ -58,7 +58,7 @@ STATEMENTS = Surface("ff-statement-run/1/", "statements", "execution-outcome", (
 SHORT = Surface(
     "ff-short/1/", "short-filing", "request-outcome",
     (
-        "ff_short_feedback.py", "ff_runtime_feedback.py", "transcript_companion.py",
+        "ff_short_feedback.py", "transcript_companion.py",
         "transcript_tool_transport.py", "ff_et_process.py", "ff_et_configuration.py",
         "ff_deployment_files.py", "transcript_reuse_selection.py",
         "ff_catalog_retry.py", "ff_provider_cause.py", "ff_request_diagnostic_contract.py",

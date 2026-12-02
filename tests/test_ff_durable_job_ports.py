@@ -159,7 +159,8 @@ def test_durable_runner_fingerprint_binds_all_statement_effect_and_receipt_sourc
 
     original = fingerprint()
     assert len(original) == 64
-    for name in ("ff_financial_statements.py", "ff_statement_usecase.py", "ff_statement_feedback.py"):
+    for name in ("ff_financial_statements.py", "ff_statement_usecase.py", "ff_statement_feedback.py",
+                 "ff_feedback_cli.py", "ff_feedback_delivery.py", "ff_feedback_diagnostic.py", "ff_feedback_context.py"):
         source = installed / name
         before = source.read_bytes()
         source.write_bytes(before + b"\n# Different installed statement owner source\n")
