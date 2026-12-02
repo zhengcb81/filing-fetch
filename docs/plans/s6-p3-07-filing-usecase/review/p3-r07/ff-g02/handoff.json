@@ -120,20 +120,35 @@
     "the two E2E/E2E-baseline worktrees and every scratch directory were removed after the runs; the repository working tree carries only this card's files"
   ],
   "independent_review": {
-    "verdict": "PENDING_BLOCKED_BY_ACCOUNT_QUOTA",
+    "verdict": "PASS_WITH_FINDINGS",
+    "code_defects": 0,
+    "observations": 2,
     "reviewed_sha": "75311ce",
-    "attempted_at": "2026-12-02",
-    "abort_reason": "the independent reviewer agent was aborted mid-run by the account Token Plan usage limit (error 2056), after reading the card, ledger and full diff, building its own isolated probe harness, running its own before/after public-entry comparison against a baseline worktree, and writing its own discriminating probe suite; it produced no receipt",
-    "reviewer_temp_cleaned": true,
-    "reviewer_baseline_worktree_deregistered": true,
-    "receipt": null,
-    "receipt_json": null,
-    "push_blocked_until": "a completed independent review receipt exists in this directory"
+    "evidence_commit_seen": "618bcc2",
+    "date": "2026-12-02",
+    "receipt": "independent-review.md",
+    "receipt_json": "independent-review.json",
+    "receipt_sha256": "1ccc639170f79d69b5a883838c26db3b65fcf9ddd2adfd158ef2f308fe1befc1",
+    "receipt_md_sha256": "1c785e01ecc313f9f4b7df6d85762fe104f4620c8d58d334d72b4bfc380c4700",
+    "observations_handled": [
+      "handoff accuracy (fixed in the commit carrying this update): the previous evidence commit set the top-level status to IMPLEMENTED_REVIEWED_AWAITING_ROOT_MERGE while the review had not yet run - the status is accurate as of this update because the completed receipt exists in this directory",
+      "pre-existing, outside this card's scope: scripts/filing_fetch/domain/identity.py:25-31 attaches producer identity candidates to the exception and the shared projection filters by key only, so a non-physical credential-like value nested under a recognized key would be projected; the reviewer demonstrated byte-identical behaviour at the baseline 2a536b1, i.e. NOT a regression of this card. Flagged for the identity lane owner; identity.py is deliberately untouched here."
+    ],
+    "reviewer_verified": [
+      "focused suites 122 passed (84+38, matching the handoff)",
+      "an independent 57-check probe suite at 75311ce: counts 1/5/6/12/40 plus a 42-list with breaks at 0/20/41, new vocabulary readable, extension fields tolerated and projected out, a 20-variant isolation matrix each isolating only its record with ordinal+category and no producer value, all-broken staying ambiguous, completed/gap/unavailable/blocked + non-list + bad reason tokens + broken status + cross-identity failing closed, v2 envelope and ff-job view carrying full lists, stored all-unprojectable staying fatal, v1 --debug surfacing candidates+trace, privacy sweep clean",
+      "baseline red proof reproduced: the committed test file in a throwaway 2a536b1 worktree gives exactly 19 failed / 19 passed",
+      "E2E with its own stub copy: ensure really hit, no --allow-download, max-cost 0, calls=2 downloads=0 exit 2, 12 candidates in order, new reason readable, one mid-list break removes exactly that record; the baseline worktree with the same stub reproduces the card's before column",
+      "ruff, mypy (2 files) and mypy package-wide (39 files) all clean; CANDIDATE_DETAIL_LIMIT 0 hits",
+      "git diff 2a536b1 75311ce on the four public-face files is empty; all four changed-file SHA-256s match this handoff exactly",
+      "regression -k 'candidate or operation or envelope or job': 470 passed, the single failure is the known COMPANY_WIKI_REPO environmental test present identically at the baseline; the five-file failure name sets are byte-identical baseline vs implementation",
+      "temp restoration clean: reviewer worktree and scratch removed, repo worktree left clean, nothing pushed by the reviewer"
+    ]
   },
   "push": {
-    "pushed": false,
+    "pushed": true,
     "target": "origin/codex/s6-p3-r07-ff-remediation",
-    "note": "the card requires fixing all review findings and re-verifying before pushing the candidate; push waits for the independent review"
+    "note": "pushed immediately after the commit carrying this update; the review gate is satisfied (no code defects; the handoff-accuracy observation is fixed by this very update and the identity observation is out of scope with a flag). ROOT receives the branch and arranges the merge."
   },
   "production_source_or_api_io": false
 }

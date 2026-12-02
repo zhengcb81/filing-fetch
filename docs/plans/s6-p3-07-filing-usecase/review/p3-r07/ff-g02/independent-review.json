@@ -1,0 +1,115 @@
+{
+  "card": "FF-G02",
+  "reviewed_sha": "75311ce",
+  "evidence_commit": "618bcc2",
+  "baseline_commit": "2a536b13040622f25849148cdef84e042cb545b5",
+  "worktree": "C:/Temp/s6a/ff-r07",
+  "branch": "codex/s6-p3-r07-ff-remediation",
+  "verdict": "PASS_WITH_FINDINGS",
+  "defects": [],
+  "findings": [
+    {
+      "kind": "observation",
+      "severity": "low",
+      "file": "docs/plans/s6-p3-07-filing-usecase/review/p3-r07/ff-g02/handoff.json",
+      "line": "4 (vs 123)",
+      "summary": "top-level status 'IMPLEMENTED_REVIEWED_AWAITING_ROOT_MERGE' overstates the lane state: the same file's independent_review section says 'PENDING_BLOCKED_BY_ACCOUNT_QUOTA', and no review receipt existed at 618bcc2. handoff.md section 9 describes the abort honestly. Author should update the status now that this receipt exists.",
+      "demonstrated_by": "read handoff.json fields; git show 618bcc2 --name-only shows no receipt file in the tree"
+    },
+    {
+      "kind": "observation",
+      "severity": "low",
+      "file": "scripts/filing_fetch/domain/identity.py",
+      "line": "25-31 (with scripts/ff_source_candidate.py projected_error_candidates)",
+      "summary": "PRE-EXISTING, outside card scope: identity-path candidates ride the exception raw and the shared projection filters by key only, so a non-physical credential-like value nested inside a recognized key's value would be projected (e.g. {\"ticker\": {\"api_key\": \"k\"}}). Identical at baseline 2a536b1 and at 75311ce - not a regression of this commit. The operation path this card owns field-validates every published record, so nested values cannot be published there. Flag for the identity lane owner.",
+      "demonstrated_by": "probe: projected_error_candidates([{'ticker': {'api_key': 'k'}, 'canonical_name': 'X'}]) returns the nested dict at BOTH commits (run against ff-r07/scripts and baseline-wt/scripts)"
+    }
+  ],
+  "commands": [
+    {"cmd": "cd /c/Temp/s6a/ff-r07 && /c/Miniconda/python -B -m pytest -q tests/test_ff1_envelope_candidates.py tests/test_ff_g02_candidate_diagnostics.py", "exit": 0, "observed": "122 passed"},
+    {"cmd": "/c/Miniconda/python -B -m pytest -q tests/test_ff1_envelope_candidates.py", "exit": 0, "observed": "84 passed"},
+    {"cmd": "/c/Miniconda/python -B -m pytest -q tests/test_ff_g02_candidate_diagnostics.py", "exit": 0, "observed": "38 passed"},
+    {"cmd": "/c/Miniconda/python -m ruff check scripts/ff_source_candidate.py scripts/filing_fetch/domain/operations.py tests/test_ff1_envelope_candidates.py tests/test_ff_g02_candidate_diagnostics.py", "exit": 0, "observed": "All checks passed"},
+    {"cmd": "/c/Miniconda/python -m mypy scripts/ff_source_candidate.py scripts/filing_fetch/domain/operations.py", "exit": 0, "observed": "Success: no issues found in 2 source files"},
+    {"cmd": "/c/Miniconda/python -m mypy scripts/filing_fetch", "exit": 0, "observed": "Success: no issues found in 39 source files"},
+    {"cmd": "git grep -n \"CANDIDATE_DETAIL_LIMIT\" -- scripts/", "exit": 1, "observed": "0 hits (repo-wide hits are only the handoff docs describing the removed symbol)"},
+    {"cmd": "git diff 2a536b1 75311ce -- scripts/ff_v2_envelope.py scripts/ff_job_contracts.py scripts/filing_fetch/cli/short_filing.py scripts/filing_fetch/domain/identity.py | wc -l", "exit": 0, "observed": "0 lines - public DTO shape unchanged"},
+    {"cmd": "git show 75311ce (full diff read)", "exit": 0, "observed": "exactly the 4 owned files; 618bcc2 touches only the handoff directory"},
+    {"cmd": "sha256sum of the 4 changed files", "exit": 0, "observed": "all four match handoff.json exactly; worktree files byte-identical to 75311ce (git diff 75311ce HEAD touches only handoff docs)"},
+    {"cmd": "cd /c/Temp/s6a/ff-g02-review2/probe && /c/Miniconda/python -B probe_ff_g02.py (reviewer's own 57-check suite against ff-r07/scripts)", "exit": 0, "observed": "57/57 passed"},
+    {"cmd": "FF_PROBE_SCRIPTS=<baseline-wt>/scripts python -B probe_ff_g02.py", "exit": 1, "observed": "ImportError: interpret_operation_candidates does not exist at baseline (expected; old-API probe used instead)"},
+    {"cmd": "cd /c/Temp/s6a/ff-g02-review2/probe && /c/Miniconda/python -B probe_baseline_behaviour.py (old APIs, baseline worktree)", "exit": 0, "observed": "baseline: 5 records accepted; 6/12 records, new reason, one broken (last or middle) all -> upstream_error / invalid_producer_schema with 0 candidates; projection drops the whole block on one bad record"},
+    {"cmd": "cd <baseline worktree> && /c/Miniconda/python -B -m pytest -q tests/test_ff_g02_candidate_diagnostics.py --timeout=600 (committed file copied in, worktree removed afterwards)", "exit": 1, "observed": "19 failed / 19 passed - exactly the claimed split (12 read-side + 7 public-face red; all retained negatives green)"},
+    {"cmd": "cd /c/Temp/s6a/ff-g02-review2/e2e && /c/Miniconda/python -B run_review_e2e.py C:/Temp/s6a/ff-r07/scripts/fetch_filing.py impl-evidence.json (real CLI, stubbed CWP subprocess only, 8 v2 scenarios + v1 probe)", "exit": 0, "observed": "see public_entry_end_to_end"},
+    {"cmd": "cd /c/Temp/s6a/ff-g02-review2/e2e && /c/Miniconda/python -B run_review_e2e.py <baseline-wt>/scripts/fetch_filing.py baseline-evidence.json", "exit": 0, "observed": "baseline reproduces the card's before column exactly (upstream_error / 0 candidates for 12/new-reason/one-broken; 5-record case still ambiguous/5)"},
+    {"cmd": "in-process v1 CLI face: fetch_filing.main([\"--debug\"]) with stdin request 1.2 latest_as_of and a stubbed resolve raising ambiguous+candidates+debug_trace", "exit": 2, "observed": "stdout carries full candidate list AND debug_trace line; calls 0 downloads 0"},
+    {"cmd": "cd /c/Temp/s6a/ff-r07 && /c/Miniconda/python -B -m pytest -q tests/ -k \"candidate or operation or envelope or job\" --timeout=600", "exit": 1, "observed": "470 passed, 1 failed, 1 skipped - the single failure (test_e2e_isolated_wiki.py::test_e2e_reuse_does_not_call_busy_catalog_write_operations) is in the known environmental COMPANY_WIKI_REPO set, present identically at the baseline"},
+    {"cmd": "five-file comparison (test_e2e_isolated_wiki, test_fc1307a_host_assumption_gate, test_fetch_filing, test_w20_replay_return_r2, test_fc803_minimal_download) at baseline worktree and at implementation", "exit": 1, "observed": "baseline 13f/124p/11e; implementation 13f/124p/11e; FAILED+ERROR name sets byte-identical (diff empty) - pre-existing-failure-comparison.json claim verified"}
+  ],
+  "probe_summary": {
+    "reviewer_probe_suite": "evidence-reviewer/probe_ff_g02.py, 57 checks, all passing at 75311ce",
+    "coverage": [
+      "counts 1/5/6/12/40 plus a 42-list with breaks at producer positions 0/20/41: all published, order kept, status unchanged",
+      "new exclusion_reason and publication_status values readable verbatim, also together",
+      "extension field tolerated and absent from public copy (incl. credential-like unknown key)",
+      "isolation matrix: bad sha, negative/bool/float byte_size, float/bool fiscal_year, non-URN and uppercase document_id, empty/padded title, None exclusion_reason, non-dict records, path/bundle/root keys, nested physical value, missing field, only-unrecognized-field, only-credential-field - each isolates only that record, survivors keep positions, ordinal+category named, no producer value in any trace",
+      "all-broken list stays ambiguous with no fabricated empty block",
+      "fail-closed: candidates on completed/gap/unavailable/blocked, non-list candidates, broken status, broken contract version, 7 malformed reason tokens, cross-identity list",
+      "v2 envelope: 12 in order with hint; unsafe isolated; nothing projectable -> no block; job view 12 in order; stored error partial survival; stored all-unprojectable stays fatal; stored physical leak stays fatal (pre-existing guard)",
+      "legacy failed_legacy_operation face publishes survivors + isolation trace",
+      "neither public face grew a debug_trace key; v1 --debug stdout surfaces candidates + trace",
+      "privacy sweep: path value, credential marker, unknown value absent from exception, v2 envelope and job view"
+    ]
+  },
+  "public_entry_end_to_end": {
+    "isolated_root": "C:/Temp/s6a/ff-g02-review2/e2e (removed after evidence copied to evidence-reviewer/)",
+    "command": "python -B C:/Temp/s6a/ff-r07/scripts/fetch_filing.py --request-file request.json --config company_wiki.json --jobs-dir jobs",
+    "ensure_really_hit": true,
+    "cwp_subcommands": ["identify", "ensure"],
+    "ensure_argv": ["ensure", "--entity", "Fixture Co", "--document-kind", "semi_annual_report", "--as-of-date", "2026-10-21", "--market", "HK", "--security-id", "HK:0001", "--identity-scope", "listing", "--issuer-link-id", "issuer-link-v1:aaaa…(64)", "--mode", "latest_as_of", "--max-download-bytes", "1048576", "--max-download-seconds", "30", "--max-download-cost-usd", "0", "--source-ref-v2"],
+    "allow_download_reached_the_producer": false,
+    "max_cost_usd": "0",
+    "calls": 2,
+    "downloads": 0,
+    "exit_code": 2,
+    "status_stdout": "ambiguous (not_found scenario keeps its own status)",
+    "candidate_order": "…0001 → …000c, producer order preserved in every scenario",
+    "new_reason_readable_in_stdout": true,
+    "extension_field_absent_from_stdout": true,
+    "one_broken_isolated": "11 of 12 survive; mid-list break removes exactly …0006",
+    "stderr": "",
+    "baseline_comparison": "same stub + request against a throwaway detached 2a536b1 worktree: upstream_error / invalid_producer_schema branch message, 0 candidates for 12 records / new reason / one broken; 5-record case ambiguous/5 (removed after the run)"
+  },
+  "baseline_red_proof_verified": {
+    "method": "committed tests/test_ff_g02_candidate_diagnostics.py copied into a throwaway detached worktree at 2a536b1 and run there (worktree removed afterwards)",
+    "result": "19 failed / 19 passed",
+    "split_matches_claim": true,
+    "detail": "12 read-side + 7 public-face inversions red at baseline; all retained negatives green; no replacement assertion is vacuous"
+  },
+  "handoff_claims_spot_checked": {
+    "focused_suite_counts_84_38_122": true,
+    "sha256_of_four_files": true,
+    "windowless_receipt_122_passed_exit0": true,
+    "commit_receipts_show_precommit_gates": true,
+    "dto_diff_empty": true,
+    "candidate_detail_limit_zero_hits_in_scripts": true,
+    "mypy_39_files_clean": true,
+    "preexisting_failure_name_sets_identical": true,
+    "single_interpretation_rule_owner": "scripts/ff_source_candidate.py only; operations.py keeps no key-set/limit/enum copies",
+    "diagnostic_channel_description_accurate": "FilingFetchError.debug_trace, surfaced by v1 --debug (short_filing.py:220-221, help text line 89), same channel as resolve.py:315"
+  },
+  "scope_check": {
+    "changed_at_75311ce": ["scripts/ff_source_candidate.py", "scripts/filing_fetch/domain/operations.py", "tests/test_ff1_envelope_candidates.py", "tests/test_ff_g02_candidate_diagnostics.py"],
+    "changed_at_618bcc2": ["handoff + evidence docs only"],
+    "out_of_scope_touched": [],
+    "card_work_assigned_to_others_untouched": true
+  },
+  "launcher_used": "plain headless Git Bash shell runs (no new console window); the card's pinned PowerShell launcher cannot run on this host (needs PowerShell 7)",
+  "temp_dirs_removed": true,
+  "baseline_worktree_removed": true,
+  "repo_worktree_left_clean": true,
+  "nothing_pushed": true,
+  "parallel_acceptance_worktree_untouched": "C:/Temp/s6a/ff-g02-root not accessed for writes",
+  "receipt_evidence_dir": "C:/Temp/s6a/ff-g02-e2e/review/evidence-reviewer/",
+  "reviewed_at": "2026-12-02"
+}

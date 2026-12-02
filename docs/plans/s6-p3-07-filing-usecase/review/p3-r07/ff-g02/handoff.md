@@ -127,11 +127,32 @@ cd C:/Temp/s6a/ff-g02-e2e
 
 ## 九、独立审查
 
-**状态：被账号配额阻断，尚未完成（2026-12-02）。**
+**状态：已完成（2026-12-02），结论 `PASS_WITH_FINDINGS`——`75311ce` 零代码缺陷，2 条 observation，均不阻塞。**
 
-独审 agent 已按卡片要求在冻结源码（`75311ce`）上开工：读卡与台账、读全量 diff、搭好自己的隔离探针目录（`C:/Temp/s6a/ff-g02-review-{baseline,e2e,probe}`）、在基线 worktree 上实跑了自己的 before/after 公开入口对照（其 `before.json` 显示基线确实是拒绝整次回复的旧行为）、并写好了自己的判别性探针套件。在执行探针套件途中被账号 Token Plan 用量上限中止（错误 2056），未能产出回执。
+第一次独审尝试被账号 Token Plan 配额（2056）中止；重跑后完成。回执收编在本目录：
+[`independent-review.md`](independent-review.md) /
+[`independent-review.json`](independent-review.json)（json sha256 `1ccc6391…befc1`，
+md sha256 `1c785e01…c4700`），旁证在审查者的 `C:/Temp/s6a/ff-g02-e2e/review/evidence-reviewer/`。
 
-按卡片「提交实现后，请另一位独立 agent … 审查 … 修完所有发现 … 再推送本卡候选」的要求，**本卡分支在独审完成前不推送**。独审的临时目录与其基线 worktree 已清理（worktree 已从本仓注销），复跑时从干净现场开始。待账号配额恢复后重跑独审，回执落在 `independent-review.md` / `independent-review.json`。
+审查者独立验证的内容：聚焦套件 122 passed；自建 57 项探针套件（计数 1/5/6/12/40 与 42 条
+中 0/20/41 位置断点、新词表可读、扩展字段容忍并剔除、20 变体隔离矩阵逐条隔离且无私值、
+全坏保状态、五类顶层协议错误与跨身份 fail-closed、两公开面携带全表、存储态全不可投影仍
+fatal、v1 `--debug` 可读回、隐私清扫）；基线红例复现为 **19 failed / 19 passed**（与本
+handoff 声明一致）；自备 stub 的 E2E（ensure 真实命中、无 `--allow-download`、0 费用、
+12 条候选有序、中段断点只丢该条；基线工区复现卡片 before 列）；ruff/mypy 两文件/整包
+39 文件全绿；`CANDIDATE_DETAIL_LIMIT` 0 命中；四个公共面文件 diff 为空且四个改动文件
+SHA-256 与本 handoff 逐字一致；回归子集 470 passed、唯一失败为基线同有的
+`COMPANY_WIKI_REPO` 环境性用例，五文件失败名集合基线与实现逐字节相同；现场恢复干净。
+
+两条 observation 的处置：
+
+1. **handoff 准确性（本卡责任，已修）**：`618bcc2` 把顶层 status 写成
+   `IMPLEMENTED_REVIEWED_AWAITING_ROOT_MERGE` 而独审当时尚未运行——回执缺位时状态夸大。
+   本次更新已把已完成的回执收编进本目录，状态自此与事实一致。
+2. **既有问题、超本卡范围（已转旗标）**：`scripts/filing_fetch/domain/identity.py:25-31`
+   把身份候选原样挂上异常、共享投影只按键过滤，嵌在已识别键取值里的非物理类凭据值可能
+   被投影。审查者证实该行为在基线 `2a536b1` 字节级相同——**非本卡回归**。已为身份 lane
+   owner 留旗标；本卡不触碰 `identity.py`（超出本卡拥有文件）。
 
 ## 十、范围边界
 
