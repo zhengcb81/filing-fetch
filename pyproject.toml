@@ -63,6 +63,7 @@ py-modules = [
     "ff_process_transport",
     "ff_process_tree",
     "ff_provider_cause",
+    "ff_redaction",
     "ff_request_diagnostic_contract",
     "ff_refresh_contracts",
     "ff_refresh_deployment",

@@ -158,6 +158,12 @@ def test_clean_wheel_exposes_existing_owner_commands(tmp_path):
     owner_env.update(FILING_FETCH_OWNER_ROOT=str(owner), RESEARCH_FEEDBACK_RUN_ID="shared-owner",
                      RESEARCH_FEEDBACK_ATTEMPT_ID="one")
     installed_filing = bin_dir / ("filing-fetch" + suffix)
+    from test_ff_g02_candidate_diagnostics import _assert_public_candidate_cli
+
+    candidates_root = empty / "candidate-diagnostics"
+    candidates_root.mkdir()
+    _assert_public_candidate_cli(candidates_root, [str(installed_filing)], env=env)
+
     rejected = _invoke([installed_filing], cwd=empty, env=owner_env, data=b"{")
     assert rejected.returncode == 2 and json.loads(rejected.stdout)["status"] == "request_error"
     expected = owner / ".ff_jobs" / "observations-direct-runs"

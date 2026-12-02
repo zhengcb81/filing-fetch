@@ -450,6 +450,12 @@ def test_durable_candidate_projection_drops_nested_private_data():
 
 
 def test_nullable_candidate_metadata_remains_optional_on_public_subprocess(tmp_path):
+    _assert_public_candidate_cli(tmp_path, [sys.executable, "-B", str(Path(ff.__file__).resolve())])
+
+
+def _assert_public_candidate_cli(
+    tmp_path: Path, command: list[str], *, env: dict[str, str] | None = None,
+) -> None:
     private = str(tmp_path / "marker-private")
     tracked = [_candidate(n) for n in range(1, 13)]
     raw = [dict(item) for item in tracked]
@@ -513,11 +519,11 @@ def test_nullable_candidate_metadata_remains_optional_on_public_subprocess(tmp_p
             "commands": {"catalog": [sys.executable, "-B", str(producer)]},
         },
     }), encoding="utf-8")
-    script = Path(ff.__file__).resolve()
     result = subprocess.run(
-        [sys.executable, "-B", str(script), "--request-file", str(request),
-         "--config", str(config), "--jobs-dir", str(tmp_path / "jobs")],
+        [*command, "--request-file", str(request), "--config", str(config),
+         "--jobs-dir", str(tmp_path / "jobs")],
         cwd=tmp_path,
+        env=env,
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,

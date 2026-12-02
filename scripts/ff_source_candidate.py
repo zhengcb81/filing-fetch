@@ -17,7 +17,7 @@ from typing import Any
 from ff_errors import FilingFetchError
 from filing_fetch.domain.filing_resolution import validate_handle_metadata
 from ff_pathless_payload import contains_physical_field
-from ff_runtime_log import redact_text
+from ff_redaction import redact_text
 from ff_source_ref import validate_source_ref
 
 SOURCE_CANDIDATE_FIELDS = frozenset(
