@@ -1,7 +1,7 @@
 {
   "schema_version": "p3-r07-ff-g02-handoff/1",
   "card": "FF-G02",
-  "status": "INSPECTED_CANDIDATE_AWAITING_RELEASE_CI",
+  "status": "ACCEPTED_RELEASED",
   "scope": "filing-fetch read side and public projection of the optional operation candidate detail",
   "base_commit": "2a536b13040622f25849148cdef84e042cb545b5",
   "source_commit": "75311ce",
@@ -143,5 +143,13 @@
   "production_source_or_api_io": false,
   "root_review": "root-review.json",
   "accepted_source_revision": "551da5704654d3971a8094e0c96f5a00eb8c8e60",
-  "accepted_candidate_branch": "codex/s6-g02-ff-acceptance"
+  "accepted_candidate_branch": "codex/s6-g02-ff-acceptance",
+  "release": {
+    "main_commit": "7156288246a97504963ffe3d250a04ada6250430",
+    "candidate_commit": "fc98275c6d877fece637df6ee3c0ec2d10d5ce7b",
+    "reviewed_source": "551da5704654d3971a8094e0c96f5a00eb8c8e60",
+    "pull_request": 24,
+    "ci_run": 46996236981,
+    "root_acceptance": "root-acceptance.md"
+  }
 }

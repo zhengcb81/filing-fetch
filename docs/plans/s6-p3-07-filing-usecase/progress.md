@@ -231,3 +231,7 @@ Windows 定向组合 60 项通过，见 C:/Temp/s6a/ff-read-owner-pin-green.xml�
 
 
 P3-07C 已由 [#23](https://github.com/zhengcb81/filing-fetch/pull/23) 合入主线 `f939ff55`。最终候选 `cf0724e1` 的 Windows 和 Ubuntu 三分片及覆盖率七项均通过。回馈投递、原诊断、正式 wheel 及证据归属的同版独审和恢复记录见[子卡进度](../s6-p3-07-feedback-publication-owner/progress.md)。整卡其余边界、Phase 1/2 补验及 P3-R07 分别按所属计划推进。
+
+## 2026-12-02 FF-G02 候选文档诊断
+
+FF 可读回所有可用候选，保留原业务状态。新增源端文种、身份或核心摘要的错误仍按原边界处理。独审后由 [PR #24](https://github.com/zhengcb81/filing-fetch/pull/24) 并入 `main@7156288246a97504963ffe3d250a04ada6250430`，见[正式验收](review/p3-r07/ff-g02/root-acceptance.md)。
