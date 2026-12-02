@@ -276,10 +276,13 @@ def test_unavailable_feedback_outboxes_warn_without_changing_job_protocol(tmp_pa
 
     assert failed.returncode == baseline.returncode == 2
     assert failed.stdout == baseline.stdout
-    notice, = failed.stderr.splitlines()
-    assert "filing-fetch" in notice and "feedback" in notice
-    assert re.search(r"\([A-Za-z]+Error\)$", notice)
-    assert str(blocked) not in notice and "unavailable-private-path" not in notice
+    notices = failed.stderr.splitlines()
+    # The detail staging and the native delivery are two truly different
+    # failures; each reports its own original cause once, in fault order.
+    assert [line.split(" unavailable", 1)[0].removeprefix("warning: filing-fetch ").strip()
+            for line in notices] == ["feedback detail", "feedback publication"]
+    assert all(re.search(r"\([A-Za-z]+Error\)$", line) for line in notices)
+    assert all(str(blocked) not in line and "unavailable-private-path" not in line for line in notices)
     assert not (jobs / "jobs").exists()
 
 

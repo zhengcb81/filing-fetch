@@ -1,0 +1,293 @@
+{
+ "probe": "p3-07c-step1-old-code",
+ "scripts_dir": "C:\\Temp\\s6a\\ff-fb3\\scripts",
+ "run_id_label": "old-code",
+ "cases": [
+  {
+   "case": "A1_simultaneous_both_fail",
+   "description": "One publish() call; every runtime-log root and every packet root is unwritable.",
+   "blocked_locations": [
+    "override",
+    "native"
+   ],
+   "real_write_classes": {
+    "override": "FileExistsError",
+    "native": "FileExistsError"
+   },
+   "child_returncode": 0,
+   "child_stdout": "{\"case\": \"A1_simultaneous_both_fail\", \"offered\": false}",
+   "child_stderr_tail": "warning: filing-fetch feedback publication unavailable run_id=old-code attempt_id=1 step_id=probe/step (FileExistsError)\n",
+   "alarms_in_order": [
+    "warning: filing-fetch feedback publication unavailable run_id=old-code attempt_id=1 step_id=probe/step (FileExistsError)"
+   ],
+   "end_state_inventory": [
+    {
+     "path": "native",
+     "kind": "file",
+     "size": 19
+    },
+    {
+     "path": "override",
+     "kind": "file",
+     "size": 19
+    },
+    {
+     "path": "selfcheck",
+     "kind": "file",
+     "size": 7
+    }
+   ]
+  },
+  {
+   "case": "A2_runtime_log_only",
+   "description": "One publish() call; only the runtime-log sink is unwritable, packets deliver.",
+   "blocked_locations": [
+    "native\\logs"
+   ],
+   "real_write_classes": {
+    "native\\logs": "FileExistsError"
+   },
+   "child_returncode": 0,
+   "child_stdout": "{\"case\": \"A2_runtime_log_only\", \"offered\": true}",
+   "child_stderr_tail": "warning: filing-fetch runtime log unavailable run_id=old-code attempt_id=1 step_id=probe/step (FileExistsError)\n",
+   "alarms_in_order": [
+    "warning: filing-fetch runtime log unavailable run_id=old-code attempt_id=1 step_id=probe/step (FileExistsError)"
+   ],
+   "end_state_inventory": [
+    {
+     "path": "native",
+     "kind": "dir",
+     "size": null
+    },
+    {
+     "path": "native/logs",
+     "kind": "file",
+     "size": 19
+    },
+    {
+     "path": "native/observations",
+     "kind": "dir",
+     "size": null
+    },
+    {
+     "path": "native/observations/.delivery.lock",
+     "kind": "file",
+     "size": 0
+    },
+    {
+     "path": "native/observations/feedback-6bcf06d816e35d5181cae739ade7d3fe.cause.json",
+     "kind": "file",
+     "size": 760
+    },
+    {
+     "path": "native/observations/feedback-6bcf06d816e35d5181cae739ade7d3fe.jsonl",
+     "kind": "file",
+     "size": 402
+    },
+    {
+     "path": "native/observations/feedback-6bcf06d816e35d5181cae739ade7d3fe.ready",
+     "kind": "file",
+     "size": 98
+    },
+    {
+     "path": "native/observations/feedback-6bcf06d816e35d5181cae739ade7d3fe.sent",
+     "kind": "file",
+     "size": 0
+    },
+    {
+     "path": "selfcheck",
+     "kind": "file",
+     "size": 7
+    }
+   ]
+  },
+  {
+   "case": "A3_publication_only",
+   "description": "One publish() call; only the packet destination is unwritable, log delivers.",
+   "blocked_locations": [
+    "native\\observations"
+   ],
+   "real_write_classes": {
+    "native\\observations": "FileExistsError"
+   },
+   "child_returncode": 0,
+   "child_stdout": "{\"case\": \"A3_publication_only\", \"offered\": false}",
+   "child_stderr_tail": "warning: filing-fetch feedback publication unavailable run_id=old-code attempt_id=1 step_id=probe/step (FileExistsError)\n",
+   "alarms_in_order": [
+    "warning: filing-fetch feedback publication unavailable run_id=old-code attempt_id=1 step_id=probe/step (FileExistsError)"
+   ],
+   "end_state_inventory": [
+    {
+     "path": "native",
+     "kind": "dir",
+     "size": null
+    },
+    {
+     "path": "native/logs",
+     "kind": "dir",
+     "size": null
+    },
+    {
+     "path": "native/logs/runtime-errors.jsonl",
+     "kind": "file",
+     "size": 989
+    },
+    {
+     "path": "native/logs/runtime-errors.lock",
+     "kind": "file",
+     "size": 0
+    },
+    {
+     "path": "native/observations",
+     "kind": "file",
+     "size": 19
+    },
+    {
+     "path": "selfcheck",
+     "kind": "file",
+     "size": 7
+    }
+   ]
+  },
+  {
+   "case": "A4_fallback_success",
+   "description": "Override broken, native healthy; publish() called twice (duplicate delivery).",
+   "blocked_locations": [
+    "override"
+   ],
+   "real_write_classes": {
+    "override": "FileExistsError"
+   },
+   "child_returncode": 0,
+   "child_stdout": "{\"case\": \"A4_fallback_success\", \"delta\": true, \"files_after_first\": [\".delivery.lock\", \"feedback-6bcf06d816e35d5181cae739ade7d3fe.cause.json\", \"feedback-6bcf06d816e35d5181cae739ade7d3fe.jsonl\", \"feedback-6bcf06d816e35d5181cae739ade7d3fe.ready\", \"feedback-6bcf06d816e35d5181cae739ade7d3fe.sent\"], \"files_after_second\": [\".delivery.lock\", \"feedback-6bcf06d816e35d5181cae739ade7d3fe.cause.json\", \"feedback-6bcf06d816e35d5181cae739ade7d3fe.jsonl\", \"feedback-6bcf06d816e35d5181cae739ade7d3fe.ready\", \"feedback-6bcf06d816e35d5181cae739ade7d3fe.sent\"], \"offered\": true, \"offered_second\": true}",
+   "child_stderr_tail": "",
+   "alarms_in_order": [],
+   "end_state_inventory": [
+    {
+     "path": "native",
+     "kind": "dir",
+     "size": null
+    },
+    {
+     "path": "native/logs",
+     "kind": "dir",
+     "size": null
+    },
+    {
+     "path": "native/logs/runtime-errors.jsonl",
+     "kind": "file",
+     "size": 989
+    },
+    {
+     "path": "native/logs/runtime-errors.lock",
+     "kind": "file",
+     "size": 0
+    },
+    {
+     "path": "native/observations",
+     "kind": "dir",
+     "size": null
+    },
+    {
+     "path": "native/observations/.delivery.lock",
+     "kind": "file",
+     "size": 0
+    },
+    {
+     "path": "native/observations/feedback-6bcf06d816e35d5181cae739ade7d3fe.cause.json",
+     "kind": "file",
+     "size": 760
+    },
+    {
+     "path": "native/observations/feedback-6bcf06d816e35d5181cae739ade7d3fe.jsonl",
+     "kind": "file",
+     "size": 402
+    },
+    {
+     "path": "native/observations/feedback-6bcf06d816e35d5181cae739ade7d3fe.ready",
+     "kind": "file",
+     "size": 98
+    },
+    {
+     "path": "native/observations/feedback-6bcf06d816e35d5181cae739ade7d3fe.sent",
+     "kind": "file",
+     "size": 0
+    },
+    {
+     "path": "override",
+     "kind": "file",
+     "size": 19
+    },
+    {
+     "path": "selfcheck",
+     "kind": "file",
+     "size": 7
+    }
+   ]
+  },
+  {
+   "case": "A5_detail_and_publication_both_fail",
+   "description": "Override broken and the native diagnostic slot is an occupied directory.",
+   "blocked_locations": [
+    "override",
+    "native/observations/<occupied-slot>.cause.json"
+   ],
+   "real_write_classes": {
+    "override": "FileExistsError"
+   },
+   "child_returncode": 0,
+   "child_stdout": "{\"case\": \"A5_detail_and_publication_both_fail\", \"offered\": false}",
+   "child_stderr_tail": "warning: filing-fetch feedback detail unavailable run_id=old-code attempt_id=1 step_id=probe/step (PermissionError)\n",
+   "alarms_in_order": [
+    "warning: filing-fetch feedback detail unavailable run_id=old-code attempt_id=1 step_id=probe/step (PermissionError)"
+   ],
+   "end_state_inventory": [
+    {
+     "path": "native",
+     "kind": "dir",
+     "size": null
+    },
+    {
+     "path": "native/logs",
+     "kind": "dir",
+     "size": null
+    },
+    {
+     "path": "native/logs/runtime-errors.jsonl",
+     "kind": "file",
+     "size": 989
+    },
+    {
+     "path": "native/logs/runtime-errors.lock",
+     "kind": "file",
+     "size": 0
+    },
+    {
+     "path": "native/observations",
+     "kind": "dir",
+     "size": null
+    },
+    {
+     "path": "native/observations/.delivery.lock",
+     "kind": "file",
+     "size": 0
+    },
+    {
+     "path": "native/observations/feedback-6bcf06d816e35d5181cae739ade7d3fe.cause.json",
+     "kind": "dir",
+     "size": null
+    },
+    {
+     "path": "override",
+     "kind": "file",
+     "size": 7
+    },
+    {
+     "path": "selfcheck",
+     "kind": "file",
+     "size": 7
+    }
+   ]
+  }
+ ]
+}

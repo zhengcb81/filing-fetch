@@ -7,7 +7,7 @@ import sys
 from types import MappingProxyType
 from typing import Mapping
 
-from ff_runtime_feedback import owner_child_environment
+from ff_feedback_context import owner_child_environment
 
 
 OPERATIONS = frozenset({

@@ -39,13 +39,19 @@ def _text(rows):
     return "".join(json.dumps(row, ensure_ascii=True) + "\n" for row in rows)
 
 
+def write_explicit(file, rows):
+    """Append to the caller's sidecar once, allowing its owner to diagnose an I/O failure."""
+    with owner_io_path(Path(file)).open("ab+") as stream:
+        separate_partial_line(stream)
+        stream.write(_text(rows).encode("ascii"))
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
 def offer_explicit(file, rows):
+    """Preserve the published boolean acknowledgment."""
     try:
-        with owner_io_path(Path(file)).open("ab+") as stream:
-            separate_partial_line(stream)
-            stream.write(_text(rows).encode("ascii"))
-            stream.flush()
-            os.fsync(stream.fileno())
+        write_explicit(file, rows)
         return True
     except OSError:
         return False
