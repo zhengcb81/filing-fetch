@@ -376,3 +376,37 @@ def test_legacy_missing_resolution_honors_optional_download_required(explicit_re
     else:
         assert resolve_filing_with_catalog(**arguments)["status"] == "gap"
         assert actions == [("resolve", False), ("ensure", True)]
+
+
+def test_legacy_ensure_refusal_owns_the_result_even_when_its_local_match_is_reusable():
+    from filing_fetch.usecases.resolve import prepare_filing_execution, resolve_filing_with_catalog
+
+    class RefusingCatalog:
+        def identify(self, request, *, deadline, stats):
+            return test_fetch_filing.FilingFetchTests._identity_response()
+
+        def legacy_operation(self, action, normalized_request, *, deadline, stats, allow_download):
+            assert action == "ensure" and allow_download
+            return {
+                "schema_version": "1.0", "status": "missing",
+                "acquisition": {"status": "missing", "reason": "local_metadata_incomplete",
+                                "local_preparation": {"blocks_download": True, "status": "blocked",
+                                                      "reason": "local_metadata_incomplete",
+                                                      "causes": ["local_candidate_scope_unresolved"]}},
+                "resolution": {"schema_version": "1.0", "status": "reused_equivalent",
+                               "reason": "one_existing_source_satisfies_semantic_request"},
+            }
+
+        def legacy_handle(self, resolution, request):
+            pytest.fail("a nested older match cannot become the result of a refused lookup")
+
+    request = {
+        "schema_version": "1.2", "company_query": "AMD", "market": "US", "mode": "latest_as_of",
+        "document_kind": "annual_report", "as_of_date": "2030-12-31",
+        "acquisition_limits": {"timeout_seconds": 30, "max_bytes": 512, "max_cost_usd": "0"},
+    }
+    with pytest.raises(FilingFetchError) as caught:
+        resolve_filing_with_catalog(request=request, port=RefusingCatalog(),
+                                    execution=prepare_filing_execution(request, allow_download=True),
+                                    stats={"calls": 0, "downloads": 0})
+    assert caught.value.code == "source_blocked"

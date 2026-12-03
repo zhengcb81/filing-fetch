@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ import pytest
 from e2e_support.cwp_runtime import isolated_environment
 from e2e_support.isolated_wiki import IsolatedWiki
 from fetch_filing import FilingFetchError, resolve_filing
+from ff_process_transport import ChildFailed
 from filing_fetch.adapters import transport
 
 
@@ -134,16 +136,70 @@ def test_scoped_latest_uses_one_provider_operation_without_reusing_last_year(sou
 
 
 @pytest.mark.parametrize("pathless", [False, True])
-def test_latest_owner_refusal_with_nested_local_match_cannot_return_stale_filing(source, pathless):
+def test_latest_result_matches_the_live_owner_and_never_promotes_a_nested_old_filing(
+    source, monkeypatch, capsys, pathless,
+):
     wiki, original = source
+    previous_sha = hashlib.sha256(original.read_bytes()).hexdigest()
     request = dict(REQUEST, mode="latest_as_of", as_of_date="2030-12-31", authorization={
         "provider": "sec", "allowed_accessions": ["absent-latest"], "max_bytes": 512,
     })
     request.pop("fiscal_year")
-    with pytest.raises(FilingFetchError) as caught:
-        resolve_filing(request=request, company_wiki_root=wiki.root, allow_download=True,
-                       source_ref_v2=pathless)
-    assert caught.value.code == "source_blocked"
-    assert caught.value.acquisition_observation["provider_started"] is False
-    assert caught.value.local_preparation_observation["reason"] == "local_metadata_incomplete"
-    assert original.is_file()
+    run = transport._run_bounded_json
+    owner_replies = []
+
+    def observe(command, **kwargs):
+        if "ensure" not in command:
+            return run(command, **kwargs)
+        binding = json.loads(Path(command[command.index("--binding-file") + 1]).read_text(encoding="utf-8"))
+        assert binding["provider"] == "sec" and binding["allowed_accessions"] == ["absent-latest"]
+        assert min(int(command[command.index("--max-download-bytes") + 1]), binding["max_bytes"]) == 512
+        assert command[command.index("--max-download-cost-usd") + 1] == "0"
+        try:
+            reply = run(command, **kwargs)
+        except ChildFailed as error:
+            owner_replies.append(json.loads(error.stdout))
+            raise
+        owner_replies.append(json.loads(reply[0]))
+        return reply
+
+    monkeypatch.setattr(transport, "_run_bounded_json", observe)
+    stats = {"calls": 0, "downloads": 0}
+    try:
+        result = resolve_filing(request=request, company_wiki_root=wiki.root, allow_download=True,
+                                source_ref_v2=pathless, stats=stats)
+    except FilingFetchError as error:
+        result = error
+    [owner] = owner_replies
+    acquisition = owner.get("acquisition") or {}
+    local = owner.get("local_preparation") or acquisition.get("local_preparation") or {}
+    usage = owner.get("acquisition_observation") or {}
+    observed = {"format": "SourceRef" if pathless else "legacy", "owner": owner["status"],
+                "owner_reason": acquisition.get("reason") or owner.get("reason"),
+                "public": result.code if isinstance(result, FilingFetchError) else result.get("status", "filing"),
+                "downloads": stats["downloads"], "provider_started": usage.get("provider_started"),
+                "entity_body_bytes": usage.get("entity_body_bytes"), "cost_usd": usage.get("cost_usd")}
+    with capsys.disabled():
+        print("FF latest owner observation " + json.dumps(observed, sort_keys=True))
+    assert stats["calls"] == 2 and hashlib.sha256(original.read_bytes()).hexdigest() == previous_sha
+    if usage.get("entity_body_bytes") is not None:
+        assert 0 <= usage["entity_body_bytes"] <= 512
+    if usage.get("cost_usd") is not None:
+        assert Decimal(usage["cost_usd"]) == 0
+
+    if isinstance(result, FilingFetchError):
+        assert local.get("blocks_download") is True and local.get("status") == "blocked", observed
+        assert result.code == "source_blocked" and result.local_preparation_observation["reason"] == local["reason"]
+        assert stats["downloads"] == 0
+    elif result.get("status") == "gap":
+        plan = owner.get("gap_plan") or acquisition.get("gap_plan")
+        assert owner["status"] == "gap" and plan["gap_hash"] and result["gap_plan"] == plan, observed
+        assert "source_ref" not in result and "content_sha256" not in result and stats["downloads"] == 0
+    else:
+        candidate = owner.get("candidate") if pathless else owner["resolution"]["matches"][0]
+        selected = result.get("source_ref") or result
+        assert candidate["provider"] == "sec" and candidate["provider_document_id"] == "absent-latest", observed
+        owner_ref = owner["source_ref"] if pathless else candidate
+        assert selected["document_id"] == owner_ref["document_id"]
+        assert selected["content_sha256"] == owner_ref["content_sha256"] != previous_sha
+        assert stats["downloads"] <= 1
