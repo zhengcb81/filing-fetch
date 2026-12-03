@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import sys
 
+from filing_fetch.domain.transcript_view import valid_view_coordinate
+
 
 _LABELS = {
     "schema_version", "company_query", "market", "source_market", "exchange", "document_kind",
@@ -18,7 +20,9 @@ _INTEGERS = {"fiscal_year", "fiscal_quarter", "max_bytes", "max_items"}
 _CHILDREN = {
     "acquisition_limits": {"max_bytes", "timeout_seconds", "max_cost_usd"},
     "authorization": {"provider", "allowed_accessions", "max_items", "max_bytes"},
-    "companion_transcript": {"intent", "fiscal_year", "fiscal_quarter", "provider", "acquisition_limits"},
+    "companion_transcript": {"intent", "fiscal_year", "fiscal_quarter", "provider",
+                             "acquisition_limits", "transcript_view"},
+    "transcript_view": {"projection_id", "record_key"},
 }
 _CREDENTIAL = re.compile(
     r"(?i)authorization|api[_ -]?key|bearer\s|password|credential|(?<!\w)(?:sk-|gh[pousr]_|github_pat_)"
@@ -41,8 +45,10 @@ def _safe_label(value) -> bool:
 
 def _safe_value(key, value, withheld, prefix):
     if key == "schema_version":
-        return (value if isinstance(value, str) and re.fullmatch(r"\d+\.\d+|financial-statements-request/1", value)
+        return (value if isinstance(value, str) and re.fullmatch(r"\d+\.\d+|financial-statements-request/1|ff-transcript-request/1", value)
                 else _UNRECORDED)
+    if prefix.endswith("transcript_view.") and key in _CHILDREN["transcript_view"]:
+        return value if valid_view_coordinate(key, value) else _UNRECORDED
     if key in _LABELS and _safe_label(value):
         return value
     if key in _LISTS and isinstance(value, list) and all(_safe_label(item) for item in value):

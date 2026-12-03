@@ -195,6 +195,8 @@ class TranscriptProcess:
             "max_response_bytes": limits["max_bytes"],
             "max_cost_usd": limits["max_cost_usd"],
         }
+        if "selected_record_key" in request:
+            et_request["fmp_record_selection"] = {"key": request["selected_record_key"]}
         try:
             et_env, credential = self._environment()
         except (ValueError, OSError) as exc:
@@ -291,6 +293,9 @@ class TranscriptProcess:
                 "provider_started": self._provider_started(provider_usage),
                 **provider_usage,
             }
+        if result.get("status") == "ambiguous" and "selected_record_key" in request:
+            # A paid ambiguity must never enter FF job accounting as a local ambiguous lookup.
+            return {**unavailable("provider_selection_not_confirmed"), "status": "selection_unresolved"}
         if result.get("status") != "fetched":
             error_code = result.get("error_code")
             safe_code = (

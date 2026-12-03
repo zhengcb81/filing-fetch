@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from filing_fetch.domain.transcript_view import TranscriptViewRequest
+
 import math
 import re
 from typing import Any
@@ -245,7 +247,8 @@ def validate_companion_request(value: Any) -> None:
         return
     if not isinstance(value, dict):
         raise FilingFetchError("companion_transcript must be an object", code="request_error")
-    allowed = {"intent", "fiscal_year", "fiscal_quarter", "provider", "acquisition_limits"}
+    allowed = {"intent", "fiscal_year", "fiscal_quarter", "provider", "acquisition_limits",
+               "transcript_view"}
     unknown = set(value) - allowed
     if unknown:
         raise FilingFetchError(
@@ -260,6 +263,7 @@ def validate_companion_request(value: Any) -> None:
     quarter = value.get("fiscal_quarter")
     if quarter is not None and (type(quarter) is not int or quarter not in {1, 2, 3, 4}):
         raise FilingFetchError("invalid companion_transcript.fiscal_quarter", code="request_error")
+    TranscriptViewRequest.from_option(value)
     intent = value["intent"]
     limits = value.get("acquisition_limits")
     if intent == "reuse_only":
