@@ -432,3 +432,30 @@ def test_nonzero_operation_accounting_must_be_consistent(tmp_path, change):
         )
     assert caught.value.upstream_cause["code"] == "invalid_producer_schema"
     assert caught.value.upstream_cause["provider_started"] is None
+
+
+def test_owner_default_local_budget_roundtrips_without_an_invented_candidate_ceiling():
+    budget = local_read_budget()
+    budget["reason"] = "budget_exceeded"
+    budget["triggered_bound"] = "max_bytes"
+    budget["limits"].update(max_candidates=None, max_discovery_groups=None, max_discovery_entries=None)
+    payload = _operation_v2(status="blocked", outcome=None)
+    payload["local_preparation"] = {
+        "status": "blocked", "reason": "budget_exceeded", "blocks_download": True,
+        "causes": ["placeholder_not_hydrated"], "local_read_budget": budget,
+    }
+    with pytest.raises(FilingFetchError) as caught:
+        ff_operations.interpret_pathless_operation(
+            payload, operation="ensure", request=request(), company_identity={},
+            stats={"calls": 0, "downloads": 0},
+        )
+
+    failure = caught.value
+    assert failure.upstream_cause["provider_started"] is False
+    observation = failure.local_preparation_observation
+    assert observation["local_read_limits"] == {
+        "max_candidates": None, "max_bytes": 268435456, "timeout_seconds": 30.0,
+    }
+    assert observation["operations"] == [budget]
+    assert observation["diagnostics"] == [{"reason": "placeholder_not_hydrated"}]
+    assert observation["local_io_usage"] is None

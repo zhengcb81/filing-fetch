@@ -75,7 +75,8 @@ def validated_local_preparation_observation(value: Any) -> dict[str, Any] | None
         return None
     limits = value['local_read_limits']
     if (not isinstance(limits, dict) or set(limits) != {'max_candidates', 'max_bytes', 'timeout_seconds'}
-            or type(limits['max_candidates']) is not int or limits['max_candidates'] <= 0
+            or (limits['max_candidates'] is not None and (
+                type(limits['max_candidates']) is not int or limits['max_candidates'] <= 0))
             or type(limits['max_bytes']) is not int or limits['max_bytes'] <= 0
             or type(limits['timeout_seconds']) not in (int, float)
             or limits['timeout_seconds'] <= 0
@@ -93,6 +94,7 @@ def validated_local_preparation_observation(value: Any) -> dict[str, Any] | None
 def local_preparation_observation(payload: dict, limits: dict) -> dict[str, Any] | None:
     """Retain existing producer facts and the exact local-read request ceilings.
 
+    A missing candidate ceiling is represented as null by the producer.
     The producer has not exposed a standalone local usage aggregate. Do not
     substitute provider usage zero or infer which bound caused budget_exceeded.
     Versioned owner budget operations, when present, stay verbatim in operations.
