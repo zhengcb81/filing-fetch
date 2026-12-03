@@ -496,14 +496,6 @@ class EarningsTranscriptsTransport:
                         "retryable": False, "provider_calls": 1, **self._last_provider_usage}
         elif fetched.get("status") != "fetched":
             return fetched
-        if fetched.get("request_id") != request_id:
-            return {
-                "status": "upstream_error",
-                "reason": "provider_request_id_mismatch",
-                "retryable": False,
-                "provider_calls": 1,
-                **self._last_provider_usage,
-            }
         try:
             result = self._import_fetched(fetched, scope, max_original_bytes=limits["max_bytes"], view=view)
         except (TransportError, FilingFetchError, ValueError, OSError, subprocess.TimeoutExpired):

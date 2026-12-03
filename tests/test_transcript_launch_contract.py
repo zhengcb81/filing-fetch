@@ -633,3 +633,36 @@ assert not blocked.intersection(sys.modules)
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("change", [{"request_id":"other"}, {"provider":"other_provider"}])
+def test_unrelated_failure_cannot_offer_retry_for_measured_usage(tmp_path, monkeypatch, change):
+    transport = _transport(tmp_path)
+    raw, receipt, code = _failure("provider_http_503")
+    result = dict(json.loads(raw), status="provider_error", **change)
+    monkeypatch.setattr(transport_module, "_run_bounded_json",
+                        lambda *a, **kw: (json.dumps(result).encode(), receipt, code))
+    actual = transport._et_result(request=_request(), limits=_limits())
+    assert actual["reason"] == "provider_result_invalid" and actual["retryable"] is False
+    assert actual["provider_calls"] == actual["provider_requests"] == 1 and actual["provider_started"]
+
+
+def test_disabled_description_does_not_erase_measured_provider_activity(tmp_path, monkeypatch):
+    transport = _transport(tmp_path)
+    measured = _failure("provider_disabled")
+    monkeypatch.setattr(transport_module, "_run_bounded_json", lambda *a, **kw: measured)
+    actual = transport._et_result(request=_request(), limits=_limits())
+    assert actual["provider_calls"] == actual["provider_requests"] == 1 and actual["provider_started"]
+    assert actual["reason"] == "provider_disabled" and actual["retryable"] is False
+
+def test_untagged_error_remains_visible_but_cannot_authorize_a_second_request(tmp_path, monkeypatch):
+    transport = _transport(tmp_path)
+    raw, receipt, code = _failure("provider_http_503")
+    error = json.loads(raw)
+    error.update(status="provider_error")
+    del error["request_id"]
+    monkeypatch.setattr(transport_module, "_run_bounded_json",
+                        lambda *a, **kw: (json.dumps(error).encode(), receipt, code))
+    actual = transport._et_result(request=_request(), limits=_limits())
+    assert actual["reason"] == "provider_http_503" and actual["retryable"] is False
+    assert actual["provider_requests"] == 1

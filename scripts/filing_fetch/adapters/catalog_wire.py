@@ -84,7 +84,9 @@ def legacy_download_options(
                 "max_bytes": bounds["max_bytes"], "timeout_seconds": max(0, remaining_seconds),
                 "max_cost_usd": "0",
             }
-        else:
+        elif provider is None or "allowed_accessions" not in bounds:
+            # Without a CWP binding the argv limit is the only representation
+            # of the old byte ceiling. A binding narrows the budget in CWP.
             effective["acquisition_limits"] = dict(current, max_bytes=min(current["max_bytes"], bounds["max_bytes"]))
     if "allowed_accessions" not in bounds:
         # One legacy filing request can acquire at most one original.
