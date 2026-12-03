@@ -188,7 +188,9 @@ class TranscriptProcess:
             "fiscal_year": request["fiscal_year"],
             "fiscal_quarter": request["fiscal_quarter"],
             "as_of_date": request["as_of_date"],
-            "provider": "fmp",
+            "provider": request["provider"],
+            # ET's deployed v1 decoder still requires its legacy wire field.
+            # The FF acquisition intent has already selected this operation.
             "download_authorized": True,
             "timeout_seconds": timeout_seconds,
             "max_body_bytes": limits["max_bytes"],
@@ -311,4 +313,6 @@ class TranscriptProcess:
             )
         if code != 0:
             return unavailable("provider_tool_failed")
+        if result.get("provider") != et_request["provider"]:
+            return {**unavailable("transcript_provider_mismatch"), "status": "upstream_error"}
         return result

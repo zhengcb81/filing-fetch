@@ -820,62 +820,40 @@ def test_a_candidate_without_any_provider_is_reused_with_the_manifest_provider(
     assert fake.count("et") == 0
 
 
-def test_a_download_without_manifest_or_declared_provider_keeps_provider_unknown(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: Path
+def test_success_receipt_without_producer_cannot_label_or_import_an_original(
+    monkeypatch: pytest.MonkeyPatch, tool: Path,
 ) -> None:
-    """No manifest provider and no tool declaration stays unknown, never `fmp`."""
     fetched = fetched_result()
     fetched.pop("provider")
-    fake = FakeCWP(
-        queries=[query_not_found()],
-        fetched=fetched,
-        imported=imported_result(),
-        reader=[reader_entry(FMP_PAYLOAD, manifest=False)],
-        tool=tool,
-    )
-    transport = build(monkeypatch, fake, tool)
+    fake = FakeCWP(queries=[query_not_found()], fetched=fetched, usage=True, tool=tool)
     result = resolve_companion_transcript(
-        request=companion_request(), filing_handle=filing(), transport=transport,
+        request=companion_request(), filing_handle=filing(), transport=build(monkeypatch, fake, tool),
     )
-    assert result["status"] == "downloaded", result
-    assert "provider" not in result
-    assert result["provider_calls"] == 1
-    assert fake.count("et") == 1
+    assert result["reason"] == "transcript_provider_mismatch"
+    assert result["provider_requests"] == 1 and fake.kinds() == ["query", "et"]
 
 
-@pytest.mark.parametrize("provider", ["motley_fool", "sec"])
-def test_an_unsupported_provider_option_is_named_and_calls_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: Path, provider: str
+@pytest.mark.parametrize("provider", ["motley_fool", "archived_research"])
+def test_an_explicit_historical_provider_reuses_local_original_without_a_download(
+    monkeypatch: pytest.MonkeyPatch, tool: Path, provider: str,
 ) -> None:
-    fake = FakeCWP(queries=[query_not_found()], tool=tool)
-    transport = build(monkeypatch, fake, tool)
+    fake = FakeCWP(queries=[query_found(LOCAL_RAW)], reader=[reader_entry(LOCAL_RAW, provider=provider)])
     result = resolve_companion_transcript(
-        request=companion_request(provider=provider), filing_handle=filing(),
-        transport=transport,
+        request=companion_request(provider=provider, intent="reuse_only"), filing_handle=filing(),
+        transport=build(monkeypatch, fake, tool),
     )
-    assert result["status"] == "request_error"
-    assert result["reason"] == "unsupported_transcript_provider"
-    assert fake.calls == []
+    assert result["status"] == "reused" and result["provider"] == provider
+    assert result["source_ref"] == ref_for(LOCAL_RAW) and fake.kinds() == ["query", "reader"]
 
 
-def test_the_transport_itself_refuses_an_unlisted_provider_without_children(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: Path
-) -> None:
-    fake = FakeCWP(queries=[query_found(LOCAL_RAW)], tool=tool)
-    transport = build(monkeypatch, fake, tool)
-    result = transport.lookup_exact(
-        identity=filing()["company_identity"],
-        fiscal_year=2026,
-        fiscal_quarter=3,
-        as_of_date=AS_OF,
-        provider="motley_fool",
+def test_explicit_local_source_mismatch_does_not_trigger_acquisition(monkeypatch, tool):
+    fake = FakeCWP(queries=[query_found(LOCAL_RAW)], reader=[reader_entry(LOCAL_RAW, provider="other_source")])
+    result = resolve_companion_transcript(
+        request=companion_request(provider="motley_fool"), filing_handle=filing(),
+        transport=build(monkeypatch, fake, tool),
     )
-    assert result == {
-        "status": "upstream_error",
-        "reason": "unsupported_transcript_provider",
-        "provider_calls": 0,
-    }
-    assert fake.calls == []
+    assert result["reason"] == "transcript_provider_mismatch"
+    assert result["provider_calls"] == 0 and fake.kinds() == ["query", "reader"]
 
 
 def test_the_public_v2_envelope_keeps_the_real_provider_and_measured_zero(
@@ -981,3 +959,54 @@ def test_absent_usage_keeps_unknown_counts_as_null(
     assert result["provider_usage_complete"] is False
     assert result["provider_calls"] == 1
     assert fake.count("et") == 1
+
+@pytest.mark.parametrize("requested,expected", [("motley_fool", "motley_fool"), (None, "motley_fool")])
+def test_html_provider_survives_acquisition_and_import_without_fmp_credentials(
+    tmp_path, monkeypatch, tool, requested, expected
+):
+    from base64 import b64encode
+
+    original = b"<html><p>The second factory began commissioning this quarter.</p></html>"
+    ref = ref_for(original, "text/html")
+    date = "2026-07-22"
+    result = {
+        "schema_version": "earnings-transcript-result/2", "status": "fetched",
+        "request_id": REQUEST_ID, "ticker": "MSFT", "fiscal_period": "2026-Q3",
+        "as_of_date": AS_OF, "published_date": date, "provider": expected,
+        "provider_document_id": "publisher-q3", "source_url": "https://www.fool.com/earnings/call/",
+        "provider_payload_sha256": ref["content_sha256"], "mime_type": "text/html",
+        "provider_payload_base64": b64encode(original).decode("ascii"),
+    }
+    imported = dict(imported_result(), source_ref=ref, source_id=ref["source_id"],
+                    content_sha256=ref["content_sha256"], provider_payload_sha256=ref["content_sha256"])
+    fake = FakeCWP(queries=[query_not_found()], reader=[reader_entry(original, provider=expected)],
+                   imported=imported, fetched=result, usage=True, tool=tool)
+    def capture(command, **kwargs):
+        if str(tool) in command:
+            assert "FMP_API_KEY" not in kwargs["env"] and "FMP_API_KEY_FILE" not in kwargs["env"]
+        return fake(command, **kwargs)
+    monkeypatch.setenv("FMP_API_KEY", "synthetic-test-key")
+    monkeypatch.setenv("FMP_API_KEY_FILE", str(tmp_path / "missing-fmp-key.txt"))
+    monkeypatch.setattr(transcript_tool_transport, "_run_bounded_json", capture)
+    conf = tmp_path / "launch.json"
+    conf.write_text(json.dumps({"transcript_provider": expected}), encoding="utf-8")
+    transport = EarningsTranscriptsTransport(wiki_root=_wiki_root(tool), transcript_tool=tool,
+                                             config_path=conf, deadline=time.monotonic() + 60)
+    actual = resolve_companion_transcript(request=companion_request(provider=requested),
+                                          filing_handle=filing(), transport=transport)
+    assert actual["status"] == "downloaded", actual
+    assert fake.kinds() == ["query", "et", "import", "reader"]
+    assert fake.payload(1)["provider"] == expected
+    assert fake.payload(2)["candidate"]["provider"] == expected
+    assert fake.payload(2)["candidate"]["filing_date"] == date
+    assert actual["source_ref"] == ref and actual["provider"] == expected
+    assert actual["publication_date"] == date and actual["as_of_cutoff_verified"]
+    assert actual["provider_requests"] == 1
+
+def test_explicit_provider_mismatch_preserves_usage_and_never_imports(monkeypatch, tool):
+    wrong = fetched_result()
+    fake = FakeCWP(queries=[query_not_found()], fetched=wrong, tool=tool, usage=True)
+    actual = resolve_companion_transcript(request=companion_request(provider="motley_fool"),
+                                          filing_handle=filing(), transport=build(monkeypatch, fake, tool))
+    assert actual["reason"] == "transcript_provider_mismatch", actual
+    assert fake.kinds() == ["query", "et"] and actual["provider_requests"] == 1

@@ -29,7 +29,7 @@ from filing_fetch.adapters import transport
 from filing_fetch.adapters.legacy_resolution import _handle_from_resolution
 from filing_fetch.usecases.catalog_port import CatalogPort as CatalogPort
 from filing_fetch.domain.requests import has_acquisition_identity
-from .catalog_wire import identity_arguments, query_request, source_arguments
+from .catalog_wire import identity_arguments, legacy_download_options, query_request, source_arguments
 
 
 def _validate_company_wiki_root(root: Path) -> Path:
@@ -107,16 +107,8 @@ class WikiCatalogAdapter:
         stats: dict[str, int], allow_download: bool, command_prefix: list[str] | None = None,
     ) -> dict[str, Any]:
         """Send one legacy request; old authorization only narrows target/caps."""
-        scope = normalized_request.get("authorization") if allow_download else None
-        effective_request = normalized_request
-        if scope is not None and "acquisition_limits" not in effective_request:
-            # The old request supplied bytes but no separate provider deadline.
-            # Share the existing request deadline, and allow no provider fees.
-            effective_request = dict(normalized_request, acquisition_limits={
-                "max_bytes": scope["max_bytes"],
-                "timeout_seconds": max(0, deadline - _clock.time.monotonic()),
-                "max_cost_usd": "0",
-            })
+        effective_request, scope = (legacy_download_options(normalized_request, deadline - _clock.time.monotonic())
+                                    if allow_download else (normalized_request, None))
         prefix = self.catalog_command() if command_prefix is None else command_prefix
         command = [*prefix, action, *source_arguments(effective_request)]
         if allow_download:
@@ -131,9 +123,7 @@ class WikiCatalogAdapter:
                 with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False,
                                                  encoding="utf-8") as scope_file:
                     scope_path = Path(scope_file.name)
-                    json.dump({key: scope[key] for key in
-                               ("provider", "allowed_accessions", "max_items", "max_bytes")},
-                              scope_file)
+                    json.dump(scope, scope_file)
                 command.extend(("--binding-file", str(scope_path)))
             return transport.run_catalog_request(
                 command=command, root=self.root, action=action, deadline=deadline,

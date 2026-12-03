@@ -9,6 +9,7 @@ from typing import Any
 
 from ff_deployment_files import expand_config_path, read_json_object
 from ff_errors import FilingFetchError
+from filing_fetch.domain.filing_request import validate_companion_provider
 from ff_owner_paths import config_owner_base
 from ff_runtime_feedback import owner_child_environment
 
@@ -102,10 +103,25 @@ class TranscriptToolSettings:
         known = self.config_path.expanduser().resolve(strict=True).parent / "FMP_API_KEY.txt"
         return known if known.exists() else None
 
-    def environment(self) -> tuple[dict[str, str], str | None]:
+    def acquisition_provider(self, requested: str | None) -> str:
+        if requested is not None:
+            return requested
+        provider = self._selected_launch_config().get("transcript_provider", "fmp")
+        if not isinstance(provider, str):
+            raise ValueError("transcript_provider_config_invalid")
+        try:
+            validate_companion_provider(provider)
+        except FilingFetchError as exc:
+            raise ValueError("transcript_provider_config_invalid") from exc
+        return provider
+
+    def environment(self, provider: str = "fmp") -> tuple[dict[str, str], str | None]:
         env = owner_child_environment()
-        credential_file = self._credential_file()
         env.pop("FMP_API_KEY_FILE", None)
+        if provider != "fmp":
+            env.pop("FMP_API_KEY", None)
+            return env, None
+        credential_file = self._credential_file()
         if credential_file is not None:
             try:
                 with credential_file.open("rb") as stream:

@@ -47,7 +47,7 @@ from filing_fetch.domain.job_spend import (
     cost_for_pending,
 )
 from filing_fetch.domain.filing_protocol import FILING_V2_REQUEST_SCHEMA_VERSION
-from filing_fetch.domain.filing_request import validate_request
+from filing_fetch.domain.filing_request import current_filing_request, validate_request
 from ff_statement_usecase import validate_request as validate_statements_request
 from transcript_companion import validate_standalone_transcript_request
 from ff_pathless_payload import contains_physical_field as _contains_physical_field
@@ -181,6 +181,7 @@ def validate_submit_body(payload: Any) -> dict[str, Any]:
                 f"(schema_version {FILING_V2_REQUEST_SCHEMA_VERSION})",
                 code="request_error",
             )
+        request = current_filing_request(request)
         try:
             validate_request(request)
         except FilingFetchError as exc:

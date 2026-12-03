@@ -184,7 +184,7 @@ marks the transcript `not_applicable`.
 |---|---|---|
 | `intent` | yes | `reuse_only` or `fetch_if_missing` |
 | `fiscal_year`, `fiscal_quarter` | for any fetch | Both must be present and exact. A year **without** a quarter resolves to `period_unresolved` (`exact_fy_q_required`) — filing-fetch never invents Q4 from a full-year request |
-| `provider` | no | only `fmp` (or absent) |
+| `provider` | no | A source identifier such as `fmp` or `motley_fool`. Omit it to reuse any matching local original. ET owns acquisition availability. |
 | `acquisition_limits` | for an exact-period fetch | same three ceilings as the filing, scoped to the transcript only |
 
 - Language is taken as published — never translated.
@@ -467,11 +467,17 @@ verified and imported in the same CWP transaction. A second identical request
 rechecks metadata and reuses the registered source with zero fetch. An honest
 provider-unavailable/incomplete/ambiguous GAP is returned without a second call.
 
-Schema 1.2's optional `authorization` field is legacy target scope, not a
-permission receipt. Its provider/accessions and lower byte/item caps remain
-effective; `expires_at` is optional and ignored. FF forwards only these scope
-facts with the first `ensure`, then removes its temporary scope file. No policy
-hash, gap hash, expiry, worker-state probe or follow-up `close-gap` is required.
-Schema 2.0 continues to use the existing pathless result and one filing intent.
+On a legacy 1.2 acquisition, provider, accessions and byte/item ceilings in
+`authorization` narrow the actual request. Archived receipt metadata does
+not affect local reads. The 2.0 request and job identity use the current
+filing intent, target and acquisition limits. Replaying the same job with a
+copied receipt returns its existing job ID.
+
+An explicit companion `provider` takes precedence on a download. When the
+caller omits it, the deployment can set `transcript_provider`. The historical
+acquisition default is `fmp`. Local reuse with no provider constraint checks
+all locally registered sources. Only the FMP process receives its configured
+credential. HTML transcript publication dates and FMP call/publication dates
+follow their respective source contracts.
 The earnings-transcripts companion remains original-language, explicit FY/Q,
 separately bounded and imported/verified by CWP; no translation or Dayu changes.

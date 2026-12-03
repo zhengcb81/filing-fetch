@@ -12,7 +12,7 @@ def test_explicit_resources_reach_the_et_owner(tmp_path,monkeypatch,timeout,rema
     tool.write_text('# public subprocess boundary injected before any key/network',encoding='utf-8')
     transport=module.EarningsTranscriptsTransport(wiki_root=tmp_path,transcript_tool=tool,deadline=1)
     monkeypatch.setattr(transport,'_remaining',lambda:remaining)
-    monkeypatch.setattr(transport,'_et_environment',lambda:({},None))
+    monkeypatch.setattr(transport,'_et_environment',lambda _provider:({},None))
     seen=[]
     def run(command,*,input_bytes,timeout_seconds,**kwargs):
         seen.append((json.loads(input_bytes),timeout_seconds))
@@ -49,7 +49,7 @@ def test_et_encoded_response_uses_the_operation_allocation(tmp_path,monkeypatch)
     tool.write_text('# no provider execution',encoding='utf-8')
     transport=module.EarningsTranscriptsTransport(wiki_root=tmp_path,transcript_tool=tool,deadline=1)
     monkeypatch.setattr(transport,'_remaining',lambda:180)
-    monkeypatch.setattr(transport,'_et_environment',lambda:({},None))
+    monkeypatch.setattr(transport,'_et_environment',lambda _provider:({},None))
     seen=[]
     def run(command,*,input_bytes,**kwargs):
         seen.append(kwargs)

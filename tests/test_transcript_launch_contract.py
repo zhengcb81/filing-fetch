@@ -480,7 +480,7 @@ def test_not_found_result_preserves_date_cause_without_claiming_provider_outage(
     monkeypatch.setattr(transport_module, "_run_bounded_json", run)
     # A synthetic environment seam; never resolve/read any host credential.
     transport = _transport(tmp_path)
-    monkeypatch.setattr(transport, "_et_environment", lambda: ({}, None))
+    monkeypatch.setattr(transport, "_et_environment", lambda _provider: ({}, None))
     public = transport._et_result(request=_request(), limits=_limits())
     assert public["status"] == "not_found"
     assert public["reason"] == reason
@@ -524,7 +524,7 @@ def test_not_found_envelope_cannot_claim_cutoff_for_unrelated_or_failed_child(
         return json.dumps(result).encode(), json.dumps(receipt).encode(), exit_code
     monkeypatch.setattr(transport_module, "_run_bounded_json", run)
     transport = _transport(tmp_path)
-    monkeypatch.setattr(transport, "_et_environment", lambda: ({}, None))
+    monkeypatch.setattr(transport, "_et_environment", lambda _provider: ({}, None))
     public = transport._et_result(request=_request(), limits=_limits())
     assert public["status"] == "provider_unavailable"
     assert public["reason"] == reason
@@ -552,7 +552,7 @@ def test_malformed_stdout_preserves_independently_verified_usage(
         return stdout, json.dumps(receipt).encode("utf-8"), 0
     monkeypatch.setattr(transport_module, "_run_bounded_json", run)
     transport = _transport(tmp_path)
-    monkeypatch.setattr(transport, "_et_environment", lambda: ({}, None))
+    monkeypatch.setattr(transport, "_et_environment", lambda _provider: ({}, None))
     public = transport._et_result(request=_request(), limits=_limits())
     assert public["status"] == "provider_unavailable"
     assert public["reason"] == "provider_result_invalid"
@@ -613,7 +613,7 @@ process = TranscriptProcess(
     remaining=lambda: 60.0, environment=lambda: (dict(os.environ), None),
 )
 value = process.fetch(
-    request={"request_id": "native-et-port", "security_id": "OTHER", "exchange": "NASDAQ",
+    request={"request_id": "native-et-port", "provider": "fmp", "security_id": "OTHER", "exchange": "NASDAQ",
              "fiscal_year": 2025, "fiscal_quarter": 3, "as_of_date": "2025-12-01"},
     limits={"max_bytes": 7000, "timeout_seconds": 5, "max_cost_usd": "0.00"},
 )

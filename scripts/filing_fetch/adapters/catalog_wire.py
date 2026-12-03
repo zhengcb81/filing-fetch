@@ -56,6 +56,56 @@ def _limit_arguments(request: dict[str, Any]) -> list[str]:
     ]
 
 
+def legacy_download_options(
+    request: dict[str, Any], remaining_seconds: float,
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Translate old acquisition targets and real limits only when downloading."""
+    prior = request.get("authorization")
+    if not isinstance(prior, dict):
+        return request, None
+    fields = {"provider", "allowed_accessions", "max_items", "max_bytes"}
+    bounds = {key: value for key, value in prior.items() if key in fields}
+    if not bounds:
+        return request, None
+    effective = dict(request)
+    provider = request.get("provider")
+    if "provider" in bounds:
+        old_provider = require_text(bounds["provider"], "acquisition provider")
+        if provider is not None and provider != old_provider:
+            raise FilingFetchError("requested acquisition providers disagree", code="request_error")
+        provider = effective["provider"] = old_provider
+    for key in ("max_items", "max_bytes"):
+        if key in bounds and (type(bounds[key]) is not int or bounds[key] <= 0):
+            raise FilingFetchError(f"acquisition {key} must be a positive integer", code="request_error")
+    if "max_bytes" in bounds:
+        current = request.get("acquisition_limits")
+        if current is None:
+            effective["acquisition_limits"] = {
+                "max_bytes": bounds["max_bytes"], "timeout_seconds": max(0, remaining_seconds),
+                "max_cost_usd": "0",
+            }
+        else:
+            effective["acquisition_limits"] = dict(current, max_bytes=min(current["max_bytes"], bounds["max_bytes"]))
+    if "allowed_accessions" not in bounds:
+        # One legacy filing request can acquire at most one original.
+        return effective, None
+    accessions = bounds["allowed_accessions"]
+    if not isinstance(accessions, list) or not accessions or not all(isinstance(x, str) and x.strip() for x in accessions):
+        raise FilingFetchError("acquisition allowed_accessions must name one or more targets", code="request_error")
+    document = request.get("provider_document_id")
+    if document is not None:
+        if document not in accessions:
+            raise FilingFetchError("requested document falls outside acquisition targets", code="request_error")
+        accessions = [document]
+    if provider is None:
+        if len(set(accessions)) == 1:
+            effective["provider_document_id"] = accessions[0]
+            return effective, None
+        raise FilingFetchError("multiple legacy accession targets require their provider", code="request_error")
+    # The CWP binding supplies missing ceilings from its actual operation budget.
+    return effective, {**bounds, "provider": provider, "allowed_accessions": accessions}
+
+
 def source_arguments(request: dict[str, Any]) -> list[str]:
     required = ("entity", "document_kind", "as_of_date")
     for name in required:

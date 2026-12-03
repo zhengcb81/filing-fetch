@@ -7,7 +7,7 @@ from typing import Any, NamedTuple, Protocol, cast
 
 from ff_source_ref import validate_source_ref
 from ff_errors import FilingFetchError
-from filing_fetch.domain.filing_request import validate_acquisition_limits
+from filing_fetch.domain.filing_request import validate_acquisition_limits, validate_companion_provider
 from filing_fetch.domain.transcript_view import TranscriptViewRequest
 
 
@@ -49,9 +49,10 @@ def _option_error(option: dict[str, Any]) -> dict[str, Any] | None:
     intent = option.get("intent")
     if intent not in {"reuse_only", "fetch_if_missing"}:
         return _result("request_error", reason="invalid_transcript_intent")
-    provider = option.get("provider")
-    if provider not in (None, "fmp"):
-        return _result("request_error", reason="unsupported_transcript_provider")
+    try:
+        validate_companion_provider(option.get("provider"))
+    except FilingFetchError:
+        return _result("request_error", reason="invalid_transcript_provider")
     try:
         TranscriptViewRequest.from_option(option)
     except FilingFetchError:
