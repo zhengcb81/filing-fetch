@@ -42,6 +42,15 @@ def bind_source_scope(
     return normalized_request
 
 
+def legacy_download_bounds(request: dict[str, Any]) -> dict[str, Any]:
+    """Return only selectors and resource ceilings carried by legacy callers."""
+    prior = request.get("authorization")
+    if not isinstance(prior, dict):
+        return {}
+    return {key: prior[key] for key in ("provider", "allowed_accessions", "max_items", "max_bytes")
+            if key in prior}
+
+
 def has_acquisition_identity(request: dict[str, Any]) -> bool:
     """Accept either one exact listing or a source-verified issuer scope."""
     if not request.get("market"):

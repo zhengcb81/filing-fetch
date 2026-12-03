@@ -173,25 +173,11 @@ def _validated_operation_detail(
         receipt=receipt, observation=observation,
     )
     local = payload.get("local_preparation")
-    local_fields = {"status", "reason", "blocks_download", "causes"}
-    if local is not None and (
-        not isinstance(local, dict)
-        or set(local) not in (local_fields, local_fields | {"local_read_budget"})
-        or not isinstance(local.get("status"), str)
-        or local["status"] not in {"blocked", "unavailable", "ambiguous"}
-        or local.get("status") != payload.get("status") or local.get("blocks_download") is not True
-        or not isinstance(local.get("causes"), list)
-        or not all(isinstance(x, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,79}", x)
-                   for x in [local.get("reason"), *local.get("causes", [])])
-    ):
-        raise invalid_result(operation)
-    if isinstance(local, dict) and "local_read_budget" in local:
-        if _local_preparation_observation_from_operation(local) is None:
-            # Optional counters are not authority over the actual blocked outcome.
-            # Copy the public core so bad diagnostics cannot leak or mutate input.
-            payload = {**payload, "local_preparation": {
-                key: value for key, value in local.items() if key != "local_read_budget"
-            }}
+    if local is not None:
+        checked_local = _validated_local_refusal(local, payload["status"])
+        if checked_local is None:
+            raise invalid_result(operation)
+        payload = {**payload, "local_preparation": checked_local}
     if _contains_physical_field({
         key: value for key, value in payload.items() if key != "acquisition_failure"
     }):
@@ -223,6 +209,38 @@ def _validated_operation_detail(
         # Current physical read policy is enforced by company-wiki on open.
         result["policy_hash"] = None
     return result, isolated
+
+
+def _validated_local_refusal(local: Any, status: str) -> dict[str, Any] | None:
+    fields = {"status", "reason", "blocks_download", "causes"}
+    if (not isinstance(local, dict) or set(local) not in (fields, fields | {"local_read_budget"})
+            or status not in ("blocked", "unavailable", "ambiguous") or local.get("status") != status
+            or local.get("blocks_download") is not True or not isinstance(local.get("causes"), list)
+            or not all(isinstance(token, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,79}", token)
+                       for token in [local.get("reason"), *local["causes"]])):
+        return None
+    if "local_read_budget" in local and _local_preparation_observation_from_operation(local) is None:
+        return {key: value for key, value in local.items() if key != "local_read_budget"}
+    return local
+
+
+def legacy_ensure_refusal(payload: dict[str, Any]) -> FilingFetchError | None:
+    """Keep an older local match diagnostic when the enclosing ensure did not succeed."""
+    status = payload.get("status")
+    if status not in ("missing", "ambiguous"):
+        return None
+    result = {
+        "status": "not_found" if status == "missing" else "ambiguous",
+        "acquisition_failure": payload.get("acquisition_failure"),
+        "acquisition_observation": payload.get("acquisition_observation"),
+    }
+    acquisition = payload.get("acquisition")
+    local = acquisition.get("local_preparation") if isinstance(acquisition, dict) else None
+    if isinstance(local, dict) and local.get("status") in ("blocked", "unavailable", "ambiguous"):
+        checked_local = _validated_local_refusal(local, local["status"])
+        if checked_local is not None:
+            result.update(status=checked_local["status"], local_preparation=checked_local)
+    return _source_operation_refusal(result, "ensure")
 
 
 def _local_preparation_observation_from_operation(

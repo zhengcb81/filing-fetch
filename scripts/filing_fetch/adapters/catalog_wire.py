@@ -7,6 +7,7 @@ from typing import Any
 
 from ff_errors import FilingFetchError
 from filing_fetch.domain.filing_protocol import require_text
+from filing_fetch.domain.requests import legacy_download_bounds
 
 
 # The opt-in v2 result contains only source/business facts. A path in the
@@ -60,20 +61,16 @@ def legacy_download_options(
     request: dict[str, Any], remaining_seconds: float,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Translate old acquisition targets and real limits only when downloading."""
-    prior = request.get("authorization")
-    if not isinstance(prior, dict):
-        return request, None
-    fields = {"provider", "allowed_accessions", "max_items", "max_bytes"}
-    bounds = {key: value for key, value in prior.items() if key in fields}
+    bounds = legacy_download_bounds(request)
     if not bounds:
         return request, None
     effective = dict(request)
     provider = request.get("provider")
     if "provider" in bounds:
         old_provider = require_text(bounds["provider"], "acquisition provider")
-        if provider is not None and provider != old_provider:
+        if provider is not None and require_text(provider, "provider").lower() != old_provider.lower():
             raise FilingFetchError("requested acquisition providers disagree", code="request_error")
-        provider = effective["provider"] = old_provider
+        provider = provider or old_provider
     for key in ("max_items", "max_bytes"):
         if key in bounds and (type(bounds[key]) is not int or bounds[key] <= 0):
             raise FilingFetchError(f"acquisition {key} must be a positive integer", code="request_error")
@@ -89,7 +86,9 @@ def legacy_download_options(
             # of the old byte ceiling. A binding narrows the budget in CWP.
             effective["acquisition_limits"] = dict(current, max_bytes=min(current["max_bytes"], bounds["max_bytes"]))
     if "allowed_accessions" not in bounds:
-        # One legacy filing request can acquire at most one original.
+        # A standalone provider selector must reach the CWP acquisition request.
+        if provider is not None:
+            effective["provider"] = provider
         return effective, None
     accessions = bounds["allowed_accessions"]
     if not isinstance(accessions, list) or not accessions or not all(isinstance(x, str) and x.strip() for x in accessions):
@@ -104,11 +103,11 @@ def legacy_download_options(
             effective["provider_document_id"] = accessions[0]
             return effective, None
         raise FilingFetchError("multiple legacy accession targets require their provider", code="request_error")
-    # The CWP binding supplies missing ceilings from its actual operation budget.
+    # The binding applies to acquisition candidates. Keep the local filing query's own provider.
     return effective, {**bounds, "provider": provider, "allowed_accessions": accessions}
 
 
-def source_arguments(request: dict[str, Any]) -> list[str]:
+def source_arguments(request: dict[str, Any], *, include_limits: bool = True) -> list[str]:
     required = ("entity", "document_kind", "as_of_date")
     for name in required:
         require_text(request.get(name), name)
@@ -154,7 +153,7 @@ def source_arguments(request: dict[str, Any]) -> list[str]:
     mode = request.get("mode")
     if mode is not None:
         arguments.extend(("--mode", str(mode)))
-    return arguments + _limit_arguments(request)
+    return arguments + _limit_arguments(request) if include_limits else arguments
 
 
 def identity_arguments(request: dict[str, Any]) -> list[str]:

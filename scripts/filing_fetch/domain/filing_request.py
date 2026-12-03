@@ -35,12 +35,12 @@ _REQUEST_SCHEMA_1_1_FIELDS = frozenset(
         "provider",
         "provider_document_id",
         "acquisition_limits",
+        "authorization",
     }
 )
 
-# WU-4.1: 1.2 adds the explicit mode field; FC-802 adds the optional
-# legacy authorization field (optional target scope, never a permission receipt).
-_REQUEST_SCHEMA_1_2_FIELDS = _REQUEST_SCHEMA_1_1_FIELDS | {"mode", "authorization"}
+# Both legacy versions may carry archived acquisition fields. Version 1.2 adds mode.
+_REQUEST_SCHEMA_1_2_FIELDS = _REQUEST_SCHEMA_1_1_FIELDS | {"mode"}
 _REQUEST_SCHEMA_2_0_FIELDS = _REQUEST_SCHEMA_1_2_FIELDS | {
     "filing_intent", "companion_transcript", "acquisition_limits", "source_market",
 }

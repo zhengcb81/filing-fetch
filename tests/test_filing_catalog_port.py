@@ -310,3 +310,69 @@ def test_usecase_returns_typed_failure_for_unreadable_acquisition_reply(malforme
         )
     assert caught.value.upstream_cause["code"] == "invalid_producer_schema"
     assert stats == {"calls": 2, "downloads": 0}
+
+
+@pytest.mark.parametrize("pathless", [False, True])
+def test_local_scope_refusal_preserves_ambiguity_without_acquisition(pathless):
+    from filing_fetch.usecases.resolve import prepare_filing_execution, resolve_filing_with_catalog
+
+    calls = []
+
+    class AmbiguousCatalog:
+        def identify(self, request, *, deadline, stats):
+            return test_fetch_filing.FilingFetchTests._identity_response()
+
+        def legacy_operation(self, action, normalized_request, *, deadline, stats, allow_download):
+            calls.append(action)
+            assert not allow_download
+            return {"schema_version": "1.0", "status": "ambiguous", "reason": "multiple_local_matches"}
+
+        def source_query(self, normalized_request, *, deadline, stats):
+            calls.append("query")
+            raise FilingFetchError("multiple_local_matches", code="ambiguous")
+
+    request = {
+        "schema_version": "1.2", "company_query": "AMD", "market": "US",
+        "document_kind": "annual_report", "fiscal_year": 2025, "as_of_date": "2026-07-31",
+        "authorization": {"max_bytes": 512},
+    }
+    execution = prepare_filing_execution(request, source_ref_v2=pathless, allow_download=True)
+    with pytest.raises(FilingFetchError, match="multiple_local_matches"):
+        resolve_filing_with_catalog(request=request, port=AmbiguousCatalog(), execution=execution,
+                                    stats={"calls": 0, "downloads": 0})
+    assert calls == (["query"] if pathless else ["resolve"])
+
+
+@pytest.mark.parametrize("explicit_refusal", [False, True])
+def test_legacy_missing_resolution_honors_optional_download_required(explicit_refusal):
+    from filing_fetch.usecases.resolve import prepare_filing_execution, resolve_filing_with_catalog
+
+    actions = []
+
+    class OlderCatalog:
+        def identify(self, request, *, deadline, stats):
+            return test_fetch_filing.FilingFetchTests._identity_response()
+
+        def legacy_operation(self, action, normalized_request, *, deadline, stats, allow_download):
+            actions.append((action, allow_download))
+            if action == "resolve":
+                answer = {"schema_version": "1.0", "status": "missing", "reason": "source_missing"}
+                if explicit_refusal:
+                    answer["download_required"] = False
+                return answer
+            return {"schema_version": "1.0", "status": "gap", "acquisition": {"gap_plan": {}}}
+
+    request = {
+        "schema_version": "1.2", "company_query": "AMD", "market": "US",
+        "document_kind": "annual_report", "fiscal_year": 2025, "as_of_date": "2026-07-31",
+        "authorization": {"max_bytes": 512},
+    }
+    execution = prepare_filing_execution(request, allow_download=True)
+    arguments = dict(request=request, port=OlderCatalog(), execution=execution, stats={"calls": 0, "downloads": 0})
+    if explicit_refusal:
+        with pytest.raises(FilingFetchError, match="source_missing"):
+            resolve_filing_with_catalog(**arguments)
+        assert actions == [("resolve", False)]
+    else:
+        assert resolve_filing_with_catalog(**arguments)["status"] == "gap"
+        assert actions == [("resolve", False), ("ensure", True)]
