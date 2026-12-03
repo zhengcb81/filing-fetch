@@ -17,11 +17,11 @@ FF connection 命令表新增两项可选映射，绝不为旧 checkout 自动�
 - `transcript_view_read` 指向 CWP 原生 transcript import CLI 基础命令，含 deployment 自己的 `--wiki-root`。FF 添加 `--read-view <projection_id> --reference-only`，CWP 在同一次冷读验实际字节并回给对应 `fmp-transcript-view/2` 的挂牌范围。known-key 请求先经同端口 `--lookup-view` 查 CWP 的精确挂牌/期次索引。旧 /1 视图没有挂牌证明，消费端仅报告该视图不可确认。
 - `transcript_view_import` 指向同一原生 CWP CLI，部署命令包含 `--selected-view`。FF 添加相对应的既有字节上限，经标准 stdin 导入并消费 /4。
 - `earnings_transcripts_selected_tool` 指向经过组合验证的新版 ET 命令文件，FF 添加既有 `--request-stdin --include-source-payload --report-usage`，新模式才带明确 `fmp_record_selection.key`。部署缺少新能力时给出 `contract_pending`，不动旧入口，也没有理由发送一次真实请求探测能力。
-- 这三项绑定属于部署配置，不需要另发签收或对公司名单开许可。CWP scope 补丁和 ET 569528fa0 是本卡待组合发布的实现。部署由总控安排，当前样例/定时任务不启用。
+- 这三项绑定属于部署配置，不需要另发签收或对公司名单开许可。CWP scope 已随 PR #43 发布，ET `569528fa0` 为已验版本，本仓显式接线已随 PR #26 并入主线。现有部署和定时任务沿用原默认流程。
 
 ## C · 验收与保持
 
 1. 旧输入实际请求没有新增字段；旧 host 不启动新端口；新 opt-in 到不兼容配置在获取前返回。
 2. 隔离端到端使用 FF 真实作业 CLI、CWP 冻结原生端口和 ET 冻结业务实现，唯一供应商网络用本地计数夹具。在同一期次/日期的两个文件成员中选中第二条，只写一份不变 FMP 原件。新进程按原作业拿 ID 后冷复用，0 provider 请求和 0 新原件。生成物仅在短独立目录。
 3. 强制丢掉 ET 回执，原状态不能宣称零请求/零费用，不对同一个作业自动重跑，显式 retry 也由既有真实用量条件拒绝。有效视图仍可入库，同时费用状态为未知；缺失诊断无权抹掉有效证据。
-4. 聚焦测试通过后做独立 exact 源码与实际入口复验、用量和清理证据。正式合并及部署由总控确认。
+4. 聚焦测试通过后做独立 exact 源码与实际入口复验、用量和清理证据。正式合并已完成；运行部署由总控统一协调。

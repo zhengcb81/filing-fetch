@@ -1,7 +1,8 @@
 # filing-fetch 当前规划状态
+
 ## 2026-12-03 · S6 G08 指定 FMP 电话会视图
 
-[本仓接线与验收](docs/plans/s6-g08-fmp-selected-consumer/task_plan.md)已形成候选。独立或随财报请求可显式使用既有视图或指定 FMP 记录；发布后可在无 ET 配置下冷读。旧模式沿用原有接口。真缺失离线引入、按 ID 或记录复用、未知费用时拒绝重复下载均已在精确跨仓版本复验，正式并线与启用由总控安排。
+[本仓接线与验收](docs/plans/s6-g08-fmp-selected-consumer/task_plan.md)通过独审和正式 CI 后已并入 `main`。独立或随财报请求可显式使用既有视图或指定 FMP 记录；冷读可以在不配置 ET 的宿主运行。真缺失离线引入、按 ID 或记录复用、未知费用拒绝重复下载均已在准确跨仓版本复验。现有部署沿用原来的默认入口。 [PR #26](https://github.com/zhengcb81/filing-fetch/pull/26)
 
 ## 2026-11-25 · S3 T3 周跑的 FF owner 收据
 
