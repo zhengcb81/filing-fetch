@@ -259,3 +259,9 @@ FF 可读回所有可用候选，保留原业务状态。新增源端文种、�
 最终同版 126 项定向测试通过（204.76 秒），包含两种输出、真实精确原件与真正缺件、旧格式、混合预算、CWP 的查新拒绝、现代请求、跨进程作业、历史 CI 的范围参数用例和 AT 静态基线。JUnit 为 `C:/Temp/s6a/ffgm9tf6le_/ff-final-scope-and-owner.xml`，SHA-256 为 `d42b3dfa46a6f733b10fee4fdfa6caa91ca6f0b4b0b5a43a9e7f073a705ac43d`。全仓 Ruff、公开类型及 34 份计划检查通过。独立复核、托管 CI 和正式分支由 ROOT 接收。
 
 托管运行 `47193715969` 的 Linux 两个分片均只在同一原生查新用例失败。该用例要求所有主机复现 Windows 的本地准备阻断，未对照本机 CWP 的真实结果。新增确定性矛盾回归保留外层 missing、内层旧原件这一红例；原生测试在真实调用中比对 CWP 缺口计划、明确阻断或新 accession 与原件摘要，同时核对调用次数、下载数与 512 字节/零美元上限。新用例在 Windows 的两种格式均保留原生阻断，5 项定向测试通过，JUnit 为 `C:/Temp/s6a/ffgqt2kxicx/ff-both-hosts-native.xml`。Linux 的真实回执随 CI 打印为 `FF latest owner observation`。
+
+## FF 原件复用与来源路由正式发布（2026-12-03）
+
+[FF #27](https://github.com/zhengcb81/filing-fetch/pull/27) 已并入 `main`，合并提交为 `f271fb4363620d301bd3fb94b661ae2069fe291e`。候选 `78216ff06d11cd923fd2b2b4122cda1b9fb7f663` 与合并提交的树均为 `1720846a087589d48971e3d0c265bf1a837b9e47`。Linux 2,137 项、Windows 2,154 项通过，六个执行分片与跨分片覆盖检查共 7 项全绿。两个平台的真实查新回执见本包 findings。[正式 CI](https://github.com/zhengcb81/filing-fetch/actions/runs/47195823389)
+
+ET 同期交付仍待切换。FF 正式适配器目前对已选定的采集请求保留旧 ET 接收的 `download_authorized` 字段。待 ET 的正式入口移除该要求后，总控用正式 FF、ET、CWP 做一次组合验收，核对显式来源（含 `motley_fool`）、本地原件复用、真正缺件时的费用和下载次数，以及 CWP 来源归属和原件哈希回读。该项保留在现有 ET/FF/CWP 分组。

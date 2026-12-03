@@ -217,3 +217,7 @@ CWP 可通过 `max_candidates=null` 表示实际限额没有候选数量这一�
 FF 现在为带旧范围的精确查询先读取 CWP。传统输出调用 resolve，SourceRef 调用只读 query。未找到时两种输出沿用同一个 ensure 参数构造。CWP 将完整旧绑定用于采集候选，按原语义区分操作预算与绑定上限，没有绑定可承载旧字节上限时 FF 直接传两个上限中的较小值。归档收据不参与现代作业身份，真实业务参数仍参与幂等校验。
 
 在查新对照中，CWP 曾同时返回顶层 missing、本地准备 blocked 和嵌套的 FY2025 历史原件。传统输出过去返回了该原件。现在它保留所有者的明确拒绝、可验证的本地读取和操作计量。CWP 返回正常缺口计划时，两种输出继续携带原计划。
+
+## 托管平台的查新结果（2026-12-03）
+
+同一个 FY2025 原件按 2030-12-31 查新。Linux 上，CWP 的传统格式给出 `metadata_only_gap_plan_provider_unavailable`，两种格式都返回 `gap`；FF 保留各自的缺口计划。Windows 上，传统格式顶层为 `missing`，本地准备报告 `local_metadata_incomplete`，SourceRef 格式为 `blocked`；FF 在两种格式均返回 `source_blocked`。两平台的供应商启动标记均为 false，实体响应和下载均为零。两种回执都避免把嵌套的历史原件交付为最新材料。[Linux 原生回执](https://github.com/zhengcb81/filing-fetch/actions/runs/47195823389/job/144573505779) · [Windows 原生回执](https://github.com/zhengcb81/filing-fetch/actions/runs/47195823389/job/144573505734)
