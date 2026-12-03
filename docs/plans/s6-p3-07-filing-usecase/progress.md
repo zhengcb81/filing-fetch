@@ -235,3 +235,7 @@ P3-07C 已由 [#23](https://github.com/zhengcb81/filing-fetch/pull/23) 合入主
 ## 2026-12-02 FF-G02 候选文档诊断
 
 FF 可读回所有可用候选，保留原业务状态。新增源端文种、身份或核心摘要的错误仍按原边界处理。独审后由 [PR #24](https://github.com/zhengcb81/filing-fetch/pull/24) 并入 `main@7156288246a97504963ffe3d250a04ada6250430`，见[正式验收](review/p3-r07/ff-g02/root-acceptance.md)。
+
+## CWP 本地预算观察
+
+[PR #25](https://github.com/zhengcb81/filing-fetch/pull/25) 已并入 `6f58bde`。冻结源码 `6f3e8fa` 本仓 79 项、独立 87 项，正常推送 11 项及 [双平台与覆盖 CI 7/7](https://github.com/zhengcb81/filing-fetch/actions/runs/47024240241) 通过。RF、CWP 的版本和组合验收由总控台账维护。
