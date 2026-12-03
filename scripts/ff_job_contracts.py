@@ -422,6 +422,16 @@ def build_result_view(kind: str, envelope: dict[str, Any], stats: dict[str, int]
             projected["usage"] = {
                 name: usage[name] for name in _STATEMENTS_USAGE_FIELDS if name in usage
             }
+    if kind == "transcript.acquire" and "selected_view" in source:
+        projected.update({name: source[name] for name in
+                          ("selected_view", "call_date", "publication_date", "as_of_cutoff_verified")
+                          if name in source})
+    if kind == "filing.acquire":
+        companion = envelope.get("transcript")
+        if isinstance(companion, dict) and "selected_view" in companion:
+            selected = build_result_view("transcript.acquire", companion, {})
+            projected["transcript"] = {key: value for key, value in selected.items()
+                                       if key not in {"kind", "calls", "downloads"}}
     projected["calls"] = stats.get("calls", 0)
     projected["downloads"] = stats.get("downloads", 0)
     _assert_pathless(projected, "result")

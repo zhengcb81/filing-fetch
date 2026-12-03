@@ -46,6 +46,20 @@ class TranscriptToolSettings:
             return None, "transcript_tool_unavailable"
         return None, "transcript_tool_unavailable"
 
+    @cached_property
+    def selected_location(self) -> tuple[Path | None, str]:
+        """An explicitly wired ET accepting the opt-in selected-record protocol."""
+        reason = "transcript_selection_tool_unavailable"
+        try:
+            path = self._selected_launch_config().get("earnings_transcripts_selected_tool")
+            if path is not None:
+                tool = self._launch_path(path).resolve(strict=True)
+                if tool.is_file():
+                    return tool, reason
+        except (OSError, RuntimeError, ValueError):
+            pass
+        return None, reason
+
     def _selected_launch_config(self) -> dict[str, Any]:
         """One bounded configuration snapshot per selected file and transport."""
         if self.config_path is None:

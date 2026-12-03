@@ -33,14 +33,15 @@ def validate_company_wiki_root(root: Path) -> Path:
 
 def load_connection_root(config_path: Path, *, skill_root: Path | None) -> WikiEndpoint:
     payload = read_json_object(config_path)
-    for field in {"fmp_api_key_file", "earnings_transcripts_tool"} & set(payload):
+    et_fields = {"fmp_api_key_file", "earnings_transcripts_tool", "earnings_transcripts_selected_tool"}
+    for field in (et_fields - {"earnings_transcripts_selected_tool"}) & set(payload):
         value = payload[field]
         if not isinstance(value, str) or not value.strip() or value != value.strip():
             raise FilingFetchError(
                 f"company-wiki config {field} must be non-empty trimmed text", code="config_error"
             )
     if "connection" in payload:
-        allowed = {"schema_version", "connection", "fmp_api_key_file", "earnings_transcripts_tool"}
+        allowed = {"schema_version", "connection"} | et_fields
         if set(payload) - allowed or payload.get("schema_version") != COMPANY_WIKI_CONFIG_SCHEMA_VERSION:
             raise FilingFetchError("invalid connection configuration", code="config_error")
         connection = payload["connection"]
@@ -56,7 +57,7 @@ def load_connection_root(config_path: Path, *, skill_root: Path | None) -> WikiE
         except (TypeError, ValueError, OSError) as exc:
             raise FilingFetchError("invalid configured connection", code="config_error") from exc
     required = {"schema_version", "company_wiki_root"}
-    optional = {"fmp_api_key_file", "earnings_transcripts_tool"}
+    optional = et_fields
     if not required <= set(payload) or not set(payload) <= required | optional:
         raise FilingFetchError(
             "company-wiki config must contain schema_version/company_wiki_root and only optional "

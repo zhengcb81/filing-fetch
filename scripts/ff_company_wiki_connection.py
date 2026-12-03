@@ -14,7 +14,7 @@ OPERATIONS = frozenset({
     "catalog", "query", "local_prepare", "open", "transcript_import", "financial_statements",
     "incremental_discover", "incremental_backlog", "incremental_read", "incremental_read_status",
     "incremental_read_resume",
-    "t3_workspace",
+    "t3_workspace", "transcript_view_read", "transcript_view_import",
 })
 _MODULES = {"catalog": "cli", "query": "source_query_cli", "local_prepare": "local_prepare_cli",
             "open": "source_reader_cli", "transcript_import": "transcript_import_cli",
@@ -84,7 +84,7 @@ def command_for(endpoint: Path | WikiConnection, operation: str) -> list[str]:
         if operation in _CATALOG_REQUESTS and "catalog" in endpoint.commands:
             return [*endpoint.commands["catalog"], *_incremental_args(operation, endpoint.acquisition_config)]
         raise ValueError("connection operation is not configured: " + operation)
-    if operation in {"t3_workspace", "incremental_read_resume"}:
+    if operation in {"t3_workspace", "incremental_read_resume", "transcript_view_read", "transcript_view_import"}:
         raise ValueError(f"{operation} requires an explicit owner connection")
     module = "cli" if operation in _CATALOG_REQUESTS else _MODULES[operation]
     # A checkout owns its imports. A data root keeps the selected Python install.

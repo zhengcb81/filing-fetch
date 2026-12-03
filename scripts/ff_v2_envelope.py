@@ -39,6 +39,7 @@ _TRANSCRIPT_KEYS = (
     "provider_document_id", "call_date", "publication_date",
     "as_of_cutoff_verified", "provider_calls",
     "provider_requests", "provider_response_bytes", "provider_usage_complete", "provider_started",
+    "selected_view",
 )
 
 

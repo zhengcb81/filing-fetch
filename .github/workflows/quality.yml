@@ -27,6 +27,8 @@ jobs:
       PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
       TEST_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
       COMPANY_WIKI_REPO: ${{ github.workspace }}/.s6-cwp
+      FF_G08_CWP_SOURCE: ${{ github.workspace }}/.g08-cwp
+      FF_G08_ET_SOURCE: ${{ github.workspace }}/.g08-et
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,6 +43,28 @@ jobs:
             src
             pyproject.toml
             scripts/host_assumption_guard.py
+      - uses: actions/checkout@v4
+        with:
+          repository: zhengcb81/company-wiki
+          ref: 3fb806908e03b9a52e852d26ce8f181f5189314c
+          path: .g08-cwp
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            src
+            pyproject.toml
+      - uses: actions/checkout@v4
+        with:
+          repository: zhengcb81/earnings-transcripts
+          ref: 569528fa0b34bcfd5bb82e07a4b58b4873533b3d
+          path: .g08-et
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            src
+            tests/__init__.py
+            tests/application_fixtures.py
+            tests/test_transcript_api.py
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
