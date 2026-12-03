@@ -18,7 +18,7 @@ from ff_errors import FilingFetchError
 from ff_source_ref import validate_source_ref
 from filing_fetch.domain.transcript_view import TranscriptViewRequest, valid_view_coordinate, verified_view
 from filing_fetch.domain.transcripts import (
-    TranscriptScope, import_candidate, manifest_provider, verified_reuse,
+    TranscriptScope, import_candidate, manifest_provider, transcript_publication_date, verified_reuse,
 )
 from transcript_reuse_selection import (
     LocalQueryContractError,
@@ -103,8 +103,8 @@ class EarningsTranscriptsTransport:
         """The selected acquisition tool, if explicitly inspected or used."""
         return self._tool_settings.location[0]
 
-    def _et_environment(self) -> tuple[dict[str, str], str | None]:
-        return self._tool_settings.environment()
+    def _et_environment(self, provider: str = "fmp") -> tuple[dict[str, str], str | None]:
+        return self._tool_settings.environment(provider)
 
 
     @staticmethod
@@ -375,12 +375,6 @@ class EarningsTranscriptsTransport:
 
     def lookup_exact(self, **kwargs: Any) -> dict[str, Any] | None:
         self._pending = None
-        if kwargs.get("provider") not in (None, "fmp"):
-            return {
-                "status": "upstream_error",
-                "reason": "unsupported_transcript_provider",
-                "provider_calls": 0,
-            }
         scope = TranscriptScope.from_request(kwargs)
         view = kwargs.get("transcript_view")
         if view is not None:
@@ -403,15 +397,21 @@ class EarningsTranscriptsTransport:
     def _et_result(
         self, *, request: dict[str, Any], limits: dict[str, Any],
     ) -> dict[str, Any]:
+        try:
+            provider = self._tool_settings.acquisition_provider(request.get("provider"))
+        except (OSError, ValueError):
+            return {"status": "provider_unavailable", "reason": "transcript_provider_config_invalid",
+                    "provider_calls": 0, "provider_started": False, "provider_requests": 0,
+                    "provider_response_bytes": 0, "provider_usage_complete": True}
         process = TranscriptProcess(
             tool_location=(self._tool_settings.selected_location
                            if "selected_record_key" in request else self._tool_settings.location),
             remaining=self._remaining,
-            environment=self._et_environment,
+            environment=lambda: self._et_environment(provider),
             execute=_run_bounded_json,
         )
         try:
-            return process.fetch(request=request, limits=limits)
+            return process.fetch(request={**request, "provider": provider}, limits=limits)
         finally:
             self._last_provider_usage = process.usage
 
@@ -420,13 +420,6 @@ class EarningsTranscriptsTransport:
         self._last_provider_usage = {}
         pending = self._pending
         self._pending = None
-        if kwargs.get("provider") not in (None, "fmp"):
-            return {
-                "status": "upstream_error",
-                "reason": "unsupported_transcript_provider",
-                "retryable": False,
-                "provider_calls": 0,
-            }
         scope = TranscriptScope.from_request(kwargs)
         view: TranscriptViewRequest | None = kwargs.get("transcript_view")
         if view is not None and (view.projection_id is not None or not self._selected_tool_available()):
@@ -503,14 +496,6 @@ class EarningsTranscriptsTransport:
                         "retryable": False, "provider_calls": 1, **self._last_provider_usage}
         elif fetched.get("status") != "fetched":
             return fetched
-        if fetched.get("request_id") != request_id:
-            return {
-                "status": "upstream_error",
-                "reason": "provider_request_id_mismatch",
-                "retryable": False,
-                "provider_calls": 1,
-                **self._last_provider_usage,
-            }
         try:
             result = self._import_fetched(fetched, scope, max_original_bytes=limits["max_bytes"], view=view)
         except (TransportError, FilingFetchError, ValueError, OSError, subprocess.TimeoutExpired):
@@ -602,8 +587,12 @@ class EarningsTranscriptsTransport:
             "fiscal_quarter": scope.fiscal_quarter,
             "provider_document_id": fetched.get("provider_document_id"),
             "call_date": fetched.get("call_date"),
-            "publication_date": fetched.get("publication_date"),
-            "as_of_cutoff_verified": fetched.get("as_of_cutoff_verified") is True,
+            "publication_date": transcript_publication_date(fetched),
+            # A successful CWP original import verifies the HTML contract's published_date.
+            # The FMP contract expresses a separate, potentially unknown cutoff verdict.
+            "as_of_cutoff_verified": fetched.get(
+                "as_of_cutoff_verified", "publication_date" not in fetched and bool(fetched.get("published_date"))
+            ) is True,
             "provider_calls": fetched.get("provider_calls", 1),
             **self._last_provider_usage,
         }

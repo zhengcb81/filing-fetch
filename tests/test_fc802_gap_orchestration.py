@@ -353,13 +353,15 @@ class Fc802GapTests(unittest.TestCase):
             with self.assertRaisesRegex(FilingFetchError, "not reusable"):
                 resolve_filing(request=filing_fixtures.FilingFetchTests._request(), company_wiki_root=root)
 
-    def test_invalid_authorization_block_is_request_error(self) -> None:
-        """An authorization block missing required fields is a request
-        error — never silently ignored."""
+    def test_single_legacy_accession_is_a_target_not_a_permission_form(self) -> None:
+        from filing_fetch.adapters.catalog_wire import legacy_download_options
+
         request = self._latest_request()
         request["authorization"] = {"allowed_accessions": ["acc-2025"]}
-        with self.assertRaisesRegex(FilingFetchError, "authorization"):
-            validate_request(request)
+        validate_request(request)
+        effective, binding = legacy_download_options(request, 10)
+        self.assertEqual(effective["provider_document_id"], "acc-2025")
+        self.assertIsNone(binding)
 
     def test_main_passes_gap_through_unwrapped(self) -> None:
         """FC-802 F1 regression: a structured gap is printed as-is — the

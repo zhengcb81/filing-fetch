@@ -362,7 +362,7 @@ def test_not_found_transcript_stops_before_import_and_survives_public_envelope(
     monkeypatch.setattr(transcript_tool_transport, "_run_bounded_json", run)
     transport = EarningsTranscriptsTransport(wiki_root=tmp_path, transcript_tool=tool,
                                             deadline=time.monotonic() + 30)
-    monkeypatch.setattr(transport, "_et_environment", lambda: ({}, None))
+    monkeypatch.setattr(transport, "_et_environment", lambda _provider: ({}, None))
     result = resolve_companion_transcript(request=_request(), filing_handle=_filing(), transport=transport)
     public = _transcript_result(result)
     assert public["status"] == "not_found"

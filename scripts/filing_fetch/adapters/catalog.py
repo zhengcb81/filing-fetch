@@ -28,8 +28,9 @@ from ff_owner_paths import config_owner_base, configured_wiki_path
 from filing_fetch.adapters import transport
 from filing_fetch.adapters.legacy_resolution import _handle_from_resolution
 from filing_fetch.usecases.catalog_port import CatalogPort as CatalogPort
+from filing_fetch.domain.filing_request import current_filing_request
 from filing_fetch.domain.requests import has_acquisition_identity
-from .catalog_wire import identity_arguments, query_request, source_arguments
+from .catalog_wire import identity_arguments, legacy_download_options, query_request, source_arguments
 
 
 def _validate_company_wiki_root(root: Path) -> Path:
@@ -81,13 +82,8 @@ class WikiCatalogAdapter:
         self, normalized_request: dict[str, Any], *, deadline: float,
         allow_download: bool, stats: dict[str, int],
     ) -> dict[str, Any]:
-        command = [*self.catalog_command(), "ensure", *source_arguments(normalized_request), "--source-ref-v2"]
-        if allow_download:
-            command.extend(self.acquisition_arguments())
-        return self.run_json_retry(
-            command=command, action="ensure", deadline=deadline, stats=stats,
-            source_request=normalized_request,
-        )
+        return self._filing_operation("ensure", current_filing_request(normalized_request), deadline=deadline, stats=stats,
+                                      allow_download=allow_download, source_ref_v2=True)
 
     def legacy_handle(
         self, resolution: dict[str, Any], request: dict[str, Any],
@@ -106,38 +102,38 @@ class WikiCatalogAdapter:
         self, action: str, normalized_request: dict[str, Any], *, deadline: float,
         stats: dict[str, int], allow_download: bool, command_prefix: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Send one legacy request; old authorization only narrows target/caps."""
-        scope = normalized_request.get("authorization") if allow_download else None
-        effective_request = normalized_request
-        if scope is not None and "acquisition_limits" not in effective_request:
-            # The old request supplied bytes but no separate provider deadline.
-            # Share the existing request deadline, and allow no provider fees.
-            effective_request = dict(normalized_request, acquisition_limits={
-                "max_bytes": scope["max_bytes"],
-                "timeout_seconds": max(0, deadline - _clock.time.monotonic()),
-                "max_cost_usd": "0",
-            })
+        return self._filing_operation(action, normalized_request, deadline=deadline, stats=stats,
+                                      allow_download=allow_download, command_prefix=command_prefix)
+
+    def _filing_operation(
+        self, action: str, normalized_request: dict[str, Any], *, deadline: float,
+        stats: dict[str, int], allow_download: bool, source_ref_v2: bool = False,
+        command_prefix: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Use one acquisition scope for both CWP response formats."""
+        effective_request, scope = (legacy_download_options(normalized_request, deadline - _clock.time.monotonic())
+                                    if allow_download else (normalized_request, None))
         prefix = self.catalog_command() if command_prefix is None else command_prefix
-        command = [*prefix, action, *source_arguments(effective_request)]
+        command = [*prefix, action, *source_arguments(effective_request, include_limits=action != "resolve")]
+        if source_ref_v2:
+            command.append("--source-ref-v2")
         if allow_download:
             if not has_acquisition_identity(normalized_request):
                 raise FilingFetchError(
                     "explicit download requires a market-qualified listing or verified issuer link"
                 )
-            command.extend(acquisition_arguments(self.root))
+            command.extend(self.acquisition_arguments())
         scope_path = None
         try:
             if scope is not None:
                 with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False,
                                                  encoding="utf-8") as scope_file:
                     scope_path = Path(scope_file.name)
-                    json.dump({key: scope[key] for key in
-                               ("provider", "allowed_accessions", "max_items", "max_bytes")},
-                              scope_file)
+                    json.dump(scope, scope_file)
                 command.extend(("--binding-file", str(scope_path)))
-            return transport.run_catalog_request(
-                command=command, root=self.root, action=action, deadline=deadline,
-                stats=stats,
+            return self.run_json_retry(
+                command=command, action=action, deadline=deadline, stats=stats,
+                source_request=effective_request if source_ref_v2 else None,
             )
         finally:
             if scope_path is not None:

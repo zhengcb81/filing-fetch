@@ -634,21 +634,36 @@ def test_v2_explicit_bounded_intent_reaches_cwp_ensure(
     assert "canonical_path" not in json.dumps(result)
 
 
-def test_v2_request_rejects_legacy_per_document_authorization(tmp_path: Path) -> None:
+@pytest.mark.parametrize("version", ["1.2", "2.0"])
+@pytest.mark.parametrize("archived", ["old-grant-id", {"snapshot":"expired"}, {"allowed_accessions":[]}])
+def test_archived_grant_cannot_block_local_reuse(tmp_path, version, archived):
+    request = dict(_request(), schema_version=version, authorization=archived)
+    if version == "2.0":
+        request["filing_intent"] = "reuse_only"
+    with patch("filing_fetch.adapters.transport._run_bounded_json",
+               side_effect=bounded_side_effect([_completed(_identity()), _completed(_query())])) as run:
+        result = fetch_filing.resolve_filing(request=request, company_wiki_root=_wiki(tmp_path),
+                                             source_ref_v2=True, pause_worker=False)
+    assert result["source_ref"] == _ref() and result["download_events"] == 0
+    assert len(run.call_args_list) == 2
+    query = json.loads(run.call_args_list[1].kwargs["input_bytes"])
+    assert query["allow_download"] is False and "authorization" not in query
+
+
+def test_modern_acquisition_only_uses_current_intent_and_its_actual_limits(tmp_path):
     request = _v2_request()
-    request["authorization"] = {
-        "provider": "sec", "allowed_accessions": ["acc-2025"],
-        "max_items": 1, "max_bytes": 5_000_000,
-        "expires_at": "2099-01-01T00:00:00Z",
-    }
-    with patch("filing_fetch.adapters.transport._run_bounded_json") as run:
-        with pytest.raises(FilingFetchError) as error:
-            fetch_filing.resolve_filing(
-                request=request, company_wiki_root=_wiki(tmp_path),
-                allow_download=True, source_ref_v2=True, pause_worker=False,
-            )
-    assert error.value.code == "request_error"
-    run.assert_not_called()
+    request["acquisition_limits"]["max_cost_usd"] = "0"
+    request["authorization"] = {"expires_at":"2099-01-01","max_bytes":999999999,
+                                "max_cost_usd":"1000", "provider":"unrelated"}
+    with patch("filing_fetch.adapters.transport._run_bounded_json",
+               side_effect=bounded_side_effect([_completed(_identity()), _completed(_operation_v2())])) as run:
+        result = fetch_filing.resolve_filing(request=request, company_wiki_root=_wiki(tmp_path),
+                                             source_ref_v2=True, pause_worker=False)
+    command = run.call_args_list[1].args[0]
+    assert result["source_ref"] == _ref()
+    assert command[command.index("--max-download-bytes")+1] == "5000000"
+    assert "--binding-file" not in command and "unrelated" not in command
+    assert command[command.index("--max-download-cost-usd")+1] == "0"
 
 
 @pytest.mark.parametrize(

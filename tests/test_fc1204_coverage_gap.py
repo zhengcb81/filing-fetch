@@ -2,7 +2,7 @@
 
 Baseline (findings 61): fetch_filing.py 87% / filing_contracts.py 91% /
 TOTAL 88% against the pre-existing fail_under=90.  These tests exercise the
-missing defensive branches: authorization block validation, envelope
+missing defensive branches: legacy acquisition limits, envelope
 taxonomy edges, handle containment edges, and the client guard rails.
 """
 
@@ -16,7 +16,7 @@ import pytest
 FILING_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FILING_ROOT / "scripts"))
 
-from filing_fetch.adapters.catalog_wire import source_arguments  # noqa: E402
+from filing_fetch.adapters.catalog_wire import legacy_download_options, source_arguments  # noqa: E402
 from fetch_filing import resolve_filing  # noqa: E402
 from filing_contracts import (  # noqa: E402
     FilingFetchError,
@@ -53,31 +53,31 @@ def _authorization(**overrides) -> dict:
 # --- authorization block (filing_contracts 146-167) -------------------------
 
 
-def test_authorization_must_be_an_object():
-    with pytest.raises(FilingFetchError, match="authorization must be an object"):
-        validate_request(_request(authorization="nope"))
+@pytest.mark.parametrize("archived", ["obsolete", {"expires_at":"2001-01-01"}, None])
+def test_archived_receipt_is_not_an_acquisition_constraint(archived):
+    request = _request(authorization=archived)
+    validate_request(request)
+    effective, binding = legacy_download_options(request, 10)
+    assert effective is request and binding is None
 
 
-def test_authorization_missing_fields_rejected():
-    with pytest.raises(FilingFetchError, match="authorization missing field"):
-        validate_request(_request(authorization={"provider": "cninfo"}))
-
-
-def test_authorization_accessions_must_be_nonempty_string_list():
-    with pytest.raises(FilingFetchError, match="allowed_accessions"):
-        validate_request(_request(authorization=_authorization(allowed_accessions=[])))
-
-
-def test_authorization_caps_must_be_positive_integers():
-    for bad in (True, 0, -1, "3"):
-        with pytest.raises(FilingFetchError, match="max_items"):
-            validate_request(_request(authorization=_authorization(max_items=bad)))
-    with pytest.raises(FilingFetchError, match="max_bytes"):
-        validate_request(_request(authorization=_authorization(max_bytes=0)))
-
-
-def test_valid_authorization_block_passes():
-    validate_request(_request(authorization=_authorization()))  # must not raise
+def test_partial_real_scope_narrows_only_the_requested_legacy_operation():
+    request = _request(provider="cninfo", acquisition_limits={
+        "max_bytes":90, "timeout_seconds":8, "max_cost_usd":"0",
+    }, authorization={"max_bytes":100, "allowed_accessions":["one", "two"]})
+    effective, binding = legacy_download_options(request, 10)
+    assert effective["acquisition_limits"] == request["acquisition_limits"]
+    assert binding == {"provider":"cninfo", "max_bytes":100, "allowed_accessions":["one","two"]}
+    exact, binding = legacy_download_options(_request(authorization={"allowed_accessions":["one"]}), 10)
+    assert exact["provider_document_id"] == "one" and binding is None
+    capped, binding = legacy_download_options(_request(authorization={"max_bytes":19}), 4)
+    assert capped["acquisition_limits"] == {"max_bytes":19, "timeout_seconds":4, "max_cost_usd":"0"}
+    assert binding is None
+    for bounds in ({"max_items":False}, {"max_bytes":0}, {"allowed_accessions":[]}):
+        scoped = _request(authorization=bounds)
+        validate_request(scoped)
+        with pytest.raises(FilingFetchError, match="acquisition"):
+            legacy_download_options(scoped, 10)
 
 
 # --- envelope taxonomy edges (filing_contracts 232-301) ----------------------

@@ -65,15 +65,19 @@ def _filing() -> dict:
     }
 
 
-def test_v2_request_uses_one_filing_intent_and_rejects_legacy_authorization() -> None:
+def test_v2_request_uses_one_filing_intent_even_with_archived_authorization() -> None:
     validate_request(request())
     legacy_grant = request()
     legacy_grant["authorization"] = {
         "provider": "sec", "allowed_accessions": ["a"], "max_items": 1,
         "max_bytes": 1, "expires_at": "2099-01-01T00:00:00Z",
     }
-    with pytest.raises(FilingFetchError):
+    validate_request(legacy_grant)
+    legacy_grant["filing_intent"] = "fetch_if_missing"
+    with pytest.raises(FilingFetchError) as err:
         validate_request(legacy_grant)
+    assert err.value.code == "request_error"
+    assert err.value.request_diagnostic["field_path"] == "acquisition_limits"
 
 
 def test_v1_default_json_and_exit_code_remain_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:

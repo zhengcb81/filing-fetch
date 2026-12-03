@@ -7,6 +7,7 @@ from typing import Any
 
 from ff_errors import FilingFetchError
 from filing_fetch.domain.filing_protocol import FILING_V2_REQUEST_SCHEMA_VERSION
+from filing_fetch.domain.filing_request import current_filing_request
 
 
 def bind_source_scope(
@@ -15,7 +16,7 @@ def bind_source_scope(
     """Bind a filing request to the source owner's verified listing or issuer."""
     normalized_request = {
         key: value
-        for key, value in request.items()
+        for key, value in current_filing_request(request).items()
         if key not in {
             "company_query", "exchange", "filing_intent", "companion_transcript",
             "source_market",
@@ -39,6 +40,15 @@ def bind_source_scope(
             "listing" if source_identity.get("security_id") is not None else "issuer"
         )
     return normalized_request
+
+
+def legacy_download_bounds(request: dict[str, Any]) -> dict[str, Any]:
+    """Return only selectors and resource ceilings carried by legacy callers."""
+    prior = request.get("authorization")
+    if not isinstance(prior, dict):
+        return {}
+    return {key: prior[key] for key in ("provider", "allowed_accessions", "max_items", "max_bytes")
+            if key in prior}
 
 
 def has_acquisition_identity(request: dict[str, Any]) -> bool:

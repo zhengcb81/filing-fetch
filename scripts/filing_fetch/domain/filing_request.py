@@ -35,24 +35,21 @@ _REQUEST_SCHEMA_1_1_FIELDS = frozenset(
         "provider",
         "provider_document_id",
         "acquisition_limits",
+        "authorization",
     }
 )
 
-# WU-4.1: 1.2 adds the explicit mode field; FC-802 adds the optional
-# legacy authorization field (optional target scope, never a permission receipt).
-_REQUEST_SCHEMA_1_2_FIELDS = _REQUEST_SCHEMA_1_1_FIELDS | {"mode", "authorization"}
-_REQUEST_SCHEMA_2_0_FIELDS = (_REQUEST_SCHEMA_1_2_FIELDS - {"authorization"}) | {
+# Both legacy versions may carry archived acquisition fields. Version 1.2 adds mode.
+_REQUEST_SCHEMA_1_2_FIELDS = _REQUEST_SCHEMA_1_1_FIELDS | {"mode"}
+_REQUEST_SCHEMA_2_0_FIELDS = _REQUEST_SCHEMA_1_2_FIELDS | {
     "filing_intent", "companion_transcript", "acquisition_limits", "source_market",
 }
 
-_AUTHORIZATION_REQUIRED_FIELDS = frozenset(
-    {
-        "provider",
-        "allowed_accessions",
-        "max_items",
-        "max_bytes",
-    }
-)
+def current_filing_request(request: dict[str, Any]) -> dict[str, Any]:
+    """Keep retired receipts out of modern query, execution and job identity."""
+    if request.get("schema_version") == FILING_V2_REQUEST_SCHEMA_VERSION and "authorization" in request:
+        return {key: value for key, value in request.items() if key != "authorization"}
+    return request
 
 
 def _request_fields(version: Any) -> frozenset[str]:
@@ -129,36 +126,6 @@ def validate_request(request: dict[str, Any]) -> None:
         _validate_v2_request(request)
     elif "acquisition_limits" in request:
         validate_acquisition_limits("fetch_if_missing", request["acquisition_limits"])
-    authorization = request.get("authorization")
-    if authorization is not None:
-        # Legacy scope preserves provider/accessions/caps. Expiry and
-        # unsigned policy digests do not determine download permission.
-        if not isinstance(authorization, dict):
-            raise FilingFetchError("authorization must be an object", code="request_error")
-        missing = _AUTHORIZATION_REQUIRED_FIELDS - set(authorization)
-        if missing:
-            raise FilingFetchError(
-                f"authorization missing field(s): {', '.join(sorted(missing))}",
-                code="request_error",
-            )
-        require_text(authorization.get("provider"), "authorization.provider")
-        accessions = authorization.get("allowed_accessions")
-        if (
-            not isinstance(accessions, list)
-            or not accessions
-            or not all(isinstance(a, str) and a.strip() for a in accessions)
-        ):
-            raise FilingFetchError(
-                "authorization.allowed_accessions must be a non-empty list of non-empty strings",
-                code="request_error",
-            )
-        for name in ("max_items", "max_bytes"):
-            value = authorization.get(name)
-            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-                raise FilingFetchError(
-                    f"authorization.{name} must be a positive integer",
-                    code="request_error",
-                )
     fiscal_year = request.get("fiscal_year")
     if mode == "exact" or (
         mode is None and version in {FILING_REQUEST_SCHEMA_VERSION, FILING_V2_REQUEST_SCHEMA_VERSION}
@@ -272,7 +239,11 @@ def validate_companion_request(value: Any) -> None:
         validate_acquisition_limits(intent, limits, request_diagnostics=False)
     elif limits is not None:
         validate_acquisition_limits(intent, limits, request_diagnostics=False)
-    provider = value.get("provider")
+    validate_companion_provider(value.get("provider"))
+
+
+def validate_companion_provider(provider: object) -> None:
+    """Validate the provider identifier. Availability belongs to its owner."""
     if provider is not None and (
         not isinstance(provider, str) or not re.fullmatch(r"[a-z][a-z0-9_]{1,63}", provider)
     ):

@@ -162,7 +162,8 @@ class CrossProcessIdempotencyTests(unittest.TestCase):
             owner_job_id = payload1["owner_job_id"]
             code2, payload2, _ = _run_cli(
                 "submit", jobs_dir=jobs_dir,
-                body=_submit_body(key="idem-1", command_id="dash-cmd-1"),
+                body=_submit_body(key="idem-1", command_id="dash-cmd-1",
+                                  request=dict(_FILING_REQUEST, authorization={"expired":"unused"})),
             )
             self.assertEqual(code2, 0)
             self.assertEqual(payload2["owner_job_id"], owner_job_id)

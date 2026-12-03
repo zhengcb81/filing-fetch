@@ -63,7 +63,7 @@ def test_post_fetch_import_failures_keep_measured_usage_and_never_retry(tmp_path
 
     def et_result(**ignored):
         transport._last_provider_usage = usage
-        return {"status": "fetched", "request_id": "post-fetch",
+        return {"status": "fetched", "request_id": "post-fetch", "provider": "fmp",
                 "provider_payload_sha256": "a" * 64,
                 "provider_document_id": "offline-document",
                 "source_url": "https://fixture.invalid/offline-document"}

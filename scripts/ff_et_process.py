@@ -188,7 +188,9 @@ class TranscriptProcess:
             "fiscal_year": request["fiscal_year"],
             "fiscal_quarter": request["fiscal_quarter"],
             "as_of_date": request["as_of_date"],
-            "provider": "fmp",
+            "provider": request["provider"],
+            # ET's deployed v1 decoder still requires its legacy wire field.
+            # The FF acquisition intent has already selected this operation.
             "download_authorized": True,
             "timeout_seconds": timeout_seconds,
             "max_body_bytes": limits["max_bytes"],
@@ -261,6 +263,19 @@ class TranscriptProcess:
             return unavailable("provider_result_invalid")
         if not isinstance(result, dict):
             return unavailable("provider_result_invalid")
+        status = result.get("status")
+        identifiers = ((result.get("request_id"), et_request["request_id"]),
+                       (result.get("provider"), et_request["provider"]))
+        bound = all(actual == expected for actual, expected in identifiers)
+        contradicted = any(actual is not None and actual != expected for actual, expected in identifiers)
+        if contradicted or (status in ("not_found", "fetched") and not bound):
+            # Usage comes from the separate, bound supervisor receipt. An error
+            # from a different job cannot turn that measured work into a retry.
+            if status == "fetched":
+                reason = ("provider_request_id_mismatch" if result.get("request_id") != et_request["request_id"]
+                          else "transcript_provider_mismatch")
+                return {**unavailable(reason), "status": "upstream_error"}
+            return unavailable("provider_tool_failed" if code != 0 else "provider_result_invalid")
         if result.get("status") == "not_found":
             # Bind this one process receipt to the current request. This is not
             # another company-identity lookup or a source-byte validation.
@@ -268,8 +283,6 @@ class TranscriptProcess:
                 result.get("schema_version") not in (
                     "earnings-transcript-result/1", "earnings-transcript-result/2",
                 )
-                or result.get("request_id") != et_request["request_id"]
-                or result.get("provider") != et_request["provider"]
                 or result.get("fiscal_period")
                 != f"{et_request['fiscal_year']}-Q{et_request['fiscal_quarter']}"
                 or type(result.get("candidate_count")) is not int
@@ -303,10 +316,11 @@ class TranscriptProcess:
                 if isinstance(error_code, str) and error_code in _KNOWN_ET_ERRORS
                 else "provider_unavailable"
             )
-            calls = 0 if safe_code in {"provider_credentials_missing", "provider_disabled", "provider_cost_unknown", "provider_cost_budget_exceeded", "candidate_discovery_unavailable", "candidate_fetch_unavailable", "unsupported_market", "unsupported_exchange", "provider_credentials_file_unavailable", "provider_credentials_file_empty", "provider_credentials_file_invalid"} else 1
+            preflight = safe_code in {"provider_credentials_missing", "provider_disabled", "provider_cost_unknown", "provider_cost_budget_exceeded", "candidate_discovery_unavailable", "candidate_fetch_unavailable", "unsupported_market", "unsupported_exchange", "provider_credentials_file_unavailable", "provider_credentials_file_empty", "provider_credentials_file_invalid"}
+            calls = 0 if preflight and provider_usage["provider_requests"] == 0 else 1
             return unavailable(
                 safe_code, calls=calls,
-                retryable=provider_usage["provider_usage_complete"] and result.get("status")
+                retryable=bound and provider_usage["provider_usage_complete"] and result.get("status")
                 in ("rate_limited", "provider_error"),
             )
         if code != 0:

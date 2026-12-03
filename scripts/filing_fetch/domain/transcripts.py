@@ -44,8 +44,8 @@ class TranscriptScope:
 
     def source_request(self, *, allow_download: bool = False) -> dict[str, Any]:
         # The reuse scope is source-neutral: ``provider`` stays None unless the
-        # caller explicitly constrained it. The acquisition provider is decided
-        # separately (FMP only) and is never written back into this request.
+        # caller explicitly constrained it. A deployment default for a new
+        # acquisition must never narrow this existing-original lookup.
         return {
             "entity": self.entity,
             "document_kind": CWP_TRANSCRIPT_DOCUMENT_KIND,
@@ -66,6 +66,7 @@ class TranscriptScope:
     def acquisition_request(self, request_id: str) -> dict[str, Any]:
         return {
             "request_id": request_id,
+            "provider": self.provider,
             "security_id": self.security_id,
             "exchange": self.exchange,
             "fiscal_year": self.fiscal_year,
@@ -198,8 +199,16 @@ def verified_reuse(
     return result
 
 
+def transcript_publication_date(result: dict[str, Any]) -> str | None:
+    """FMP distinguishes its call date from a possibly unknown publication date."""
+    return result.get("publication_date", result.get("published_date"))
+
+
 def import_candidate(result: dict[str, Any], scope: TranscriptScope) -> dict[str, Any]:
     """Project the ET response for CWP's public import request."""
+    provider = result.get("provider")
+    if not isinstance(provider, str) or not provider.strip():
+        raise ValueError("ET provider identity is missing")
     provider_document_id = result.get("provider_document_id")
     source_url = result.get("source_url")
     if not isinstance(provider_document_id, str) or not provider_document_id:
@@ -213,14 +222,14 @@ def import_candidate(result: dict[str, Any], scope: TranscriptScope) -> dict[str
     }
     return {
         "candidate_id": provider_document_id,
-        "provider": "fmp",
+        "provider": provider,
         "provider_document_id": provider_document_id,
         "market": scope.market,
         "entity": scope.entity,
         "title": result.get("title") or provider_document_id,
         "source_url": source_url,
         "document_kind": CWP_TRANSCRIPT_DOCUMENT_KIND,
-        "filing_date": result.get("publication_date"),
+        "filing_date": transcript_publication_date(result),
         "fiscal_year": scope.fiscal_year,
         "form_type": None,
         "fiscal_period": scope.fiscal_period,

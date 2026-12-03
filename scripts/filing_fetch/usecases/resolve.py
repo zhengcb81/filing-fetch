@@ -30,12 +30,13 @@ from filing_fetch.domain.identity import (
     _resolved_source_identity,
     _same_issuer_identity,
 )
-from filing_fetch.domain.operations import interpret_pathless_operation
+from filing_fetch.domain.operations import interpret_pathless_operation, legacy_ensure_refusal
 from filing_fetch.domain.requests import (
     _download_intent,
     _use_source_query,
     bind_source_scope,
     has_acquisition_identity,
+    legacy_download_bounds,
 )
 from filing_fetch.domain.resolutions import _resolution_trace
 from filing_fetch.domain.stats import _record_download_events
@@ -123,6 +124,7 @@ def _source_query_candidate(
 def _resolve_source_ref_v2(
     *,
     source_query_route: bool,
+    check_legacy_exact: bool,
     catalog_only: bool,
     port: CatalogPort,
     normalized_request: dict[str, Any],
@@ -134,17 +136,16 @@ def _resolve_source_ref_v2(
     stats: dict[str, int],
 ) -> dict[str, Any]:
     # Recovery only observes indexed state: no local preparation or ensure.
-    if source_query_route:
-        return _source_query_candidate(
-            port=port,
-            normalized_request=normalized_request,
-            request=request,
-            company_identity=company_identity,
-            source_identity=source_identity,
-            deadline=deadline,
-            stats=stats,
-            prepare_missing=not catalog_only,
-        )
+    if source_query_route or check_legacy_exact:
+        try:
+            return _source_query_candidate(
+                port=port, normalized_request=normalized_request, request=request,
+                company_identity=company_identity, source_identity=source_identity,
+                deadline=deadline, stats=stats, prepare_missing=source_query_route and not catalog_only,
+            )
+        except FilingFetchError as exc:
+            if not check_legacy_exact or exc.code != "not_found":
+                raise
 
     if allow_download and not has_acquisition_identity(normalized_request):
         raise FilingFetchError(
@@ -161,6 +162,24 @@ def _resolve_source_ref_v2(
         company_identity=company_identity,
         source_identity=source_identity,
         stats=stats,
+    )
+
+
+def _legacy_filing_operation(
+    port: CatalogPort, request: dict[str, Any], *, deadline: float, stats: dict[str, int],
+    allow_download: bool, is_latest: bool, check_legacy_exact: bool,
+) -> tuple[str, dict[str, Any]]:
+    if check_legacy_exact:
+        local = port.legacy_operation(action="resolve", normalized_request=request, deadline=deadline,
+                                      stats=stats, allow_download=False)
+        # Older resolution envelopes omit download_required. Their missing status still
+        # identifies a gap, while an explicit refusal or a different status stops here.
+        if (local.get("schema_version") != SUPPORTED_COMPANY_WIKI_CONTRACTS["resolve_schema_version"]
+                or local.get("status") != "missing" or local.get("download_required") is False):
+            return "resolve", local
+    action = "ensure" if allow_download or is_latest else "resolve"
+    return action, port.legacy_operation(
+        action=action, normalized_request=request, deadline=deadline, stats=stats, allow_download=allow_download,
     )
 
 
@@ -243,9 +262,11 @@ def resolve_filing_with_catalog(
     # All explicit v2 requests are handled by one pathless dispatcher.
     mode = str(request.get("mode") or "").strip().lower()
     is_latest = mode == "latest_as_of"
+    check_legacy_exact = (execution.allow_download and not is_latest
+                          and bool(legacy_download_bounds(normalized_request)))
     if execution.source_ref_v2:
         return _resolve_source_ref_v2(
-            source_query_route=execution.source_query_route,
+            source_query_route=execution.source_query_route, check_legacy_exact=check_legacy_exact,
             catalog_only=execution.catalog_only,
             port=port,
             normalized_request=normalized_request,
@@ -258,13 +279,9 @@ def resolve_filing_with_catalog(
         )
 
     allow_download = execution.allow_download
-    action = "ensure" if (allow_download or is_latest) else "resolve"
-    payload = port.legacy_operation(
-        action=action,
-        normalized_request=normalized_request,
-        deadline=deadline,
-        stats=stats,
-        allow_download=allow_download,
+    action, payload = _legacy_filing_operation(
+        port, normalized_request, deadline=deadline, stats=stats, allow_download=allow_download,
+        is_latest=is_latest, check_legacy_exact=check_legacy_exact,
     )
     if action == "ensure":
         # FC-802: the ensure payload carries the top-level status; GAP is a
@@ -298,7 +315,7 @@ def resolve_filing_with_catalog(
         )
     expected_schema = (
         SUPPORTED_COMPANY_WIKI_CONTRACTS["ensure_schema_version"]
-        if allow_download
+        if action == "ensure" and allow_download
         else SUPPORTED_COMPANY_WIKI_CONTRACTS["resolve_schema_version"]
     )
     if resolution.get("schema_version") != expected_schema:
@@ -319,6 +336,10 @@ def resolve_filing_with_catalog(
             ) or source_condition(action, resolution.get("reason") if resolution.get("reason") == "local_metadata_gap" else "source_not_found"),
             acquisition_failure=validated_acquisition_failure(payload.get("acquisition_failure")),
         )
+    if action == "ensure":
+        refusal = legacy_ensure_refusal(payload)
+        if refusal is not None:
+            raise refusal
     handle = port.legacy_handle(resolution, request)
     handle["company_identity"] = company_identity
     # ZR-205: record the download event count from the final resolution

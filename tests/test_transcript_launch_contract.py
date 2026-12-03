@@ -480,7 +480,7 @@ def test_not_found_result_preserves_date_cause_without_claiming_provider_outage(
     monkeypatch.setattr(transport_module, "_run_bounded_json", run)
     # A synthetic environment seam; never resolve/read any host credential.
     transport = _transport(tmp_path)
-    monkeypatch.setattr(transport, "_et_environment", lambda: ({}, None))
+    monkeypatch.setattr(transport, "_et_environment", lambda _provider: ({}, None))
     public = transport._et_result(request=_request(), limits=_limits())
     assert public["status"] == "not_found"
     assert public["reason"] == reason
@@ -524,7 +524,7 @@ def test_not_found_envelope_cannot_claim_cutoff_for_unrelated_or_failed_child(
         return json.dumps(result).encode(), json.dumps(receipt).encode(), exit_code
     monkeypatch.setattr(transport_module, "_run_bounded_json", run)
     transport = _transport(tmp_path)
-    monkeypatch.setattr(transport, "_et_environment", lambda: ({}, None))
+    monkeypatch.setattr(transport, "_et_environment", lambda _provider: ({}, None))
     public = transport._et_result(request=_request(), limits=_limits())
     assert public["status"] == "provider_unavailable"
     assert public["reason"] == reason
@@ -552,7 +552,7 @@ def test_malformed_stdout_preserves_independently_verified_usage(
         return stdout, json.dumps(receipt).encode("utf-8"), 0
     monkeypatch.setattr(transport_module, "_run_bounded_json", run)
     transport = _transport(tmp_path)
-    monkeypatch.setattr(transport, "_et_environment", lambda: ({}, None))
+    monkeypatch.setattr(transport, "_et_environment", lambda _provider: ({}, None))
     public = transport._et_result(request=_request(), limits=_limits())
     assert public["status"] == "provider_unavailable"
     assert public["reason"] == "provider_result_invalid"
@@ -613,7 +613,7 @@ process = TranscriptProcess(
     remaining=lambda: 60.0, environment=lambda: (dict(os.environ), None),
 )
 value = process.fetch(
-    request={"request_id": "native-et-port", "security_id": "OTHER", "exchange": "NASDAQ",
+    request={"request_id": "native-et-port", "provider": "fmp", "security_id": "OTHER", "exchange": "NASDAQ",
              "fiscal_year": 2025, "fiscal_quarter": 3, "as_of_date": "2025-12-01"},
     limits={"max_bytes": 7000, "timeout_seconds": 5, "max_cost_usd": "0.00"},
 )
@@ -633,3 +633,36 @@ assert not blocked.intersection(sys.modules)
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("change", [{"request_id":"other"}, {"provider":"other_provider"}])
+def test_unrelated_failure_cannot_offer_retry_for_measured_usage(tmp_path, monkeypatch, change):
+    transport = _transport(tmp_path)
+    raw, receipt, code = _failure("provider_http_503")
+    result = dict(json.loads(raw), status="provider_error", **change)
+    monkeypatch.setattr(transport_module, "_run_bounded_json",
+                        lambda *a, **kw: (json.dumps(result).encode(), receipt, code))
+    actual = transport._et_result(request=_request(), limits=_limits())
+    assert actual["reason"] == "provider_result_invalid" and actual["retryable"] is False
+    assert actual["provider_calls"] == actual["provider_requests"] == 1 and actual["provider_started"]
+
+
+def test_disabled_description_does_not_erase_measured_provider_activity(tmp_path, monkeypatch):
+    transport = _transport(tmp_path)
+    measured = _failure("provider_disabled")
+    monkeypatch.setattr(transport_module, "_run_bounded_json", lambda *a, **kw: measured)
+    actual = transport._et_result(request=_request(), limits=_limits())
+    assert actual["provider_calls"] == actual["provider_requests"] == 1 and actual["provider_started"]
+    assert actual["reason"] == "provider_disabled" and actual["retryable"] is False
+
+def test_untagged_error_remains_visible_but_cannot_authorize_a_second_request(tmp_path, monkeypatch):
+    transport = _transport(tmp_path)
+    raw, receipt, code = _failure("provider_http_503")
+    error = json.loads(raw)
+    error.update(status="provider_error")
+    del error["request_id"]
+    monkeypatch.setattr(transport_module, "_run_bounded_json",
+                        lambda *a, **kw: (json.dumps(error).encode(), receipt, code))
+    actual = transport._et_result(request=_request(), limits=_limits())
+    assert actual["reason"] == "provider_http_503" and actual["retryable"] is False
+    assert actual["provider_requests"] == 1
