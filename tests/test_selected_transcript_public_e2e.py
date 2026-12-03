@@ -15,7 +15,7 @@ from test_du11_transcript_reuse_support import AS_OF, ENTITY, OwnedWiki
 
 pytestmark = pytest.mark.e2e_offline
 FF_ROOT = Path(__file__).resolve().parents[1]
-CWP_COMMIT = "7bdf1782359255d51b5fbaeeb981e0045ecd2bac"
+CWP_COMMIT = "3fb806908e03b9a52e852d26ce8f181f5189314c"
 ET_COMMIT = "569528fa0b34bcfd5bb82e07a4b58b4873533b3d"
 ROWS = [
     {"symbol": "MSFT", "year": 2026, "quarter": 3, "date": "2026-07-20T17:00:00Z",
@@ -58,7 +58,7 @@ print(json.dumps({"schema_version": "earnings-retrieval-usage/1", "request_id": 
 def owner_sources(tmp_path_factory):
     roots = [os.environ.get("FF_G08_CWP_SOURCE"), os.environ.get("FF_G08_ET_SOURCE")]
     if not all(roots):
-        pytest.skip("exact CWP and ET source owners are not configured")
+        raise ValueError("FF G08 native tests require FF_G08_CWP_SOURCE and FF_G08_ET_SOURCE")
     cwp, et = (Path(root).resolve(strict=True) for root in roots)
     for repo, version in ((cwp, CWP_COMMIT), (et, ET_COMMIT)):
         proof = run_quiet(["git", "rev-parse", "HEAD"], cwd=repo, timeout=20)

@@ -68,6 +68,31 @@ def test_hook_uses_fixed_local_smoke_and_ci_executes_the_complete_offline_suite(
     assert "--ci-tests" not in hook
 
 
+
+def test_selected_transcript_owner_checkouts_reach_the_isolated_ci_worker(monkeypatch, tmp_path):
+    from test_selected_transcript_public_e2e import CWP_COMMIT, ET_COMMIT
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/quality.yml").read_text(encoding="utf-8"))
+    verify = workflow["jobs"]["verify"]
+    checkouts = {step["with"]["path"]: step["with"] for step in verify["steps"]
+                 if step.get("uses", "").startswith("actions/checkout@") and "path" in step["with"]}
+    expected = {
+        "FF_G08_CWP_SOURCE": ("zhengcb81/company-wiki", CWP_COMMIT),
+        "FF_G08_ET_SOURCE": ("zhengcb81/earnings-transcripts", ET_COMMIT),
+    }
+    for name, (repository, revision) in expected.items():
+        path = verify["env"][name].removeprefix("${{ github.workspace }}/")
+        assert checkouts[path]["repository"] == repository
+        assert checkouts[path]["ref"] == revision
+        assert checkouts[path]["persist-credentials"] is False
+        monkeypatch.setenv(name, str(tmp_path / path))
+    monkeypatch.setenv("FMP_API_KEY", "credential-must-not-enter-offline-tests")
+    runner = _load("ff_ci_owner_paths", "tools/ci_tests.py")
+    selected = runner._test_environment()
+    assert all(name in selected for name in expected)
+    assert "FMP_API_KEY" not in selected
+
+
 def test_offline_scope_is_directory_discovery_and_local_smoke_is_fixed():
     runner = _load("ff_ci_offline_selection", "tools/ci_tests.py")
     policy = json.loads((ROOT / "tools/ci_test_policy.json").read_text(encoding="utf-8"))
