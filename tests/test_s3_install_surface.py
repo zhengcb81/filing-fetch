@@ -136,9 +136,9 @@ def test_pre_push_only_runs_the_read_only_install_check(
         assert "--install" not in cmd
 
 
-def test_git_pre_push_hook_uses_fast_checks_without_the_full_suite() -> None:
+def test_git_push_does_not_repeat_module_or_release_tests() -> None:
     hook = (SKILL_ROOT / ".githooks" / "pre-push").read_text(encoding="utf-8")
-    assert "--push-checks" in hook
+    assert [line for line in hook.splitlines() if line and not line.startswith("#")] == ["exit 0"]
     assert "--ci-tests" not in hook
     assert "--run-tests" not in hook
     assert "--install" not in hook

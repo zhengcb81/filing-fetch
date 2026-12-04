@@ -49,10 +49,10 @@ def _configured_runtime(tmp_path):
     return project, wiki, config
 
 
-def test_hook_uses_fixed_local_smoke_and_ci_executes_the_complete_offline_suite():
+def test_push_defers_behavior_and_release_ci_runs_the_complete_offline_suite():
     workflow = yaml.safe_load((ROOT / ".github/workflows/quality.yml").read_text(encoding="utf-8"))
     events = workflow.get("on", workflow.get(True))
-    assert events["push"]["branches"] == ["main"]
+    assert "push" not in events
     assert {"pull_request", "workflow_dispatch"} <= set(events)
     jobs = workflow["jobs"]
     strategy = jobs["verify"]["strategy"]["matrix"]
@@ -64,8 +64,7 @@ def test_hook_uses_fixed_local_smoke_and_ci_executes_the_complete_offline_suite(
     assert '--shard "${{ matrix.shard }}/3"' in behavior
     assert "tools.anti_trick_gate_spec coverage" in jobs["coverage"]["steps"][-1]["run"]
     hook = (ROOT / ".githooks/pre-push").read_text(encoding="utf-8")
-    assert "--push-checks" in hook
-    assert "--ci-tests" not in hook
+    assert [line for line in hook.splitlines() if line and not line.startswith("#")] == ["exit 0"]
 
 
 
