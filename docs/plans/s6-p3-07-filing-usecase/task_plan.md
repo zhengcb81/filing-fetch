@@ -3,6 +3,15 @@
 PLAN_ID=s6-p3-07-filing-usecase · PWF_PLAN_ROOT=docs/plans
 Lane card: C:/Temp/s6a/cwp-pdf/docs/plans/ecosystem-quality-audit-2026-11-27/harness_lanes/p3-07-ff-filing-usecase.md
 
+## 2026-12-04 · 模块定向检查与发布批次
+
+执行[S6 总控规则](https://github.com/zhengcb81/company-wiki/blob/master/docs/plans/ecosystem-quality-audit-2026-11-27/priority-and-dispatch-20261202.md#模块提交与批次发布)。本仓版本和测试入口如下。
+
+- 普通 PR 用 `python .github/scripts/ci_scope.py test --base <基线>`，模块烟测为 `tests/test_ff_v2_contract.py`，并加原问题回归和直接受影响的公开合同。首轮以目标分支为基线，返工以最近已验证候选为基线，保留上轮失败组。目标基线、测试输入、共享依赖或公开接口变动时，重验受影响部分。用 `ff-job` 和公开财报查找入口复验 exact 本地复用、latest 查新、两种输出、来源归属和预算。CWP 的查找、入库或读取协议变动时，加相应组合用例；ET 的记录选择或拉取协议变动时，加相应 FF–ET 用例。只有 FF 公开返回或错误语义变动时，纳入 RF 等直接调用方的合同。
+- 发布负责人在实际发布分支用 [`quality.yml`](../../../.github/workflows/quality.yml) 的 `workflow_dispatch` 对冻结版本做一轮全量。Python 3.12 的 Windows、Ubuntu 各三分片，核对两平台的离线收集与执行清单。定向与全量使用一致的运行时、UTF-8 进程边界和夹具条件。
+- 引用成功批次的运行链接、受测候选、输入指纹、用例范围、平台及相关对端版本。实际输入相同且成功回执覆盖所需范围时，沿用冻结批次，包括同一覆盖的普通检查、受测内容相同的合并以及纯计划、交接更新。回执缺失或覆盖不同则补验缺项；失败或取消记录用于分诊。
+- 当前 PR 工作流仍以 PR 目标分支为自动选择基线。owner 可用 `--base` 指明最近已验证候选，并以 `--target` 或 PR 的 `S6-Tests:` 补入对应的公开用例。现有 `receipt.py` 已可复用同发布线的等价成功全量回执，跨普通检查与发布的自动去重待另行接线。纯本仓 PWF 修改走说明检查。
+
 ## Goal
 
 把 `scripts/fetch_filing.py` 的来源查询、解释回复和执行决策拆到 `src/filing_fetch/`
