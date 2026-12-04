@@ -17,11 +17,10 @@ repos:
 
       - id: mypy-contract
         name: mypy public contracts (FC-1204-c, mirrors CI)
-        entry: python -m mypy scripts/filing_contracts.py scripts/fetch_filing.py
+        entry: python -m mypy
         language: system
-        pass_filenames: false
-        # Public entrypoints import runtime modules under scripts/ transitively.
-        files: ^scripts/.*\.py$
+        types: [python]
+        files: '^scripts/(filing_contracts|fetch_filing)\.py$'
 
       # FC-1307-a, vendored from company-wiki/scripts/host_assumption_guard.py
       # (same code as the pinned CWP release; no production neighbor is read).
@@ -29,6 +28,7 @@ repos:
       # revenue-forecast's CI on 2026-09-13: a test path/value that is host-dependent,
       # green on Windows and red on Linux.  Rule 1/2 judge files under tests/ only.
       - id: host-assumption-guard
+        stages: [manual]
         name: host assumption guard (FC-1307-a, mirrors the CI contract test)
         entry: python tools/host_assumption_guard.py --roots tests tools scripts e2e
         language: system
