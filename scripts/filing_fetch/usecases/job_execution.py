@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from ff_errors import FilingFetchError
@@ -21,6 +22,8 @@ from .job_state import (
     JobDiagnostics, JobExecutor, JobState, NO_PROVIDER, RunCoordinates,
     commit_transition, empty_spend_evidence, record_event, timestamp_after,
 )
+
+_LOGGER = logging.getLogger("filing_fetch.usecases.job_execution")
 
 
 def run_job(
@@ -110,6 +113,7 @@ def _execute(
             error=error_view_from_exception(exc, owner_job_id),
         )
     except Exception as exc:  # noqa: BLE001 - an honest terminal failure envelope
+        _LOGGER.debug("job execution fatal error for %s: %s", owner_job_id, type(exc).__name__, exc_info=True)
         record["failure_detail"], message = diagnostics.failure(exc, reason="fatal")
         failure = {
             "code": "fatal",

@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import logging
 import os
 import sys
 import tempfile
@@ -12,13 +13,15 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
 from matrix_context import (  # noqa: E402
     Context, ProductionGuard, CASE_TIMEOUT, BATCH_DEADLINE, PROOF_RESERVE_SECONDS,
 )
-from runtime import Deadline, DeadlineExceeded, OwnedAttempt, run_process, guard_events  # noqa: E402
+from runtime import (  # noqa: E402
+    Deadline, DeadlineExceeded, OwnedAttempt, guard_events, redact_text, run_process,
+)
 from matrix_cases import seed_all  # noqa: E402
 import case_registry  # noqa: E402
+from case_specs import case_specs as _base_case_specs  # noqa: E402
 import case_selection  # noqa: E402
 import case_scheduling  # noqa: E402
 from measurement import (  # noqa: E402
@@ -27,6 +30,8 @@ from measurement import (  # noqa: E402
 from report import CaseResult, Dependency, build_report, emit, sha256_bytes, sha256_file, SCHEMA  # noqa: E402
 from matrix_outcome import source_ref  # noqa: E402
 import oracle as oracle_mod  # noqa: E402
+
+_LOGGER = logging.getLogger("filing_fetch.offline_matrix.cli_main")
 
 # Measured need (three timed full batches: 159.5/173.6/171.2s sequential) allows
 # at most two concurrent workers; each group owns an independent Context/wiki/
@@ -94,8 +99,8 @@ def _dependency(repository: str, root: Path, modules: list[dict], *, env=None, d
                 head = head_proc.stdout.decode("utf-8").strip() if head_proc.returncode == 0 else "unknown"
             else:
                 head, origin = "unknown", "unknown_nested_snapshot"
-    except Exception:
-        pass
+    except Exception as exc:
+        _LOGGER.debug("git provenance probe skipped for %s: %s", repository, type(exc).__name__, exc_info=True)
     return DependencyRecord(repository=repository, root=str(root), head=head, modules=modules,
                             head_origin=origin, source_commit=source_commit)
 
@@ -112,7 +117,8 @@ print(json.dumps({name: record(name) for name in ("company_wiki", "transcript_to
         proc = run_process([sys.executable, "-c", script], env=env, cwd=cwd or HERE,
                            deadline=deadline or Deadline(30))
         if proc.returncode != 0:
-            return {"verified": False, "error": f"binding rc={proc.returncode}: {proc.stderr.decode('utf-8', 'replace').strip()}"}
+            err_msg = redact_text(proc.stderr.decode("utf-8", "replace").strip())
+            return {"verified": False, "error": f"binding rc={proc.returncode}: {err_msg}"}
         data = json.loads(proc.stdout.decode("utf-8").strip().splitlines()[-1])
         expected = {"company_wiki":cwp_src / "company_wiki/__init__.py", "transcript_tool":et_root / "transcript_tool.py"}
         data["verified"] = proc.returncode == 0 and all(
@@ -120,12 +126,12 @@ print(json.dumps({name: record(name) for name in ("company_wiki", "transcript_to
             for k, v in expected.items())
         return data
     except Exception as exc:
-        return {"verified":False, "error":f"{type(exc).__name__}: {exc}"}
+        _LOGGER.debug("binding verification failed: %s", type(exc).__name__, exc_info=True)
+        return {"verified": False, "error": redact_text(f"{type(exc).__name__}: {exc}")}
 
 
 def _case_registry() -> list[tuple[str, Callable[[Context], CaseResult]]]:
-    from case_specs import case_specs
-    return [(spec.id, spec.execute) for spec in case_specs()]
+    return [(spec.id, spec.execute) for spec in _base_case_specs()]
 
 
 def _resolve_case_spec(cid: str):
@@ -257,9 +263,10 @@ def run_case_group(ctx: Context, entries: list[tuple[int, tuple[str, Callable]]]
             if errors:
                 raise ValueError("case runner contract drift: " + "; ".join(errors))
         except DeadlineExceeded as exc:
-            result = CaseResult(id=cid, title=cid, declared_layer="unknown", result="PARTIAL", actual={"error":str(exc)})
+            result = CaseResult(id=cid, title=cid, declared_layer="unknown", result="PARTIAL", actual={"error": redact_text(str(exc))})
         except Exception as exc:
-            result = CaseResult(id=cid, title=cid, declared_layer="unknown", result="FAIL", actual={"error":f"{type(exc).__name__}: {exc}"})
+            _LOGGER.debug("matrix case %s failed: %s", cid, type(exc).__name__, exc_info=True)
+            result = CaseResult(id=cid, title=cid, declared_layer="unknown", result="FAIL", actual={"error": redact_text(f"{type(exc).__name__}: {exc}")})
         result.declared_layer, result.scope, result.expected = spec.declared_layer, spec.scope, spec.expected()
         elapsed = time.monotonic() - case_start
         result.actual["elapsed_seconds"] = round(elapsed, 4)
@@ -317,7 +324,8 @@ def _replay_main(argv: list[str]) -> int:
     except Exception as exc:
         # A transport/IO fault is an explicit input/output diagnostic, never
         # disguised as a business verdict.
-        return _replay_fail(f"{type(exc).__name__}: {exc}")
+        _LOGGER.debug("matrix replay failed: %s", type(exc).__name__, exc_info=True)
+        return _replay_fail(redact_text(f"{type(exc).__name__}: {exc}"))
 
 
 def _replay(report_arg: Path, root_arg: Path, output_arg: Path) -> int:
@@ -337,15 +345,15 @@ def _replay(report_arg: Path, root_arg: Path, output_arg: Path) -> int:
         raw = report_path.read_bytes()
         report = json.loads(raw.decode("utf-8"))
     except Exception as exc:
-        return _replay_fail(f"report is not valid UTF-8 JSON: {type(exc).__name__}: {exc}")
+        _LOGGER.debug("matrix replay report read failed: %s", type(exc).__name__, exc_info=True)
+        return _replay_fail(redact_text(f"report is not valid UTF-8 JSON: {type(exc).__name__}: {exc}"))
     if not isinstance(report, dict) or report.get("schema_version") != SCHEMA:
         found = report.get("schema_version") if isinstance(report, dict) else type(report).__name__
         return _replay_fail(f"unknown report schema: {found}")
-    from case_specs import case_specs
     findings = oracle_mod.audit(report, evidence_root=root)
     cases = report.get("cases") or []
     recorded = report.get("oracle")
-    complete_matrix = sorted(c.get("id") for c in cases) == sorted(s.id for s in case_specs())
+    complete_matrix = sorted(c.get("id") for c in cases) == sorted(s.id for s in _base_case_specs())
     counts = {kind: sum(1 for c in cases if c.get("result") == kind)
               for kind in ("PASS", "FAIL", "PARTIAL", "NOT_RUN")}
     counts["total"] = len(cases)
@@ -530,6 +538,7 @@ def main(argv: list[str] | None = None) -> int:
                     try:
                         _merge_source_proofs(proofs, future.result(), scope_id)
                     except Exception as exc:
+                        _LOGGER.debug("fresh source proof failed for %s: %s", scope_id, type(exc).__name__, exc_info=True)
                         if proof_failure is None:
                             proof_failure = exc
                 if proof_failure is not None:
@@ -537,7 +546,8 @@ def main(argv: list[str] | None = None) -> int:
                     # partial report, but never certify a missing proof group.
                     raise proof_failure
     except Exception as exc:
-        error = f"{type(exc).__name__}: {exc}"
+        _LOGGER.debug("matrix batch failed: %s", type(exc).__name__, exc_info=True)
+        error = redact_text(f"{type(exc).__name__}: {exc}")
     finally:
         try:
             fixture_contexts = list(_fixture_contexts(ctxs))
@@ -638,4 +648,9 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import site
+
+    site.addsitedir(str(Path(__file__).resolve().parents[1]))
+    from cli_bootstrap import cli_bootstrap
+
+    raise SystemExit(cli_bootstrap(main))

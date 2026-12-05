@@ -117,4 +117,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import site
+
+    site.addsitedir(str(Path(__file__).resolve().parents[1]))
+    from cli_bootstrap import cli_bootstrap
+
+    raise SystemExit(cli_bootstrap(main))

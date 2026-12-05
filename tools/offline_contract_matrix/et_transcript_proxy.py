@@ -118,12 +118,15 @@ def _build_fmp_payload(request: dict, state: dict) -> bytes:
 
 
 def main(argv: list[str] | None = None) -> int:
+    import importlib.util
+    import site
+
     et_root = os.environ.get("W06_ET_ROOT")
     if not et_root:
         raise SystemExit("W06_ET_ROOT is not set")
     et_path = Path(et_root)
-    if str(et_path) not in sys.path:
-        sys.path.insert(0, str(et_path))
+    if importlib.util.find_spec("transcript_tool") is None and et_path.is_dir():
+        site.addsitedir(str(et_path))
 
     import transcript_tool  # noqa: E402  (from the supplied ET root)
 
@@ -188,4 +191,9 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import site
+
+    site.addsitedir(str(Path(__file__).resolve().parents[1]))
+    from cli_bootstrap import cli_bootstrap
+
+    raise SystemExit(cli_bootstrap(main))

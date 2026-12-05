@@ -134,13 +134,23 @@ def test_e2e_missing_identity_cache_retains_actionable_failure(tmp_path):
 
 def test_e2e_missing_producer_period_is_not_filled_from_the_consumer_request(tmp_path):
     wiki = IsolatedWiki(tmp_path)
-    wiki.seed_market("HK")  # The old sidecar leaves fiscal_year out.
+    source = wiki.seed_market("HK")
+    sidecar = source.with_name(source.name + ".source.json")
+    undated = source.with_name("synthetic_hk_undated_annual.pdf")
+    source.rename(undated)
+    meta = json.loads(sidecar.read_text(encoding="utf-8"))
+    meta["source_title"] = "腾讯：年度报告"
+    undated.with_name(undated.name + ".source.json").write_text(
+        json.dumps(meta, ensure_ascii=False), encoding="utf-8",
+    )
+    sidecar.unlink()
     wiki.scan()
     before = originals(wiki)
     code, output = call(wiki, request("HK"))
     assert code == 2
-    assert output["status"] == "upstream_error", output
-    assert "fiscal_year mismatch" in output["filing"]["reason"]
+    assert output["status"] == "source_blocked", output
+    assert "local_metadata_gap" in output["filing"]["reason"]
+    assert "source_ref" not in output["filing"]
     assert output["downloads"] == 0
     assert originals(wiki) == before
 

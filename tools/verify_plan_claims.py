@@ -21,7 +21,6 @@ import hashlib
 import json
 import os
 import re
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -496,4 +495,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        from cli_bootstrap import cli_bootstrap
+    except ImportError:
+        from tools.cli_bootstrap import cli_bootstrap
+
+    raise SystemExit(cli_bootstrap(main))

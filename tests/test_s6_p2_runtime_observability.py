@@ -309,6 +309,7 @@ def test_native_cli_killed_while_waiting_for_request_never_dispatches(tmp_path):
 @pytest.mark.windows_only
 @pytest.mark.skipif(os.name != "nt", reason="Windows no-delete sharing is required")
 def test_windows_locked_rotation_preserves_old_generation_and_falls_back(tmp_path):
+    """RC-06: under Windows shared read lock, defer rollover and preserve both generations + current event."""
     root, fallback = (tmp_path / name for name in ("primary", "fallback"))
     log = root / "logs" / "runtime-errors.jsonl"
     log.parent.mkdir(parents=True)
@@ -322,9 +323,17 @@ def test_windows_locked_rotation_preserves_old_generation_and_falls_back(tmp_pat
                      RESEARCH_FEEDBACK_DIR=str(root), RESEARCH_FEEDBACK_RUN_ID="locked-rotation")
         assert (result.returncode, result.stderr) == (2, "")
         assert json.loads(result.stdout)["status"] == "request_error"
-        assert locked.read() == old and log.read_bytes() == current
-    entry, = rows(fallback)
-    assert entry["run_id"] == "locked-rotation"
+        assert locked.read() == old
+        assert log.read_bytes().startswith(current)
+    primary_entries = rows(root)
+    assert [entry["run_id"] for entry in primary_entries if "run_id" in entry] == ["locked-rotation"]
+    # Once the reader releases the lock, a subsequent crossing write completes delayed rotation.
+    after = cli(tmp_path, "ff_job", ["--jobs-dir", fallback, "submit"], body="[]",
+                RESEARCH_FEEDBACK_DIR=str(root), RESEARCH_FEEDBACK_RUN_ID="after-unlock")
+    assert (after.returncode, after.stderr) == (2, "")
+    assert [entry["run_id"] for entry in rows(root) if "run_id" in entry] == ["after-unlock"]
+    rotated_entries = [json.loads(line) for line in backup.read_bytes().splitlines()]
+    assert [entry["run_id"] for entry in rotated_entries if "run_id" in entry] == ["locked-rotation"]
 
 
 def test_native_log_loss_is_announced_even_while_outbox_is_writable(tmp_path):

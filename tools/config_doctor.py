@@ -36,19 +36,24 @@ Exit code 0 = healthy, 1 = problems found.
 from __future__ import annotations
 
 import argparse
-import sys
+import importlib.util
+import logging
+import site
 from pathlib import Path
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_FILING_CONFIG = SKILL_ROOT / "config" / "company_wiki.json"
 
-SCRIPTS = str(SKILL_ROOT / "scripts")
-if SCRIPTS not in sys.path:
-    sys.path.insert(0, SCRIPTS)
+SCRIPTS = SKILL_ROOT / "scripts"
+if importlib.util.find_spec("ff_configuration") is None and SCRIPTS.is_dir():
+    site.addsitedir(str(SCRIPTS))
 from ff_configuration import expand_config_path, read_json_object  # noqa: E402
 from fetch_filing import load_company_wiki_root  # noqa: E402
 from ff_company_wiki_connection import WikiConnection, WikiEndpoint  # noqa: E402
+from ff_redaction import redact_text  # noqa: E402
 from filing_contracts import FilingFetchError  # noqa: E402
+
+_LOGGER = logging.getLogger("filing_fetch.tools.config_doctor")
 
 
 def _check_filing_config(path: Path, problems: list[str]) -> WikiEndpoint | None:
@@ -59,7 +64,7 @@ def _check_filing_config(path: Path, problems: list[str]) -> WikiEndpoint | None
     try:
         return load_company_wiki_root(config_path=path)
     except FilingFetchError as exc:
-        problems.append(f"filing-fetch config: {exc}")
+        problems.append(f"filing-fetch config: {redact_text(str(exc))}")
         return None
 
 
@@ -81,7 +86,8 @@ def _check_wiki_policy(root: Path, problems: list[str]) -> None:
 
         payload = yaml.safe_load(raw)
     except Exception as exc:  # noqa: BLE001 - report every failure mode
-        problems.append(f"wiki source_catalog.yaml failed to parse: {exc}")
+        _LOGGER.debug("wiki source_catalog.yaml parse failed: %s", type(exc).__name__, exc_info=True)
+        problems.append(f"wiki source_catalog.yaml failed to parse: {redact_text(str(exc))}")
         return
     if not isinstance(payload, dict):
         problems.append("wiki source_catalog.yaml must be a mapping")
@@ -127,7 +133,7 @@ def _check_revenue_config(
     try:
         payload = read_json_object(config, label="revenue config")
     except FilingFetchError as exc:
-        problems.append(f"revenue config unreadable: {config}: {exc}")
+        problems.append(f"revenue config unreadable: {config}: {redact_text(str(exc))}")
         return
     if set(payload) != {"schema_version", "filing_fetch_root"}:
         problems.append(
@@ -151,7 +157,7 @@ def _check_revenue_config(
         root = expand_config_path(configured, field="revenue config filing_fetch_root",
                                   skill_root=SKILL_ROOT, absolute=True)
     except FilingFetchError as exc:
-        problems.append(str(exc))
+        problems.append(redact_text(str(exc)))
         return
     if not (root / "scripts" / "fetch_filing.py").is_file():
         problems.append(
@@ -227,4 +233,9 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        from cli_bootstrap import cli_bootstrap
+    except ImportError:
+        from tools.cli_bootstrap import cli_bootstrap
+
+    raise SystemExit(cli_bootstrap(main))

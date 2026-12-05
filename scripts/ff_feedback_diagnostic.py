@@ -13,6 +13,7 @@ company-wiki connection into every pure feedback import.
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import sys
 from dataclasses import dataclass, field
@@ -27,12 +28,14 @@ if TYPE_CHECKING:
     from ff_feedback_cli import CliDiagnostics
 
 SCRIPTS = Path(__file__).resolve().parent
+_LOGGER = logging.getLogger("filing_fetch.feedback_diagnostic")
 
 
 def cause_details(error, *, reason):
     try:
         return _cause_details(error, reason=reason)
-    except Exception:
+    except Exception as exc:
+        _LOGGER.debug("cause detail extraction failed for %s: %s", reason, type(exc).__name__, exc_info=True)
         return {"schema_version": "ff-failure-detail/1", "reason": reason, "diagnostic": "cause_unavailable"}
 
 
@@ -56,8 +59,8 @@ def _cause_details(error, *, reason):
             if filename.is_relative_to(SCRIPTS):
                 try:
                     frame["source_sha256"] = hashlib.sha256(filename.read_bytes()).hexdigest()
-                except OSError:
-                    pass
+                except OSError as read_error:
+                    _LOGGER.debug("source hash read skipped for %s: %s", filename.name, type(read_error).__name__)
             frames.append(frame)
             trace = trace.tb_next
         item = {"relation": relation, "type": type(exc).__name__, "frames": frames}

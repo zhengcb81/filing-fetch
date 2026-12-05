@@ -1,11 +1,13 @@
 """Owned scratch, synthetic startup environment and absolute process deadlines."""
 from __future__ import annotations
 
+import importlib.util
 import json
+import logging
 import os
 import shutil
+import site
 import subprocess
-import sys
 import time
 import uuid
 from dataclasses import dataclass
@@ -13,9 +15,12 @@ from pathlib import Path
 
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-if str(SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS))
+if importlib.util.find_spec("ff_process_transport") is None and SCRIPTS.is_dir():
+    site.addsitedir(str(SCRIPTS))
 import ff_process_transport as process_transport  # noqa: E402
+from ff_redaction import redact_text as redact_text  # noqa: E402
+
+_LOGGER = logging.getLogger("filing_fetch.offline_matrix.runtime")
 
 
 class DeadlineExceeded(TimeoutError):
@@ -251,8 +256,8 @@ def _short_path(path: Path) -> Path:
         buf = ctypes.create_unicode_buffer(1024)
         if fn(str(path), buf, 1024):
             return Path(buf.value)
-    except Exception:
-        pass
+    except Exception as exc:
+        _LOGGER.debug("Windows 8.3 short path lookup skipped: %s", type(exc).__name__, exc_info=True)
     return path
 
 

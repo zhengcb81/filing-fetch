@@ -27,7 +27,6 @@ import sys
 from pathlib import Path
 
 # Reuse the valid-original builders from the sibling fixture_builder.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fixture_builder import (  # noqa: E402
     make_valid_html,
     make_valid_pdf,
@@ -214,4 +213,9 @@ def _log(action: str, payload: dict, response: dict) -> None:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+    import site
+
+    site.addsitedir(str(Path(__file__).resolve().parents[1]))
+    from cli_bootstrap import cli_bootstrap
+
+    raise SystemExit(cli_bootstrap(main, sys.argv[1:]))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from pathlib import Path
 import re
@@ -13,6 +14,8 @@ from ff_owner_paths import config_owner_base
 from ff_process_transport import run_bounded_json
 from ff_runtime_feedback import cause_details, owner_child_environment
 from ff_t3_workspace import Workspace, WorkspaceClient, WorkspaceUnavailable
+
+_LOGGER = logging.getLogger("filing_fetch.t3_native")
 
 T3_TIMEOUT_SECONDS = 180
 T3_DOWNLOAD_LIMITS = {
@@ -136,6 +139,7 @@ def run_cases(report: Callable[[str, str, str | None, dict | None], None], *,
         try:
             probe_case(client, run_id, case)
         except Exception as error:
+            _LOGGER.debug("t3 probe case %s failed: %s", case, type(error).__name__, exc_info=True)
             reason = "assertion_failed" if isinstance(error, AssertionError) else "test_error"
             report(case, "failed", reason, cause_details(error, reason=reason))
         else:

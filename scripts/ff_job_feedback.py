@@ -337,14 +337,17 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
     lookup.add_argument("--config", type=Path, help="accepted for legacy deployments; lookup reads receipts only")
     lookup.add_argument("--timeout-seconds", type=float, help="accepted for legacy deployments")
     args = parser.parse_args(argv)
+    def _emit_json(payload: object, *, ensure_ascii: bool = True) -> None:
+        sys.stdout.write(json.dumps(payload, ensure_ascii=ensure_ascii) + "\n")
+
     if args.command == "flush-observations":
         try:
             reply = _flush_observations(_owner_roots(args.jobs_dir), args.observations_dir)
         except (OSError, ValueError, RecursionError) as error:
             record_runtime_failure("feedback-flush", "observation_flush_failed", error, diagnostics=diagnostics)
-            print(json.dumps({"error": type(error).__name__}))
+            _emit_json({"error": type(error).__name__})
             return 1
-        print(json.dumps(reply, ensure_ascii=True))
+        _emit_json(reply, ensure_ascii=True)
         return int(reply["status"] != "ok")
     if args.command == "reoffer-job":
         args.jobs_dir = require_owner_path(parser, args.jobs_dir, "--jobs-dir")
@@ -355,9 +358,9 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         except (FFJobError, OSError) as error:
             record_runtime_failure("feedback-reoffer-job", "job_reoffer_failed", error, jobs_dir=args.jobs_dir,
                                    diagnostics=diagnostics)
-            print(json.dumps({"error": type(error).__name__}))
+            _emit_json({"error": type(error).__name__})
             return 1
-        print(json.dumps({"owner_job_id": job_id}))
+        _emit_json({"owner_job_id": job_id})
         return 0
     if args.command in {"get-statement-run", "get-direct-run", "get-diagnostic"}:
         directories = observation_directories(args.jobs_dir)
@@ -371,7 +374,7 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
             directories, reference=args.reference, run_id=args.run_id, attempt_id=args.attempt_id,
             surface=STATEMENTS if args.command == "get-statement-run" else None,
         )
-        print(json.dumps(value, ensure_ascii=True))
+        _emit_json(value, ensure_ascii=True)
         return 0
     if args.command == "get-diagnostic":
         match = re.fullmatch(r"ff-diagnostic/1/(feedback-[a-f0-9]{32})", args.reference)
@@ -379,12 +382,12 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
             parser.error("invalid diagnostic reference")
         value, diagnostic_error = read_native_diagnostic(match[1], directories)
         if value is not None:
-            print(json.dumps(feedback_wire(value), ensure_ascii=True))
+            _emit_json(feedback_wire(value), ensure_ascii=True)
             return 0
         if diagnostic_error is not None:
             record_runtime_failure("feedback-get-diagnostic", "diagnostic_unreadable", diagnostic_error, jobs_dir=args.jobs_dir,
                                    diagnostics=diagnostics)
-        print(json.dumps({"status": "unavailable"}))
+        _emit_json({"status": "unavailable"})
         return 1
     if args.command == "reconcile":
         try:
@@ -392,9 +395,9 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         except (OSError, ValueError, RecursionError) as error:
             record_runtime_failure("feedback-reconcile", "reconcile_failed", error, jobs_dir=args.jobs_dir[0],
                                    diagnostics=diagnostics)
-            print(json.dumps({"error": type(error).__name__}))
+            _emit_json({"error": type(error).__name__})
             return 1
-        print(json.dumps(reply, ensure_ascii=True))
+        _emit_json(reply, ensure_ascii=True)
         return 0
     if args.reports_dir is None:
         parser.error("--reports-dir is required for feedback receipts")
@@ -406,7 +409,7 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
                                    diagnostics=diagnostics)
             if args.command == "report":
                 raise
-            print(json.dumps({"error": type(error).__name__}))
+            _emit_json({"error": type(error).__name__})
             return 1
         key = request.get("action_id") if isinstance(request, dict) else None
     else:
@@ -417,7 +420,7 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         if args.command == "triage":
             result = _record_triage(args, request)
             if result is None:
-                print(json.dumps({"error": "original_evidence_unavailable"}))
+                _emit_json({"error": "original_evidence_unavailable"})
                 return 1
             value = {"result": result}
         elif args.command == "get-triage":
@@ -431,9 +434,9 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         if args.command not in {"get-report", "get-triage"} or not isinstance(error, FileNotFoundError):
             reason = "triage_io_failed" if args.command.endswith("triage") else "report_io_failed"
             record_runtime_failure("feedback-" + args.command, reason, error, diagnostics=diagnostics)
-        print(json.dumps({"error": type(error).__name__}))
+        _emit_json({"error": type(error).__name__})
         return 1
-    print(json.dumps(value, ensure_ascii=True))
+    _emit_json(value, ensure_ascii=True)
     return 0
 
 

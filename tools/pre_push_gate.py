@@ -10,14 +10,24 @@ from __future__ import annotations
 
 import argparse
 import ast
+import importlib
 import subprocess
 import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PY_DIRS = ("scripts", "tests", "tools", "e2e")
-# The same engineering owner supplies child isolation to static and pytest runs.
-sys.path.insert(0, str(PROJECT_ROOT / "tools"))
+
+
+def _ci_tests():
+    """Load the sibling ci_tests module, respecting test monkeypatches on sys.modules."""
+    loaded = sys.modules.get("ci_tests")
+    if loaded is not None:
+        return loaded
+    try:
+        return importlib.import_module("ci_tests")
+    except ModuleNotFoundError:
+        return importlib.import_module("tools.ci_tests")
 
 
 def _safe_console() -> None:
@@ -37,7 +47,7 @@ def _run(
     cmd: list[str], label: str, timeout: int = 900, *, blocking: bool = True
 ) -> int:
     print(f"\n=== {label} ===")
-    import ci_tests
+    ci_tests = _ci_tests()
 
     try:
         proc = subprocess.run(
@@ -181,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
                   "daily Ruff", timeout=180)
         if rc:
             return rc
-        import ci_tests
+        ci_tests = _ci_tests()
         try:
             rc = ci_tests.run_local_smoke()
         except subprocess.TimeoutExpired:
@@ -220,10 +230,11 @@ def main(argv: list[str] | None = None) -> int:
                     sys.executable,
                     "-m",
                     "mypy",
+                    "scripts/filing_fetch",
                     "scripts/filing_contracts.py",
                     "scripts/fetch_filing.py",
                 ],
-                "mypy public contracts (CI FC-1204-c set)",
+                "mypy full filing_fetch package and public contracts",
             )
         )
     for cmd, label in gates:
@@ -278,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if args.ci_tests or args.run_tests:
-        import ci_tests
+        ci_tests = _ci_tests()
 
         print("\n=== shared focused CI behavior tests ===")
         rc = ci_tests.run_tests()
@@ -290,4 +301,9 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        from cli_bootstrap import cli_bootstrap
+    except ImportError:
+        from tools.cli_bootstrap import cli_bootstrap
+
+    raise SystemExit(cli_bootstrap(main))

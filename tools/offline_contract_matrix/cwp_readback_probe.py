@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from runtime import Deadline, _short_path, run_process, process_transport
+from runtime import Deadline, _short_path, redact_text, run_process, process_transport
 from ff_company_wiki_connection import command_for
 from matrix_outcome import source_ref
 
@@ -40,7 +40,7 @@ def probe_exact_source(
     try:
         read_source(wiki_root, ref, env=env, deadline=deadline)
     except (OSError, ValueError, TypeError, AttributeError, process_transport.TransportError) as exc:
-        return {"state": "probe_error", "ref": None, "error": f"{type(exc).__name__}: {exc}"[:300]}
+        return {"state": "probe_error", "ref": None, "error": redact_text(f"{type(exc).__name__}: {exc}")[:300]}
     verified = {key: ref[key] for key in
                 ("document_id", "source_id", "content_sha256", "byte_size", "mime_type")}
     return {"state": "confirmed", "ref": verified, "error": None}
@@ -103,4 +103,4 @@ def probe_catalog(
             return {**result, "state": "not_found", "error": "another original matched the lookup"}
         return probe_exact_source(wiki_root, ref, env=child_env, deadline=limit)
     except (OSError, ValueError, TypeError, AttributeError, process_transport.TransportError) as exc:
-        return {**result, "error": f"{type(exc).__name__}: {exc}"[:300]}
+        return {**result, "error": redact_text(f"{type(exc).__name__}: {exc}")[:300]}

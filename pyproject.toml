@@ -102,7 +102,7 @@ target-version = "py313"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-m 'not live'"
-pythonpath = ["scripts", "tests"]
+pythonpath = [".", "scripts", "tests"]
 markers = [
   "unit: isolated component behavior",
   "contract: public interface behavior",
@@ -127,3 +127,9 @@ fail_under = 90
 [tool.mypy]
 # Type checking models the portable source surface; both CI hosts execute runtime tests.
 platform = "linux"
+mypy_path = "scripts"
+files = [
+    "scripts/filing_fetch",
+    "scripts/filing_contracts.py",
+    "scripts/fetch_filing.py",
+]

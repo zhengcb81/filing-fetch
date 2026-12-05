@@ -394,4 +394,9 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        from cli_bootstrap import cli_bootstrap
+    except ImportError:
+        from tools.cli_bootstrap import cli_bootstrap
+
+    raise SystemExit(cli_bootstrap(main))

@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import logging
 from typing import Any, Protocol
 
 import ff_v2_envelope
 from transcript_companion import TranscriptTransport, resolve_companion_transcript
+
+_LOGGER = logging.getLogger("filing_fetch.usecases.complete")
 
 
 class ObservedTranscript(TranscriptTransport, Protocol):
@@ -49,6 +52,11 @@ def _resolve_v2_companion(
         stats["calls"] = stats.get("calls", 0) + transport.company_wiki_calls
         return result
     except Exception as exc:
+        _LOGGER.debug(
+            "companion transcript transport unavailable: %s",
+            type(exc).__name__,
+            exc_info=True,
+        )
         return {
             "status": "upstream_error",
             "reason": f"transcript_transport_unavailable:{type(exc).__name__}",

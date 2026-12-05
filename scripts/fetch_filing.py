@@ -9,9 +9,10 @@ from __future__ import annotations
 
 
 if __name__ == "__main__":
-    from filing_fetch.cli import console_main
+    from ff_runtime_feedback import cli_exit
+    from filing_fetch.cli.short_filing import main as _cli_main
 
-    raise SystemExit(console_main())
+    raise SystemExit(cli_exit(_cli_main))
 else:
     from ff_company_wiki_connection import (
         WikiConnection as WikiConnection,

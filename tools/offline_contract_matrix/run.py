@@ -20,11 +20,8 @@ separately from the real-cost ledger. Unknown usage/cost stays ``null``.
 """
 
 from pathlib import Path
-import sys
 
 HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
 
 # Older local test/fixture callers can import these names from the launcher.
 from matrix_context import (  # noqa: E402
@@ -41,6 +38,10 @@ from matrix_context import (  # noqa: E402
 )
 
 if __name__ == "__main__":
+    import site
+
+    site.addsitedir(str(Path(__file__).resolve().parents[1]))
+    from cli_bootstrap import cli_bootstrap
     from cli_main import main as _main
 
-    raise SystemExit(_main())
+    raise SystemExit(cli_bootstrap(_main))

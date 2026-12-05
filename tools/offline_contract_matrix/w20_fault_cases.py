@@ -21,6 +21,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -30,9 +31,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
 
+from case_registry import resolve_spec  # noqa: E402
 from cwp_readback_probe import probe_catalog, probe_exact_source  # noqa: E402
 from matrix_outcome import source_ref  # noqa: E402
 from matrix_context import Context, CASE_TIMEOUT  # noqa: E402
@@ -40,6 +40,8 @@ from ff_process_transport import held_windows_command  # noqa: E402
 from report import CaseResult, sha256_file  # noqa: E402
 from fixture_builder import CN, HK, US, Identity  # noqa: E402
 import ff_process_tree  # noqa: E402  (FF's own owned-tree semantics, read-only)
+
+_LOGGER = logging.getLogger("filing_fetch.offline_matrix.w20_fault_cases")
 
 POLL_SECONDS = 0.02
 KILL_WAIT_SECONDS = 10.0
@@ -104,8 +106,7 @@ def _active_spec(ctx: Context, case_id: str):
     spec = getattr(ctx, "active_case_spec", None)
     if spec is not None and spec.id == case_id:
         return spec
-    import case_registry
-    spec = case_registry.resolve_spec(case_id)
+    spec = resolve_spec(case_id)
     if spec is None:
         raise ValueError(f"unknown supplemental case id: {case_id}")
     return spec
@@ -217,6 +218,14 @@ def launch_ff_run(ctx: Context, *, case_id: str, run_label: str, request: dict[s
             reap_deadline = time.monotonic() + KILL_WAIT_SECONDS
             proc.wait(timeout=max(0.0, reap_deadline - time.monotonic()))
         except BaseException as exc:
+            _LOGGER.debug(
+                "matrix run %s/%s interrupted at %s: %s",
+                case_id,
+                run_label,
+                launch_stage,
+                type(exc).__name__,
+                exc_info=True,
+            )
             failure = exc
         finally:
             if proc is not None:

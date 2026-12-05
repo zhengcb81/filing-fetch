@@ -11,14 +11,13 @@ as named gaps (no provider/contract change is made here — ROOT decides).
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
 
+from case_registry import resolve_spec  # noqa: E402
+from extended_cases import _receipt  # noqa: E402
 from matrix_context import Context, _mk_filing_request, _companion  # noqa: E402
 from report import CaseResult  # noqa: E402
 from fixture_builder import CN, US, HK, Identity  # noqa: E402
@@ -105,8 +104,6 @@ def seed_plan_for(case_ids) -> dict:
     union of all groups' plans equals the full fixed warm list, so coverage
     never shrinks — only the per-group duplication is removed.
     """
-    from case_registry import resolve_spec
-
     wanted: set = set()
     for cid in case_ids:
         spec = resolve_spec(cid)
@@ -372,7 +369,6 @@ def case_call_wrong_quarter(ctx: Context) -> CaseResult:
     t = _transcript(run1["response"])
     # The provider returns a different quarter; the consumer must NOT report it
     # as a clean download of the requested quarter.
-    from extended_cases import _receipt
     et_result = _receipt(ctx, case_id) if hasattr(ctx, "artifacts") else {}
     explicit_provenance = (t.get("status") in {"upstream_error", "provider_unavailable"} and t.get("reason") == "provider_identity_or_host" and
                            et_result.get("status") == "provenance_rejected" and et_result.get("error_code") == "provider_identity_or_host" and ctx.fixture_requests(calls) == 1)

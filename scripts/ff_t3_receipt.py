@@ -9,10 +9,12 @@ from functools import partial
 import hashlib
 from io import TextIOBase
 import json
+import logging
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from typing import Any, Protocol
 import warnings
 
@@ -23,7 +25,13 @@ from ff_runtime_feedback import (
     OwnerArgumentParser, cause_details, cli_exit, observed_cli, record_runtime_failure,
 )
 from ff_t3_native import T3_CASES, run_cases
-from ff_runtime_log import diagnostic_fields as _diagnostic_fields, diagnostic_view as _diagnostic_view
+from ff_runtime_log import (
+    diagnostic_fields as _diagnostic_fields,
+    diagnostic_view as _diagnostic_view,
+    redact_text,
+)
+
+_LOGGER = logging.getLogger("filing_fetch.t3_receipt")
 
 SCHEMA = "ff-t3-assurance/1"
 DEFAULT_ROOT = DEFAULT_T3_DIR
@@ -77,8 +85,16 @@ def _owner_revision() -> str:
         )
     except (OSError, subprocess.TimeoutExpired):
         return "unknown"
+    if result.returncode != 0:
+        if result.stderr:
+            _LOGGER.debug(
+                "git rev-parse failed (%s): %s",
+                result.returncode,
+                redact_text(result.stderr.strip()),
+            )
+        return "unknown"
     revision = result.stdout.strip()
-    return revision if result.returncode == 0 and re.fullmatch(r"[a-f0-9]{40}", revision) else "unknown"
+    return revision if re.fullmatch(r"[a-f0-9]{40}", revision) else "unknown"
 
 
 def _load(path: Path, run_id: str | None) -> dict | None:
@@ -274,6 +290,7 @@ def _run_once(
     except OSError:
         raise
     except Exception as error:
+        _LOGGER.debug("t3 receipt executor failed: %s", type(error).__name__, exc_info=True)
         state, reason = "blocked", "executor_failed"
         value["diagnostic"] = cause_details(error, reason=reason)
     else:
@@ -366,7 +383,7 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
                  "state": "unknown", "reason": reason, "diagnostic": _diagnostic_view(detail)}
         error_exit = 2 if args.command == "run-live" else 1
 
-    print(json.dumps(value, ensure_ascii=True))
+    sys.stdout.write(json.dumps(value, ensure_ascii=True) + "\n")
     if error_exit is not None:
         return error_exit
     if args.command == "run-live":

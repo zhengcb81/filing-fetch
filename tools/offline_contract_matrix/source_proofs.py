@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 from cwp_readback_probe import read_source
-from runtime import Deadline, run_process
+from runtime import Deadline, redact_text, run_process
 
 
 PROOF_SCHEMA = "w06-fresh-source-proofs/2"
@@ -87,18 +87,24 @@ def prove_sources(wiki_root, references, *, env, deadline):
                 "original_language_content_sha256": language_sha,
             }
         except (ValueError, OSError, TypeError) as exc:
-            findings[key] = {"verified": False, "error": f"{type(exc).__name__}: {exc}"}
+            findings[key] = {"verified": False, "error": redact_text(f"{type(exc).__name__}: {exc}")}
     return {"schema_version": PROOF_SCHEMA, "proofs": findings}
 
 
-def main():
+def main() -> int:
     payload = json.load(sys.stdin)
     result = prove_sources(
         Path(payload["wiki"]), payload["refs"], env=dict(os.environ),
         deadline=Deadline(end=payload["deadline_end"]),
     )
     print(json.dumps(result, ensure_ascii=False))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    import site
+
+    site.addsitedir(str(Path(__file__).resolve().parents[1]))
+    from cli_bootstrap import cli_bootstrap
+
+    raise SystemExit(cli_bootstrap(main))

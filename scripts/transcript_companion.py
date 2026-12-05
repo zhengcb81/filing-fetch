@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from datetime import date
+import logging
 from typing import Any, NamedTuple, Protocol, cast
 
 from ff_source_ref import validate_source_ref
 from ff_errors import FilingFetchError
 from filing_fetch.domain.filing_request import validate_acquisition_limits, validate_companion_provider
 from filing_fetch.domain.transcript_view import TranscriptViewRequest
+
+_LOGGER = logging.getLogger("filing_fetch.transcript_companion")
 
 
 class TranscriptTransport(Protocol):
@@ -146,7 +149,12 @@ def _lookup(
 ) -> dict[str, Any] | None:
     try:
         existing = transport.lookup_exact(**arguments)
-    except Exception:
+    except Exception as exc:
+        _LOGGER.debug(
+            "companion transcript lookup failed: %s",
+            type(exc).__name__,
+            exc_info=True,
+        )
         return _result("upstream_error", reason="transcript_lookup_failed", retryable=True)
     if existing is None:
         return None
@@ -169,6 +177,11 @@ def _acquire(
             **arguments, acquisition_limits=ready.option["acquisition_limits"],
         )
     except Exception as exc:
+        _LOGGER.debug(
+            "companion transcript acquisition failed: %s",
+            type(exc).__name__,
+            exc_info=True,
+        )
         return _result("upstream_error", reason=f"transcript_acquisition_failed:{type(exc).__name__}", retryable=True)
     if not isinstance(fetched, dict):
         return _result("upstream_error", reason="transcript_acquisition_contract")

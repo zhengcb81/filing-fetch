@@ -6,13 +6,17 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 import errno
 import json
+import logging
 import os
 from pathlib import Path
+import random
 import secrets
 from stat import FILE_ATTRIBUTE_REPARSE_POINT, S_ISREG
 import sys
 import time
 from typing import BinaryIO
+
+_LOGGER = logging.getLogger("filing_fetch.persistence")
 
 
 class LockBusy(TimeoutError):
@@ -30,7 +34,17 @@ class FileLock:
         self._stream = stream
 
     def release(self) -> None:
-        self._stream.close()
+        try:
+            if sys.platform == "win32" and not self._stream.closed:
+                import msvcrt
+
+                try:
+                    self._stream.seek(0)
+                    msvcrt.locking(self._stream.fileno(), msvcrt.LK_UNLCK, 1)
+                except OSError as exc:
+                    _LOGGER.debug("windows lock unlock skipped on close: %s", type(exc).__name__)
+        finally:
+            self._stream.close()
 
     def __enter__(self) -> FileLock:
         return self
@@ -109,9 +123,10 @@ def acquire_file_lock(path: Path, timeout_seconds: float) -> FileLock:
             except OSError as exc:
                 if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
                     raise
-                if time.monotonic() >= deadline:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
                     raise LockBusy("filing-fetch record is locked") from exc
-                time.sleep(0.05)
+                time.sleep(min(random.uniform(0.001, 0.008), remaining))
             else:
                 return FileLock(stream)
     except BaseException:
@@ -136,6 +151,8 @@ def separate_partial_line(stream: BinaryIO) -> None:
         stream.seek(-1, os.SEEK_END)
         if stream.read(1) != b"\n":
             stream.write(b"\n")
+            stream.flush()
+            os.fsync(stream.fileno())
 
 
 @contextmanager
@@ -152,8 +169,8 @@ def _atomic_text_stream(path: Path):
     finally:
         try:
             tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
+        except OSError as exc:
+            _LOGGER.debug("temporary atomic write cleanup failed: %s", type(exc).__name__)
 
 
 def _replace_record(temporary: Path, path: Path) -> None:
