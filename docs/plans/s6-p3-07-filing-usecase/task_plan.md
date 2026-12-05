@@ -3,15 +3,13 @@
 PLAN_ID=s6-p3-07-filing-usecase · PWF_PLAN_ROOT=docs/plans
 Lane card: C:/Temp/s6a/cwp-pdf/docs/plans/ecosystem-quality-audit-2026-11-27/harness_lanes/p3-07-ff-filing-usecase.md
 
-## 2026-12-04 · 模块定向检查与发布批次
+## 2026-12-05 · 本仓验证与发布入口（SSOT 精简版）
 
-执行[S6 总控规则](https://github.com/zhengcb81/company-wiki/blob/master/docs/plans/ecosystem-quality-audit-2026-11-27/priority-and-dispatch-20261202.md#模块提交与批次发布)，以 G8 耗时复盘后的批次方式安排本仓验证。
+> **全局规则单一事实源（SSOT）**：整仓一卡（1 仓 1 PR）、分级独审（纯 `REMOVE` 免独审 / 单仓 `RELAX` 最多 1 轮 P0/P1 独审）、免切旧版录 RED、废弃审批一刀切（死守落盘历史数据）、PR 即回执（免四件套与事后文档 PR）、开发快检 + 合并前 1 次双平台全量及 4 条底线，统一遵循 [S6 总控执行规则（SSOT）](https://github.com/zhengcb81/company-wiki/blob/master/docs/plans/ecosystem-quality-audit-2026-11-27/priority-and-dispatch-20261202.md#模块提交与批次发布)。本仓只维护下方特有入口，不再复制粘贴总规。
 
-1. **初次交付验证公开行为。** 保留模块烟测 `tests/test_ff_v2_contract.py`。从 `ff-job` 和财报查找公开命令复验 exact 本地复用、latest 查新、来源归属、两种结果输出、失败与原作业恢复。用隔离本机夹具核对正常结果、原失败、真实限额、原作业号与用量。CWP 查找、入库或读取契约变化时带上对应真实组合用例，ET 记录选择或拉取契约变化时带上 FF–ET 用例。FF 公开结果或错误语义变化时带上 RF 等直接消费者。
-2. **返修按最近一次实际通过的候选比较。** 本轮范围合并实际受测树之间的差异、上一轮失败组和变动的直接公开接缝。用 `python .github/scripts/ci_scope.py test --base <最近已验受测版本>` 定向定位，必要时使用 `--target` 或 PR 中的 `S6-Tests:` 明确补入公开回归。首次走目标线。基线无法可靠对应，或共享输入、依赖、夹具及对端改变时，按实际受影响范围补验。
-3. **收敛后发布一次正式验证。** 共因失败先合并定位和修复，定向通过且完成原大节点独审后冻结实际受测输入。使用 [`quality.yml`](../../../.github/workflows/quality.yml) 的 `workflow_dispatch`，指向实际候选 ref。 专用发布 ref 只放冻结候选，常规提交留在工作分支。Python 3.12 的 Windows 和 Ubuntu 各三分片，核对完整离线收集与执行清单。两种入口对齐 UTF-8 进程边界、依赖和夹具条件。 运行中断或工具未返回确认时先查同一候选原运行号。确需新候选时，先合批定向处理实际失败，再核独审和触发。
-4. **让一份成功回执覆盖重复检查。** 用已有本仓回执，引用运行链接、实际受测树、执行范围和平台，并核对源码、测试与夹具、依赖或锁、工作流和工具链、对端版本。若 PR 实际检出合成树，以实测树和等价输入比照，单独的 PR head SHA 或测试计数不足以证明覆盖。可信本仓回执可以来自不同触发方式。已覆盖的普通用例及输入不变的合并直接引用，只有实际独有或缺少证据的检查才补跑。失败、取消及未运行项记录故障或缺口。
-5. **按现状操作和记录。** 当前普通 PR 自动选择仍以 PR 目标线为起点，使用上文的命令或明确用例做返修定向。当前正式回执查询限同工作流、同发布 ref 的成功 `workflow_dispatch`。 跨事件的正式与普通回执自动复用仍待 CI 接线，现阶段在发布记录中引用已核对的成功证据。纯 PWF 变更核对文档差异、链接和现有轻量 CI。正常发布仍保留原件、费用和安装验收。
+- **开发快检与定向**：`python .github/scripts/ci_scope.py test --base <最近已验基线>`（默认 smoke：`tests/test_ff_v2_contract.py`；PR 补测用 `S6-Tests:`；统一 UTF-8 子进程 I/O）。
+- **核心公开入口与接缝**：`ff-job` 及财报查找公开命令（exact 复用、latest 查新、来源归属、原作业与用量）；触及 CWP/ET 协议时跑对应组合，公开输出变动测 RF。
+- **合并前双平台全量（1 次）**：[`quality.yml`](../../../.github/workflows/quality.yml) `workflow_dispatch`（Python 3.12 Windows + Ubuntu 各三分片；同输入成功回执跨事件复用）。
 
 ## Goal
 
