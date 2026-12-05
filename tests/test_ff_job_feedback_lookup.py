@@ -74,6 +74,7 @@ def _triage_cli(reports, *args, request=None, lose_reply=False):
             "sys.argv = sys.argv[1:]\n"
             "sys.path.insert(0, sys.argv[0].rsplit(os.sep, 1)[0])\n"
             "builtins.print = lambda *args, **kwargs: os._exit(73)\n"
+            "sys.stdout.write = lambda *args, **kwargs: os._exit(73)\n"
             "runpy.run_path(sys.argv[0], run_name='__main__')"
         )
         command = ["-c", interrupted, str(program)]
