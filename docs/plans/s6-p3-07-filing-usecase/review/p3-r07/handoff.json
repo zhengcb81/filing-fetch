@@ -1,0 +1,23 @@
+{
+  "card": "P3-R07",
+  "repo": "filing-fetch",
+  "branch": "codex/p3-r07-ff-20261205",
+  "base_sha": "3f604fa",
+  "source_sha": "b7735d5716fe408a45d8e3aa0f89bb1ec7998d72",
+  "spec_version": "2.0.0",
+  "spec_manifest_sha256": "84568690e8b5d966dd87a63127b642cabe58a31f9bcb45a2680b698a9cd032e4",
+  "metrics": {
+    "scanned_files": 135,
+    "internal_import_edges": 468,
+    "cycle_node_count": 0,
+    "baseline_slack": 0,
+    "at11_count": 0,
+    "at13_count": 0,
+    "at14_count": 0,
+    "mypy_files": 42,
+    "redaction_vectors": "32/32 + 4/4 benign",
+    "rollover_scenarios": "R01-R05 + Win32 0 visible console windows"
+  },
+  "review_verdict": "ACCEPTED",
+  "review_receipt": "docs/plans/s6-p3-07-filing-usecase/review/p3-r07/review_receipt.json"
+}

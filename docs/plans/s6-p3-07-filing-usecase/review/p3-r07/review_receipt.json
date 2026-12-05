@@ -1,0 +1,24 @@
+{
+  "schema_version": "anti-trick-review-receipt/1",
+  "card_id": "P3-R07",
+  "repo": "filing-fetch",
+  "commit_sha": "b7735d5716fe408a45d8e3aa0f89bb1ec7998d72",
+  "verdict": "ACCEPTED",
+  "blocking_findings": [],
+  "adversarial_probe_run": "p3-r07@b7735d57: verify-manifest v2.0.0 ok (13/13 LF-identical to canonical); scan --strict --no-slack --zero-rule AT-11/13/14 ok (135 files, 468 internal edges, 0 cycles, 0 slack); baseline-diff ok; ci-contract ok; ruff 0.15.18 & mypy 1.19.0 (42 files) ok; pytest 49/49 (redaction 32+4, rollover R01-R05, Win32 B-04 0 visible windows, anti-trick, ci_tests, runtime_observability) + 476/476 (offline_contract_matrix, config_doctor, G8) + 33/33 CWP@4da34cdbf9 e2e + 4/4 .github/scripts/test_policy.py + ci_tests --collect-only (s6-pytest-evidence/3, 2169 nodes) + host_assumption_guard (0 new) + ReDoS (<7ms) & ENOSPC/WinError-19 permanent-fault dedupe probes ok; 0 G8 residue; protected files untouched.",
+  "file_sha256": {
+    "tools/anti_trick_gate_spec/spec_manifest.json": "84568690e8b5d966dd87a63127b642cabe58a31f9bcb45a2680b698a9cd032e4",
+    "scripts/ff_redaction.py": "cdb3eb63e296c69b848cf21ad666958885821aec001bd90d85b106c5474259f9",
+    "scripts/ff_runtime_log.py": "9201f9f8a0d470844b1719aa4630d1db8fa17b1c802c9144b48c94eaec0c71ce",
+    "scripts/ff_persistence.py": "73336f997f941828c79a4af9fba9d02b11778ad5c9acac18ebdb5fa505861024",
+    "tools/cli_bootstrap.py": "e61b048cd3d5a1298cfb8459a9cbac1a6eb9dc97ab3a40b1f1314b647444f224",
+    "tests/contract/ratchet_baseline.json": "8bdf63fdf97374afe7ade7e9f7cc7a28cf77556346d9e5e3f6f73b20fdf1ad2d",
+    "tests/contract/test_redaction_compliance.py": "7fb2adc8be18988e1484b53a74a0c12552f34c09786bb4ec80a7de09ea2cb9c3",
+    "tests/contract/test_rollover_durability.py": "26ebf006a3a9e6e52726b2912fc1e7e7ca16ffe8ab59b6515776f3b52d7f9678",
+    "tests/contract/test_anti_trick_gates.py": "c9f9b359e1f0c308fca9a7dd6836d3b577067f1e4daa8d558eec7e431e3e77f3",
+    "tools/ci_test_policy.json": "d1feb8a08e4cedc5a07bf3714cfda69250272a3fbbe261c35bdc4aa300f09927",
+    "ci_contract.json": "06319ff1c16cb81c18518c5f28c3d8b4e51e34a778c1c9e10d08e0422eb4f97b",
+    "pyproject.toml": "41bee6e0f9c32d1e9e5b873608d9e07f36a630fa617127122cb3f2d0396d6860",
+    ".github/workflows/quality.yml": "542266c8293fdf5bd1f1b1b2f41f01cc5b2100b8166a7a8fbf5f66b96f9c69ff"
+  }
+}
