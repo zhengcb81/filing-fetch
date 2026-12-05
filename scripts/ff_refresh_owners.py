@@ -20,7 +20,7 @@ from ff_process_transport import MAX_JSON_OUTPUT_BYTES, TransportError, run_boun
 from ff_errors import FilingFetchError
 from ff_refresh_contracts import Deployment, IdentityDeployment as IdentityDeployment, OwnerUnavailable, ReadingResumeRefused
 from ff_refresh_contracts import stable_key as stable_key
-from ff_refresh_deployment import load_deployment as load_deployment
+from ff_refresh_deployment import load_deployment as load_deployment, trusted_origin
 
 
 def _safe_reason(value: object, default: str) -> str:
@@ -29,13 +29,25 @@ def _safe_reason(value: object, default: str) -> str:
     return default
 
 
-def _read_loopback(origin: str, path: str, query: dict, timeout: float) -> dict:
-    parts = urlsplit(origin)
-    host = parts.hostname
-    if host not in {"127.0.0.1", "::1", "localhost"}:
-        raise OwnerUnavailable("roster_origin_invalid")
+def _read_origin(origin: str, path: str, query: dict, timeout: float) -> dict:
+    """Read one owner origin, HTTPS when configured with TLS.
+
+    FF-G08: the operator may configure an HTTPS origin or a trusted intranet
+    one. The same trusted-origin rule that admits it in the deployment file
+    decides the transport here, so a configured origin never becomes
+    unreachable at read time.
+    """
+    try:
+        normalized = trusted_origin(origin)
+    except ValueError as exc:
+        raise OwnerUnavailable("roster_origin_invalid") from exc
+    parts = urlsplit(normalized)
+    host, port = parts.hostname, parts.port
     deadline = time.monotonic() + timeout
-    connection = http.client.HTTPConnection(host, parts.port, timeout=timeout)
+    connection_class = (
+        http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
+    )
+    connection = connection_class(host, port, timeout=timeout)
     try:
         connection.request("GET", f"{path}?{urlencode(query)}", headers={"Accept": "application/json"})
         response = connection.getresponse()
@@ -92,7 +104,7 @@ class OwnerPorts:
         universe_id = scope["universe_id"]
         until = time.monotonic() + timeout
         if cursor is None or self._universe is None or self._universe[0] != universe_id:
-            self._universe = (universe_id, _read_loopback(
+            self._universe = (universe_id, _read_origin(
                 origin, "/api/product/universe", {"universe_id": universe_id}, timeout,
             ))
         native = self._universe[1]
@@ -130,7 +142,7 @@ class OwnerPorts:
     def _resolve_listing(self, origin: str, entity_id: str, listing_id: str | None, timeout: float) -> dict:
         deployment = self.deployment.identity
         if deployment is None:
-            data = _read_loopback(origin, "/api/product/entity", {"id": entity_id}, timeout)
+            data = _read_origin(origin, "/api/product/entity", {"id": entity_id}, timeout)
         else:
             command = [deployment.python, "-B", str(deployment.root / "dashboard_identity_bridge_cli.py"),
                        "resolve", "--entity-id", entity_id, "--root", str(deployment.workspace)]

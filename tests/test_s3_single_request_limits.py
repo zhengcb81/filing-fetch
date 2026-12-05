@@ -448,7 +448,10 @@ def test_legacy_scope_argv_carries_the_same_limits(tmp_path: Path, monkeypatch) 
 
     monkeypatch.setattr(ff_transport, "run_catalog_request", fake_run)
     request = _v2_request()
-    normalized = dict(request, entity="Acme Inc.", market="US", security_id="ACME",
+    # FF-G03: the retired ``authorization`` blob only steers the pre-2.0 legacy
+    # path, so this legacy-scope coverage stays on a legacy request.
+    normalized = dict(request, schema_version="1.1", entity="Acme Inc.", market="US",
+        security_id="ACME",
         authorization={"provider": "sec", "allowed_accessions": ["x"], "max_items": 1,
                        "max_bytes": 1000, "expires_at": "2000-01-01T00:00:00Z"})
     payload = ff_catalog._run_legacy_filing_command(action="ensure",

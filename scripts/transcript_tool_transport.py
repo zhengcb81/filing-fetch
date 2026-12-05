@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,7 +17,7 @@ from ff_errors import FilingFetchError
 from ff_source_ref import validate_source_ref
 from filing_fetch.domain.transcript_view import TranscriptViewRequest, valid_view_coordinate, verified_view
 from filing_fetch.domain.transcripts import (
-    TranscriptScope, import_candidate, manifest_provider, transcript_publication_date, verified_reuse,
+    TranscriptScope, import_candidate, transcript_publication_date, verified_reuse,
 )
 from transcript_reuse_selection import (
     LocalQueryContractError,
@@ -182,56 +181,6 @@ class EarningsTranscriptsTransport:
         except FilingFetchError as exc:
             raise ValueError(str(exc)) from exc
 
-    def _verified_open(self, ref: dict[str, Any]) -> dict[str, Any]:
-        """Read verified bytes; return the public receipt that names their source."""
-        command = [
-            *command_for(self.wiki_root, "open"),
-            "--document-id",
-            ref["document_id"],
-            "--source-id",
-            ref["source_id"],
-            "--content-sha256",
-            ref["content_sha256"],
-            "--purpose",
-            "preview",
-            "--include-canonical-identity",
-        ]
-        self.company_wiki_calls += 1
-        stdout, stderr, code = _run_bounded_json(
-            command,
-            timeout_seconds=self._remaining(),
-            input_bytes=None,
-            # The source reference already names its exact bytes. Metadata
-            # receipts scale independently; no generic fixed-size veto applies.
-            stdout_cap_bytes=ref["byte_size"],
-            stderr_cap_bytes=None,
-            cwd=str(connection_cwd(self.wiki_root)),
-            env=self._wiki_env(),
-        )
-        if code != 0 or len(stdout) != ref["byte_size"]:
-            raise ValueError("company-wiki verified open failed")
-        if hashlib.sha256(stdout).hexdigest() != ref["content_sha256"]:
-            raise ValueError("company-wiki verified bytes do not match SourceRef")
-        try:
-            receipt = json.loads(stderr.decode("utf-8", errors="strict"))
-        except (UnicodeError, json.JSONDecodeError) as exc:
-            raise ValueError("company-wiki verified-open receipt is invalid") from exc
-        expected = {
-            "status": "ok",
-            "document_id": ref["document_id"],
-            "source_id": ref["source_id"],
-            "content_sha256": ref["content_sha256"],
-            "byte_size": ref["byte_size"],
-        }
-        if not isinstance(receipt, dict) or any(
-            receipt.get(key) != value for key, value in expected.items()
-        ):
-            raise ValueError("company-wiki verified-open receipt mismatches SourceRef")
-        manifest = receipt.get("manifest")
-        if manifest is not None and not isinstance(manifest, dict):
-            raise ValueError("company-wiki verified-open manifest is invalid")
-        return receipt
-
     def _verified_lookup(self, selection: Selection, scope: TranscriptScope) -> dict[str, Any]:
         if selection.source_ref is None:
             return {"status": "upstream_error", "reason": "transcript_lookup_contract"}
@@ -239,7 +188,10 @@ class EarningsTranscriptsTransport:
             ref = self._valid_ref(selection.source_ref.to_dict())
         except (FilingFetchError, ValueError):
             return {"status": "upstream_error", "reason": "transcript_lookup_source_ref"}
-        return verified_reuse(selection, self._verified_open(ref), ref, scope)
+        # FF-G01: the query already answered with a CWP-verified SourceRef and
+        # its own provider label; re-opening the same bytes here proved nothing
+        # the reader had not already certified.
+        return verified_reuse(selection, ref, scope)
 
     def _read_lookup(
         self,
@@ -569,17 +521,14 @@ class EarningsTranscriptsTransport:
                 "retryable": False,
                 "provider_calls": 1,
             }
-        receipt = self._verified_open(ref)
-        # The verified manifest names the committed provenance. Only when it
-        # does not is the tool result's own declaration used, and that is still
-        # a CWP-validated fact rather than a request default: the import
-        # contract requires tool_result.provider == candidate.provider, and FF
-        # builds the candidate from this same fetched result. If neither
-        # exists the provider stays unknown (the key is omitted).
-        provider = manifest_provider(receipt)
-        if provider is None:
-            declared = fetched.get("provider")
-            provider = declared if isinstance(declared, str) and declared.strip() else None
+        # FF-G01: CWP's import already verified and committed these bytes and
+        # returned their SourceRef, so a second read of the same bytes is not a
+        # second proof. The tool result's own declaration is the committed
+        # provenance: the import contract requires tool_result.provider ==
+        # candidate.provider, and FF builds the candidate from this same result.
+        # If it is absent the provider stays unknown (the key is omitted).
+        declared = fetched.get("provider")
+        provider = declared if isinstance(declared, str) and declared.strip() else None
         result: dict[str, Any] = {
             "status": "downloaded",
             "source_ref": ref,

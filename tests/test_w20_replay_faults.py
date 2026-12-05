@@ -133,10 +133,10 @@ def test_nonzero_tool_exit_on_the_subprocess_path_is_also_named(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: Path
 ) -> None:
     """A real subprocess raises ChildFailed (a TransportError) with the bytes
-    captured; FF projects it onto the shared transport-failure reason
-    ``provider_result_oversized`` while preserving the call. A named,
-    call-preserving rejection either way — this pins the dual-path
-    classification honestly instead of hiding it."""
+    captured; FF projects it onto the named ``provider_tool_failed`` reason
+    while preserving the call. FF-G06 removed the old, wrong
+    ``provider_result_oversized`` label: a nonzero child exit is neither a
+    timeout nor an oversized result."""
     import ff_process_transport
 
     class SubprocessFault(FaultyET):
@@ -158,7 +158,7 @@ def test_nonzero_tool_exit_on_the_subprocess_path_is_also_named(
     )
     result = _acquire(monkeypatch, fake, tool)
     assert result["status"] == "provider_unavailable", result
-    assert result["reason"] == "provider_result_oversized"
+    assert result["reason"] == "provider_tool_failed"
     assert result["provider_calls"] == 1
     assert fake.count("import") == 0
 

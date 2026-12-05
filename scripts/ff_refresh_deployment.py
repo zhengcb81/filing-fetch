@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ipaddress
 import math
+import os
 from pathlib import Path
 import sys
 from typing import Literal, overload
@@ -49,14 +51,52 @@ def _limits(value: object, defaults: dict) -> dict:
     return result
 
 
-def _local_origin(value: object) -> str:
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+_INTRANET_SUFFIXES = (".internal", ".local", ".lan", ".home.arpa", ".localdomain")
+
+
+def _configured_trusted_hosts() -> frozenset[str]:
+    """Extra hosts an operator has explicitly allowlisted for plain HTTP."""
+    raw = os.environ.get("FF_TRUSTED_ORIGIN_HOSTS", "")
+    return frozenset(part.strip().lower() for part in raw.split(",") if part.strip())
+
+
+def _trusted_intranet_host(host: str) -> bool:
+    """True for an address or name that only exists on a trusted network."""
+    lowered = host.lower()
+    if lowered in _LOOPBACK_HOSTS or lowered in _configured_trusted_hosts():
+        return True
+    if lowered.endswith(_INTRANET_SUFFIXES):
+        return True
+    try:
+        return ipaddress.ip_address(lowered).is_private
+    except ValueError:
+        return False
+
+
+def trusted_origin(value: object) -> str:
+    """Normalize one configured universe origin.
+
+    FF-G08: an HTTPS origin is accepted as configured (the operator names the
+    host, and TLS authenticates it). Plain HTTP is only a trusted-network
+    convenience, so it stays restricted to loopback, private addresses, private
+    name suffixes, or a host an operator explicitly allowlisted.
+    """
     if not isinstance(value, str):
-        raise ValueError("universe_origin must be a loopback origin")
+        raise ValueError("universe_origin must be an origin URL")
     parts = urlsplit(value)
-    if (parts.scheme != "http" or parts.hostname not in ("127.0.0.1", "::1", "localhost")
-            or parts.username or parts.password or parts.path not in ("", "/")
-            or parts.query or parts.fragment or parts.port is None):
-        raise ValueError("universe_origin must be a loopback HTTP origin with a port")
+    host = parts.hostname
+    if (parts.scheme not in ("http", "https")
+            or not host
+            or parts.username or parts.password
+            or parts.path not in ("", "/")
+            or parts.query or parts.fragment):
+        raise ValueError("universe_origin must be an HTTP(S) origin URL")
+    if parts.scheme == "http":
+        if not _trusted_intranet_host(host) or parts.port is None:
+            raise ValueError(
+                "universe_origin over plain HTTP must be a trusted intranet origin with a port"
+            )
     return value.rstrip("/")
 
 
@@ -91,7 +131,7 @@ def load_deployment(path: Path) -> Deployment:
             if "python" in registered else sys.executable,
         )
     return Deployment(
-        universe_origin=_local_origin(config["universe_origin"]) if "universe_origin" in config else None,
+        universe_origin=trusted_origin(config["universe_origin"]) if "universe_origin" in config else None,
         pinned_rosters=roster_path,
         identity=identity,
         tick_seconds=_positive(limits.get("tick_seconds", base.tick_seconds),

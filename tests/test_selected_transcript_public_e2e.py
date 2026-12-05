@@ -16,7 +16,9 @@ from test_du11_transcript_reuse_support import AS_OF, ENTITY, OwnedWiki
 pytestmark = pytest.mark.e2e_offline
 FF_ROOT = Path(__file__).resolve().parents[1]
 CWP_COMMIT = "3fb806908e03b9a52e852d26ce8f181f5189314c"
-ET_COMMIT = "569528fa0b34bcfd5bb82e07a4b58b4873533b3d"
+# FF-G03 stops sending the retired download approval, so the producer under test
+# must be the ET main that made that field optional (ET-G01/G02, 138c394d).
+ET_COMMIT = "138c394d576fc2c52576fcd0a79a752aad2ea4ea"
 ROWS = [
     {"symbol": "MSFT", "year": 2026, "quarter": 3, "date": "2026-07-20T17:00:00Z",
      "content": edition + " management outlook commentary.\nAnalyst: How should we model the new recurring service?"}

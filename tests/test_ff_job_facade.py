@@ -154,31 +154,46 @@ class SubmitContractTests(unittest.TestCase):
                 "request": {k: v for k, v in _FETCH_REQUEST.items() if k != "acquisition_limits"},
             })
 
-    def test_reuse_intent_forbids_limits(self) -> None:
-        with self.assertRaises(FFJobError):
-            validate_submit_body({
-                "schema_version": "ff-job/1", "command_id": "c", "kind": "filing.acquire",
-                "idempotency_key": "k",
-                "request": dict(_FILING_REQUEST, acquisition_limits={
-                    "max_bytes": 1, "timeout_seconds": 1, "max_cost_usd": "0",
-                }),
-            })
+    def test_reuse_intent_may_carry_limits(self) -> None:
+        """FF-G04: one caller shape serves both intents; reuse simply spends none."""
+        body = validate_submit_body({
+            "schema_version": "ff-job/1", "command_id": "c", "kind": "filing.acquire",
+            "idempotency_key": "k",
+            "request": dict(_FILING_REQUEST, acquisition_limits={
+                "max_bytes": 1, "timeout_seconds": 1, "max_cost_usd": "0",
+            }),
+        })
+        self.assertEqual(body["kind"], "filing.acquire")
 
-    def test_unknown_body_field_rejected(self) -> None:
-        with self.assertRaises(FFJobError):
-            validate_submit_body({
-                "schema_version": "ff-job/1", "command_id": "c", "kind": "filing.acquire",
-                "idempotency_key": "k", "request": _FILING_REQUEST, "config_path": "/x",
-            })
+    def test_unknown_body_field_is_tolerated(self) -> None:
+        """FF-G04: an envelope extension field no longer refuses the submission."""
+        body = validate_submit_body({
+            "schema_version": "ff-job/1", "command_id": "c", "kind": "filing.acquire",
+            "idempotency_key": "k", "request": _FILING_REQUEST, "caller_note": "kept",
+        })
+        self.assertNotIn("caller_note", body)
 
-    def test_fee_string_more_than_two_decimals_rejected(self) -> None:
+    def test_a_real_sub_cent_fee_string_is_accepted(self) -> None:
+        """FF-G04: the ceiling is a decimal amount, not a two-decimal string."""
+        body = validate_submit_body({
+            "schema_version": "ff-job/1", "command_id": "c", "kind": "statements.acquire",
+            "idempotency_key": "k",
+            "request": dict(_STATEMENTS_REQUEST, intent="fetch_if_missing",
+                            acquisition_limits={"max_bytes": 10, "timeout_seconds": 5,
+                                                "max_cost_usd": "0.005"}),
+        })
+        self.assertEqual(
+            body["request"]["acquisition_limits"]["max_cost_usd"], "0.005",
+        )
+
+    def test_a_malformed_fee_string_is_still_rejected(self) -> None:
         with self.assertRaises(FFJobError):
             validate_submit_body({
                 "schema_version": "ff-job/1", "command_id": "c", "kind": "statements.acquire",
                 "idempotency_key": "k",
                 "request": dict(_STATEMENTS_REQUEST, intent="fetch_if_missing",
                                 acquisition_limits={"max_bytes": 10, "timeout_seconds": 5,
-                                                    "max_cost_usd": "0.123"}),
+                                                    "max_cost_usd": "not-a-fee"}),
             })
 
     def test_unknown_kind_rejected(self) -> None:

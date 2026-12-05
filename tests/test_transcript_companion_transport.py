@@ -128,7 +128,8 @@ def test_fmp_tool_result_is_imported_and_verified_through_cwp(tmp_path, monkeypa
         if str(tool) in command:
             et_timeouts.append(timeout_seconds)
             et_request = json.loads(input_bytes.decode("utf-8"))
-            assert et_request["download_authorized"] is True
+            # FF-G03: the retired download approval is no longer on the wire.
+            assert "download_authorized" not in et_request
             assert et_request["request_id"] == request_id
             assert et_request["provider"] == "fmp"
             assert et_request["exchange"] == "nasdaq"
@@ -198,7 +199,7 @@ def test_fmp_tool_result_is_imported_and_verified_through_cwp(tmp_path, monkeypa
     ] == [
         "source_query_cli",
         "transcript_import_cli",
-        "source_reader_cli",
+        # FF-G01: the import is the last owner read; no second ``open``.
     ]
     et_command = next(command for command, _ in calls if str(tool) in command)
     assert "--include-source-payload" in et_command
@@ -278,9 +279,9 @@ def test_unknown_publication_lookup_suppresses_second_provider_call(tmp_path, mo
     assert result["source_ref"] == ref
     assert result["as_of_cutoff_verified"] is False
     assert result["provider_calls"] == 0
-    assert len(calls) == 2
+    # FF-G01: the local query is the whole reuse evidence; no second read.
+    assert len(calls) == 1
     assert "source_query_cli" in " ".join(calls[0])
-    assert "source_reader_cli" in " ".join(calls[1])
 
 
 def test_et_request_timeout_keeps_the_explicit_owner_allocation(tmp_path, monkeypatch) -> None:

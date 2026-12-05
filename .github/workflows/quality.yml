@@ -84,7 +84,7 @@ jobs:
         if: steps.prior.outputs.cache-hit != 'true'
         with:
           repository: zhengcb81/earnings-transcripts
-          ref: 569528fa0b34bcfd5bb82e07a4b58b4873533b3d
+          ref: 138c394d576fc2c52576fcd0a79a752aad2ea4ea
           path: .g08-et
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -188,7 +188,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: zhengcb81/earnings-transcripts
-          ref: 569528fa0b34bcfd5bb82e07a4b58b4873533b3d
+          ref: 138c394d576fc2c52576fcd0a79a752aad2ea4ea
           path: .g08-et
           persist-credentials: false
           sparse-checkout-cone-mode: false

@@ -6,11 +6,15 @@ This module interprets only the *public* company-wiki wires:
   ``excluded_candidates``), and
 * one ``source-qualification/1`` observation per excluded candidate.
 
-It performs no I/O, owns no storage and caches nothing: bytes still have to be
-verified by the public source reader before anything is reused.  The decision
-below is only "is there exactly one qualified local source, is there local
-evidence that a source exists but is not as-of usable, or is there truly no
-candidate" — never a second identity or provenance database.
+It performs no I/O, owns no storage and caches nothing.  It reports the owner's
+*indexed* observation: the query matches business identity and does not open
+source bytes, so the ``SourceRef`` it yields pins the exact bytes by SHA but is
+not itself a byte-read receipt.  A consumer that needs the bytes opens that
+reference through company-wiki, which verifies them and refuses a mismatch; FF
+does not re-read or re-hash what the owner already stored (FF-G01).  The
+decision below is only "is there exactly one qualified local source, is there
+local evidence that a source exists but is not as-of usable, or is there truly
+no candidate" — never a second identity or provenance database.
 """
 
 from __future__ import annotations
@@ -127,7 +131,8 @@ class ExcludedCandidate:
 class Selection:
     """One faithful reading of a local query result.
 
-    ``kind`` is ``match`` (one qualified source, bytes still unverified),
+    ``kind`` is ``match`` (one qualified indexed source; its ``SourceRef`` pins
+    the exact bytes by SHA, which the owner verifies when they are opened),
     ``unknown_publication`` (one local observation whose publication date is
     unknown), ``gap`` (local evidence that cannot be reused as-of),
     ``missing`` (no candidate at all) or ``status`` (a named non-reuse status).
@@ -139,6 +144,10 @@ class Selection:
     qualification: dict[str, Any] | None = None
     provider_status: str | None = None
     reason: str | None = None
+    # FF-G01: the provider label company-wiki attached to the matched candidate.
+    # It is the reuse answer's provenance; a second reader call used to supply
+    # it and that duplicate verification is gone.
+    provider: str | None = None
     excluded: tuple[ExcludedCandidate, ...] = field(default=())
 
     def exclusions(self) -> dict[str, Any]:
@@ -174,7 +183,9 @@ def _require_text(value: object, label: str) -> str:
 
 def _observed_ref(value: object) -> SourceRefObservation:
     ref = _require_mapping(value, "source_ref")
-    if set(ref) != set(_REF_FIELDS):
+    # FF-G05: a producer extension field is tolerated; only the fields this
+    # reader interprets must be present and well typed.
+    if not set(_REF_FIELDS) <= set(ref):
         raise LocalQueryContractError("source_ref fields differ from the 2.0 contract")
     for name, expected in _REF_FIELDS.items():
         item = ref[name]
@@ -201,10 +212,10 @@ def _observed_ref(value: object) -> SourceRefObservation:
 
 def _excluded_candidate(value: object) -> ExcludedCandidate:
     item = _require_mapping(value, "excluded candidate")
-    if set(item) != _EXCLUDED_FIELDS:
+    if not _EXCLUDED_FIELDS <= set(item):
         raise LocalQueryContractError("excluded candidate fields differ from the contract")
     qualification = _require_mapping(item["qualification"], "excluded qualification")
-    if set(qualification) != set(_QUALIFICATION_FIELDS):
+    if not set(_QUALIFICATION_FIELDS) <= set(qualification):
         raise LocalQueryContractError("excluded qualification fields differ from the contract")
     for name, expected in _QUALIFICATION_FIELDS.items():
         entry = qualification[name]
@@ -266,11 +277,15 @@ def select_local_outcome(result: object) -> Selection:
         published = candidate.get("published_date")
         if published is not None and not isinstance(published, str):
             raise LocalQueryContractError("candidate published_date is not text")
+        provider = candidate.get("provider")
+        if provider is not None and (not isinstance(provider, str) or not provider.strip()):
+            raise LocalQueryContractError("candidate provider is not text")
         unknown = status == "unknown_publication" or published is None
         return Selection(
             "unknown_publication" if unknown else "match",
             source_ref=_observed_ref(candidate.get("source_ref")),
             published_date=published,
+            provider=provider.strip() if isinstance(provider, str) else None,
         )
     if status in _NON_REUSE_STATUSES:
         return Selection(

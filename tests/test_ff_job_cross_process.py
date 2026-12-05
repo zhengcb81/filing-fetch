@@ -154,20 +154,37 @@ class CrossProcessIdempotencyTests(unittest.TestCase):
     def test_same_key_replays_the_same_job_across_processes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             jobs_dir = str(Path(tmp) / "ff_jobs")
-            code1, payload1, _ = _run_cli(
+            body = _submit_body(key="idem-1", command_id="dash-cmd-1")
+            code1, payload1, _ = _run_cli("submit", jobs_dir=jobs_dir, body=body)
+            self.assertEqual(code1, 0)
+            owner_job_id = payload1["owner_job_id"]
+            code2, payload2, _ = _run_cli("submit", jobs_dir=jobs_dir, body=body)
+            self.assertEqual(code2, 0)
+            self.assertEqual(payload2["owner_job_id"], owner_job_id)
+            self.assertTrue(payload2["idempotent_replay"])
+
+    def test_a_retired_field_is_not_silently_dropped_from_job_identity(self) -> None:
+        """FF-G03: job identity is the caller's own payload.
+
+        The retired ``authorization`` receipt used to be stripped before
+        hashing, so a byte-different request looked like a replay. It is no
+        longer interpreted, so this is the named same-key/different-payload
+        conflict (FF-G09) — never a second dispatch.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs_dir = str(Path(tmp) / "ff_jobs")
+            code1, _, _ = _run_cli(
                 "submit", jobs_dir=jobs_dir,
                 body=_submit_body(key="idem-1", command_id="dash-cmd-1"),
             )
             self.assertEqual(code1, 0)
-            owner_job_id = payload1["owner_job_id"]
             code2, payload2, _ = _run_cli(
                 "submit", jobs_dir=jobs_dir,
                 body=_submit_body(key="idem-1", command_id="dash-cmd-1",
-                                  request=dict(_FILING_REQUEST, authorization={"expired":"unused"})),
+                                  request=dict(_FILING_REQUEST, authorization={"expired": "unused"})),
             )
-            self.assertEqual(code2, 0)
-            self.assertEqual(payload2["owner_job_id"], owner_job_id)
-            self.assertTrue(payload2["idempotent_replay"])
+            self.assertEqual(code2, 2)
+            self.assertEqual(payload2["status"], "request_error")
 
     def test_same_key_different_request_conflicts_across_processes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

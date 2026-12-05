@@ -74,8 +74,8 @@ def test_fy_only_et_negative_is_request_error_not_inferred_q4() -> None:
         ("ticker", "AAPL"),
         ("fiscal_period", "2026-Q4"),
         ("as_of_date", "2027-01-01"),
-        ("provider_payload_sha256", "0" * 64),
         ("as_of_cutoff_verified", True),
+        ("source_url", "https://example.invalid/transcript"),
     ],
 )
 def test_mutated_fmp_fetched_provenance_is_rejected(field: str, value: object) -> None:
@@ -85,11 +85,39 @@ def test_mutated_fmp_fetched_provenance_is_rejected(field: str, value: object) -
         normalize_et_v2_result(result, fixture("fmp_v2.request.json"))
 
 
-def test_fmp_extra_field_cannot_silently_change_frozen_26_key_contract() -> None:
+def test_producer_extension_fields_are_read_and_forwarded_untouched() -> None:
+    """FF-G01: an added producer field is not a reason to reject the result."""
+    request = fixture("fmp_v2.request.json")
     result = fixture("fmp_v2.fetched.json")
-    result["published_date"] = result["call_date"]
+    result["producer_extension"] = {"anything": ["the", "owner", "adds"]}
+    parsed = normalize_et_v2_result(result, request)
+    assert parsed["status"] == "fetched"
+    assert parsed["producer_result"] is result
+    assert parsed["producer_result"]["producer_extension"] == {
+        "anything": ["the", "owner", "adds"]
+    }
+
+
+def test_a_non_fmp_provider_result_is_accepted_without_the_fmp_label() -> None:
+    """FF-G01: the provider is the request's value, never a hardcoded ``fmp``."""
+    request = fixture("fmp_v2.request.json")
+    request["provider"] = "motley_fool"
+    result = fixture("fmp_v2.fetched.json")
+    result["provider"] = "motley_fool"
+    result["source_url"] = "https://www.fool.com/earnings/call-transcripts/2026/07/22/msft-q3-2026/"
+    result["effective_url"] = result["source_url"]
+    result["provider_extension"] = "kept"
+    parsed = normalize_et_v2_result(result, request)
+    assert parsed["status"] == "fetched"
+    assert parsed["producer_result"]["provider"] == "motley_fool"
+
+
+def test_a_provider_that_contradicts_the_request_is_still_rejected() -> None:
+    request = fixture("fmp_v2.request.json")
+    result = fixture("fmp_v2.fetched.json")
+    result["provider"] = "motley_fool"
     with pytest.raises(ETContractError):
-        normalize_et_v2_result(result, fixture("fmp_v2.request.json"))
+        normalize_et_v2_result(result, request)
 
 
 
@@ -119,10 +147,19 @@ def test_not_found_consumer_contract_preserves_optional_date_diagnostic(diagnost
     ("request_id", "unrelated-request"), ("provider", "unrelated-provider"),
     ("fiscal_period", "2026-Q4"), ("candidate_count", 1), ("candidate_count", True),
     ("error_code", "child_free_text_never_public"), ("error_code", ["call_after_as_of"]),
-    ("reason", "call_after_as_of"),
 ])
 def test_not_found_consumer_contract_rejects_invalid_binding_or_unknown_diagnostic(field, value):
     request, result = _not_found_receipt("call_after_as_of")
     result[field] = value
     with pytest.raises(ETContractError):
         normalize_et_v2_result(result, request)
+
+
+def test_not_found_consumer_contract_forwards_an_added_field() -> None:
+    """FF-G01: the missing-result reader tolerates an owner-added field."""
+    request, result = _not_found_receipt("call_after_as_of")
+    result["producer_extension"] = "kept"
+    result["reason"] = "not_a_diagnostic_boundary"
+    assert normalize_et_v2_result(result, request) == {
+        "status": "not_found", "reason": "call_after_as_of",
+    }

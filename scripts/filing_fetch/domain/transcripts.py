@@ -75,102 +75,31 @@ class TranscriptScope:
         }
 
 
-def manifest_provider(receipt: object) -> str | None:
-    """Real provider of the verified bytes; unknown stays unknown, never a default."""
-    if not isinstance(receipt, dict):
-        return None
-    manifest = receipt.get("manifest")
-    if not isinstance(manifest, dict):
-        return None
-    value = manifest.get("provider")
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        raise ValueError("company-wiki manifest provider is invalid")
-    return value.strip() or None
-
-def _manifest_published_date(
-    receipt: object, observed: str | None,
-) -> object:
-    """Current manifest value wins, including an explicit unknown date.
-
-    Legacy readers without a manifest can only supply the observed date;
-    the caller still validates that value and recomputes the cutoff.
-    """
-    if not isinstance(receipt, dict):
-        return observed
-    manifest = receipt.get("manifest")
-    if not isinstance(manifest, dict):
-        return observed
-    return manifest.get("published_date")
-
-def manifest_conflicts(receipt: object, expected: dict[str, Any]) -> bool:
-    """A verified manifest that contradicts the exact request cannot be reused."""
-    if not isinstance(receipt, dict):
-        return False
-    canonical = None
-    if "canonical_identity" in receipt:
-        canonical = receipt["canonical_identity"]
-        if (not isinstance(canonical, dict)
-                or canonical.get("schema_version") != "source-canonical-identity/1"
-                or any(not isinstance(canonical.get(key), str)
-                       or not canonical[key] or canonical[key] != canonical[key].strip()
-                       for key in ("market", "security_id"))):
-            return True
-        # The reader and identify endpoint share CWP's one canonicalizer.
-        # FF compares their outputs; it does not implement market padding.
-        if any(canonical[key] != expected.get(key) for key in ("market", "security_id")):
-            return True
-    manifest = receipt.get("manifest")
-    if not isinstance(manifest, dict):
-        return False
-
-    def text(name: str) -> str | None:
-        value = manifest.get(name)
-        return value.strip() if isinstance(value, str) and value.strip() else None
-
-    period = text("fiscal_period")
-    if period is not None and str(expected.get("fiscal_period") or "").strip():
-        if period.casefold() != str(expected["fiscal_period"]).strip().casefold():
-            return True
-    year = manifest.get("fiscal_year")
-    if type(year) is int and expected.get("fiscal_year") is not None:
-        if year != expected["fiscal_year"]:
-            return True
-    market = text("market")
-    if market is not None and expected.get("market"):
-        if market.casefold() != str(expected["market"]).strip().casefold():
-            return True
-    security = text("security_id")
-    if canonical is None and security is not None and expected.get("security_id"):
-        # Identity is owned by company-wiki. In particular, removing zeroes
-        # globally would equate distinct US symbols or CN security codes.
-        if security.casefold() != str(expected["security_id"]).strip().casefold():
-            return True
-    return False
-
-
 def verified_reuse(
     selection: Selection,
-    receipt: dict[str, Any],
     ref: dict[str, Any],
     scope: TranscriptScope,
 ) -> dict[str, Any]:
-    """Project the owned reader's verified receipt for an exact reuse request."""
-    if manifest_conflicts(receipt, scope.source_request()):
-        # Verified bytes for another period/security are not this request.
-        return {"status": "upstream_error", "reason": "transcript_lookup_identity_mismatch",
-                "provider_calls": 0}
-    provider = manifest_provider(receipt)
+    """Project the local query's owner-verified observation for an exact reuse.
+
+    FF-G01: the exact local query already matched this request's scope and
+    returned the owner's ``SourceRef``, which pins the exact bytes by SHA.
+    Re-opening those bytes to re-derive the same facts was a second, competing
+    verification of one owner's original, so it is gone. The reference is what
+    FF hands on: whoever reads the bytes opens this reference through
+    company-wiki, which verifies them and refuses a mismatch.
+    """
+    provider = selection.provider
     if (
         scope.provider is not None
+        and provider is not None
         and provider != scope.provider
     ):
         # The explicit constraint is a request condition, not a label: a
         # verified source from another provider cannot satisfy it.
         return {"status": "upstream_error", "reason": "transcript_provider_mismatch",
                 "provider_calls": 0}
-    published = _manifest_published_date(receipt, selection.published_date)
+    published: Any = selection.published_date
     unknown = published is None
     if not unknown:
         try:

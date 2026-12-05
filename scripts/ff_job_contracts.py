@@ -36,6 +36,7 @@ ff_config/ff_root — never through job payloads.
 
 from __future__ import annotations
 
+from decimal import Decimal
 import re
 from typing import Any
 
@@ -47,7 +48,7 @@ from filing_fetch.domain.job_spend import (
     cost_for_pending,
 )
 from filing_fetch.domain.filing_protocol import FILING_V2_REQUEST_SCHEMA_VERSION
-from filing_fetch.domain.filing_request import current_filing_request, validate_request
+from filing_fetch.domain.filing_request import validate_request
 from ff_statement_usecase import validate_request as validate_statements_request
 from transcript_companion import validate_standalone_transcript_request
 from ff_pathless_payload import contains_physical_field as _contains_physical_field
@@ -77,16 +78,13 @@ _MAX_TEXT = 256
 _IDEMPOTENCY_KEY_RE = re.compile(r"[A-Za-z0-9._:~/-]{1,256}")
 _OWNER_JOB_ID_RE = re.compile(r"ffjob-[0-9a-f]{12}")
 
-_SUBMIT_BODY_FIELDS = frozenset({"schema_version", "command_id", "kind", "idempotency_key", "request"})
 # FF-1: the optional "candidates" key rides only disambiguation errors
-# (ambiguous/identity_error/not_found) and stays absent otherwise, so old
-# stored records keep their exact byte shape. A stored error is valid only
-# as the exact six-key legacy shape or the exact seven-key candidates
-# shape; a partial subset is invalid (review F1: no残缺 shapes).
+# (ambiguous/identity_error/not_found). FF-G05: a stored record read back for
+# ``ff-job get`` is a historical fact, so its blocks are read as required
+# subsets and any field a later owner added is preserved rather than fatal.
 _ERROR_BASE_FIELDS = frozenset(
     {"code", "message", "owner", "retryable", "next_actions", "correlation_id"}
 )
-_ERROR_FIELDS = _ERROR_BASE_FIELDS | {"candidates"}
 _RESULT_KIND_FIELDS = {
     "filing.acquire": frozenset(
         {"kind", "status", "resolution_outcome", "download_events", "source_ref", "gap_hash",
@@ -161,9 +159,8 @@ def validate_submit_body(payload: Any) -> dict[str, Any]:
     """
     if not isinstance(payload, dict):
         raise FFJobError("submit body must be a JSON object", code="request_error")
-    unknown = set(payload) - _SUBMIT_BODY_FIELDS
-    if unknown:
-        raise FFJobError(f"unknown submit field(s): {', '.join(sorted(unknown))}", code="request_error")
+    # FF-G04: the submission envelope reads the fields it needs; a caller
+    # extension field is not a reason to refuse the whole submission.
     if payload.get("schema_version") != FF_JOB_SCHEMA_VERSION:
         raise FFJobError(f"schema_version must be {FF_JOB_SCHEMA_VERSION}", code="request_error")
     command_id = _job_required_text(payload.get("command_id"), "command_id")
@@ -174,6 +171,12 @@ def validate_submit_body(payload: Any) -> dict[str, Any]:
     request = payload.get("request")
     if not isinstance(request, dict):
         raise FFJobError("request must be a JSON object", code="request_error")
+    # FF-G04 tolerates caller extension fields, but COMMON-01 still holds: a
+    # business request never carries a storage location. The durable record is
+    # not a place to smuggle one, and the check is by field name only so an
+    # ordinary extension value is unaffected.
+    if _contains_physical_field(request):
+        raise FFJobError("request leaked a physical location", code="request_error")
     if kind == "filing.acquire":
         if request.get("schema_version") != FILING_V2_REQUEST_SCHEMA_VERSION:
             raise FFJobError(
@@ -181,7 +184,6 @@ def validate_submit_body(payload: Any) -> dict[str, Any]:
                 f"(schema_version {FILING_V2_REQUEST_SCHEMA_VERSION})",
                 code="request_error",
             )
-        request = current_filing_request(request)
         try:
             validate_request(request)
         except FilingFetchError as exc:
@@ -207,15 +209,28 @@ def validate_submit_body(payload: Any) -> dict[str, Any]:
 
 
 def _validate_statements_fee_ceiling(request: dict[str, Any]) -> None:
-    """G-m8-FF-01: fetching statements jobs obey the same <=2dp fee string."""
+    """G-m8-FF-01: fetching statements jobs declare a real decimal ceiling.
+
+    FF-G04: the ceiling is any non-negative decimal string, so a sub-cent
+    provider price ("0.005") is expressible instead of being rounded away.
+    """
     intent = request.get("intent", "fetch_if_missing")
     limits = request.get("acquisition_limits")
     if intent == "reuse_only" or not isinstance(limits, dict):
         return
     cost = limits.get("max_cost_usd")
-    if not isinstance(cost, str) or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?", cost):
+    if not isinstance(cost, str):
         raise FFJobError(
-            "acquisition_limits.max_cost_usd must be a decimal string with at most 2 decimals",
+            "acquisition_limits.max_cost_usd must be a decimal string",
+            code="request_error",
+        )
+    try:
+        amount = Decimal(cost)
+    except (ArithmeticError, ValueError):
+        amount = None
+    if amount is None or not amount.is_finite() or amount < 0:
+        raise FFJobError(
+            "acquisition_limits.max_cost_usd must be a non-negative decimal string",
             code="request_error",
         )
 
@@ -279,13 +294,56 @@ def _legacy_unaccounted_provider(record: dict[str, Any]) -> bool:
             and evidence.get("contract") != FILING_SPEND_CONTRACT and confirmed_no_provider_spend(evidence))
 
 
+def _declared_fee_ceilings(record: dict[str, Any]) -> list[Decimal]:
+    """Every fee ceiling the recorded request itself declares.
+
+    FF-G07 uses this to separate a free source from a paid one. A ceiling that
+    cannot be read contributes nothing: an unreadable ceiling is never evidence
+    that re-running is free.
+    """
+    request = record.get("request")
+    if not isinstance(request, dict):
+        return []
+    blocks = [request.get("acquisition_limits")]
+    companion = request.get("companion_transcript")
+    if isinstance(companion, dict):
+        blocks.append(companion.get("acquisition_limits"))
+    ceilings: list[Decimal] = []
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        cost = block.get("max_cost_usd")
+        if not isinstance(cost, str):
+            continue
+        try:
+            amount = Decimal(cost)
+        except (ArithmeticError, ValueError):
+            continue
+        if amount.is_finite():
+            ceilings.append(amount)
+    return ceilings
+
+
+def declared_free_source(record: dict[str, Any]) -> bool:
+    """True when every ceiling the job declared is exactly zero.
+
+    FF-G07: a free source cannot have spent money, so the unknown-fee guard
+    that protects a paid re-dispatch has nothing to protect. A paid ceiling
+    (>0) or no declared ceiling at all keeps that guard (FF-G09).
+    """
+    ceilings = _declared_fee_ceilings(record)
+    return bool(ceilings) and all(ceiling == 0 for ceiling in ceilings)
+
+
 def retry_eligible(record: dict[str, Any]) -> bool:
     """True when re-running the job cannot double-spend.
 
     A queued cancellation before an attempt can be retried. Once an attempt
-    exists, only its complete zero-spend evidence authorizes another run.
+    exists, a declared free source may be retried directly; otherwise only the
+    attempt's complete zero-spend evidence authorizes another run.
     """
     return (record.get("attempts", 0) == 0
+            or declared_free_source(record)
             or (not _legacy_unaccounted_provider(record)
                 and confirmed_no_provider_spend(record.get("spend_evidence") or {})))
 
@@ -313,7 +371,7 @@ def project_job_cost(record: dict[str, Any]) -> tuple[dict[str, Any] | None, str
     """Return the cost of this attempt after applying the native legacy rules."""
     cost = record.get("cost")
     state = record.get("cost_state")
-    if cost is not None and set(cost) != COST_FIELDS:
+    if cost is not None and not COST_FIELDS <= set(cost):
         raise FFJobError("stored cost shape is invalid", code="fatal")
     if record.get("attempts", 0) > 0:
         evidence = record.get("spend_evidence") or {}
@@ -366,10 +424,10 @@ def build_job_view(record: dict[str, Any], *, fresh_actions: list[str] | None = 
     view["cost"], view["cost_state"] = project_job_cost(record)
     error = view.get("error")
     if error is not None:
-        # FF-1: a stored error is valid only as the exact six-key legacy
-        # shape or the exact seven-key candidates shape; partial subsets and
-        # unknown keys are invalid (review F1).
-        if set(error) not in (_ERROR_BASE_FIELDS, _ERROR_FIELDS):
+        # FF-1: a stored error carries at least its required block. FF-G05: it
+        # is a historical fact, so an extension field a later owner added is
+        # preserved instead of turning this read into ``fatal``.
+        if not _ERROR_BASE_FIELDS <= set(error):
             raise FFJobError("stored error shape is invalid", code="fatal")
         # The error block rides the view like any other projection, so it
         # inherits the same physical-location guard (candidates included).
@@ -458,6 +516,7 @@ __all__ = [
     "build_job_view",
     "build_result_view",
     "cost_for_pending",
+    "declared_free_source",
     "error_view_from_exception",
     "job_intent",
     "project_job_cost",

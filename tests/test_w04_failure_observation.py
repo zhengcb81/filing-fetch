@@ -54,7 +54,8 @@ CASES = [
      "acquisition_limits_invalid", "acquisition_limits.max_cost_usd"),
     (request(filing_intent="fetch_if_missing", acquisition_limits={}),
      "acquisition_limits_invalid", "acquisition_limits"),
-    (request(acquisition_limits=limits()), "acquisition_limits_invalid", "acquisition_limits"),
+    # FF-G04: reuse_only may carry limits, but a malformed block is still an error.
+    (request(acquisition_limits={}), "acquisition_limits_invalid", "acquisition_limits"),
 ]
 
 

@@ -10,7 +10,7 @@ from typing import Any
 
 from ff_errors import FilingFetchError
 
-_REF_KEYS = frozenset(
+_REF_REQUIRED_KEYS = frozenset(
     {
         "schema_version",
         "document_id",
@@ -23,7 +23,10 @@ _REF_KEYS = frozenset(
 
 
 def _ref_shape(value: object) -> dict[str, Any]:
-    if not isinstance(value, dict) or set(value) != _REF_KEYS:
+    # FF-G05: this is the one tolerant reader of a SourceRef. Every field this
+    # consumer interprets must be present; a field the owner added later is
+    # carried, not rejected, so a stored reference stays readable.
+    if not isinstance(value, dict) or not _REF_REQUIRED_KEYS <= set(value):
         raise FilingFetchError("v2 SourceRef shape is invalid", code="upstream_error")
     if value.get("schema_version") != "2.0":
         raise FilingFetchError("v2 SourceRef version is unsupported", code="upstream_error")

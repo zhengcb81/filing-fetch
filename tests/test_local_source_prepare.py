@@ -114,3 +114,28 @@ def test_invalid_prepare_receipt_does_not_become_a_candidate(tmp_path, change):
                                        company_wiki_root=_wiki(tmp_path), source_ref_v2=True)
     assert caught.value.code == "upstream_error"
     assert len(run.call_args_list) == 3
+
+
+def test_local_preparation_caps_are_configurable(tmp_path, monkeypatch):
+    """FF-G05: the intake ceilings are operator defaults, not business rules."""
+    monkeypatch.setenv("FF_LOCAL_PREPARE_MAX_CANDIDATES", "512")
+    monkeypatch.setenv("FF_LOCAL_PREPARE_MAX_BYTES", str(512 * 1024 * 1024))
+    responses = [_identity(), _query("not_found"), _prepared(), _query()]
+    with patch("filing_fetch.adapters.transport._run_bounded_json",
+               side_effect=bounded_side_effect([_completed(r) for r in responses])) as run:
+        fetch_filing.resolve_filing(request=_reuse_request(), company_wiki_root=_wiki(tmp_path),
+                                    source_ref_v2=True)
+    limits = json.loads(run.call_args_list[2].kwargs["input_bytes"])["limits"]
+    assert limits["max_candidates"] == 512
+    assert limits["max_bytes"] == 512 * 1024 * 1024
+
+
+def test_a_prepare_receipt_with_an_added_field_still_prepares(tmp_path):
+    """FF-G05: a producer extension field is tolerated, not fatal."""
+    responses = [_identity(), _query("not_found"),
+                 _prepared(producer_note={"kept": True}), _query()]
+    with patch("filing_fetch.adapters.transport._run_bounded_json",
+               side_effect=bounded_side_effect([_completed(r) for r in responses])):
+        result = fetch_filing.resolve_filing(request=_reuse_request(),
+                                            company_wiki_root=_wiki(tmp_path), source_ref_v2=True)
+    assert result["source_ref"] == _ref()

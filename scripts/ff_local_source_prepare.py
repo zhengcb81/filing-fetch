@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import json
+import os
 import time
 from typing import Any
 
@@ -18,10 +19,34 @@ _RESULT_FIELDS = frozenset({
     "schema_version", "status", "reason", "source_ref", "blocks_download",
     "operations", "diagnostics", "download_events",
 })
+# FF-G05: these are representation defaults, not business rules. An operator
+# whose local library legitimately needs a wider intake raises them through the
+# environment instead of editing this consumer.
+_DEFAULT_MAX_CANDIDATES = 64
+_DEFAULT_MAX_BYTES = 128 * 1024 * 1024
+
+
+def _configured(name: str, default: int) -> int:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def _limits(remaining: float) -> dict[str, Any]:
+    return {
+        "max_candidates": _configured("FF_LOCAL_PREPARE_MAX_CANDIDATES", _DEFAULT_MAX_CANDIDATES),
+        "max_bytes": _configured("FF_LOCAL_PREPARE_MAX_BYTES", _DEFAULT_MAX_BYTES),
+        "timeout_seconds": min(remaining, 600),
+    }
 
 
 def _validated(payload: Any, physical_fields: Callable[[object], bool], *, limits: dict) -> bool:
-    if (not isinstance(payload, dict) or set(payload) != _RESULT_FIELDS
+    if (not isinstance(payload, dict) or not _RESULT_FIELDS <= set(payload)
             or payload.get("schema_version") != "local-source-prepare/1"
             or type(payload.get("download_events")) is not int or payload["download_events"] != 0
             or type(payload.get("blocks_download")) is not bool
@@ -63,8 +88,7 @@ def prepare_existing_local_source(
     request: dict[str, Any] = {
         "schema_version": "local-source-prepare-request/1",
         "source_request": source_request,
-        "limits": {"max_candidates": 64, "max_bytes": 128 * 1024 * 1024,
-                   "timeout_seconds": min(remaining, 600)},
+        "limits": _limits(remaining),
     }
     command = [*command_for(root, "local_prepare"), "--request", "-"]
     environment = connection_environment(root)

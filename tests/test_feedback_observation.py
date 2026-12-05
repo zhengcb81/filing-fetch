@@ -470,8 +470,9 @@ def test_companion_fee_is_a_separate_unknown_scope(tmp_path):
     assert "provider-start" not in {row["check_id"] for row in rows}
 
     operations = harness.operations()
+    # FF-G01: the CWP import is the last owner read; no second ``open``.
     assert operations == [
-        "catalog", "catalog", "query", "et_tool", "transcript_import", "open",
+        "catalog", "catalog", "query", "et_tool", "transcript_import",
     ]
     assert sum(1 for item in operations if item == "et_tool") == 1
 
