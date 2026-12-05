@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
 
 from fixture_builder import (  # noqa: E402
     ScratchEnvironment, Identity,
@@ -18,6 +17,24 @@ from fixture_builder import (  # noqa: E402
 from runtime import Deadline, run_process, synthetic_env  # noqa: E402
 from report import sha256_file  # noqa: E402
 from measurement import PhaseTimer  # noqa: E402
+
+_SPEC_RESOLVERS: list[Callable[[str], Any]] = []
+
+
+def register_spec_resolver(resolver: Callable[[str], Any]) -> None:
+    """Register a case-spec lookup hook without introducing a module import cycle."""
+    if resolver not in _SPEC_RESOLVERS:
+        _SPEC_RESOLVERS.append(resolver)
+
+
+def resolve_registered_spec(case_id: str) -> Any:
+    for resolver in _SPEC_RESOLVERS:
+        spec = resolver(case_id)
+        if spec is not None:
+            return spec
+    if not _SPEC_RESOLVERS:
+        return importlib.import_module("case_registry").resolve_spec(case_id)
+    return None
 
 SENTINEL_NAME = ".w06_matrix_sentinel"
 SENTINEL_CONTENT = b"w06-matrix-sentinel-do-not-modify\n"
@@ -260,8 +277,7 @@ class Context:
         state_path = self.env.proxy_state / "state.json"
         state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
         calls = Path(state["calls_file"]) if state.get("calls_file") else None
-        from case_specs import get_spec
-        spec = getattr(self, "active_case_spec", None) or get_spec(case_id)
+        spec = getattr(self, "active_case_spec", None) or resolve_registered_spec(case_id)
         index = len(self.traces.get(case_id, []))
         if spec is None or spec.id != case_id:
             raise ValueError("unknown or mismatched active case id")

@@ -2,7 +2,7 @@
 from __future__ import annotations
 import json
 from report import CaseResult
-from fixture_builder import US, CN
+from fixture_builder import US, CN, make_valid_pdf
 from matrix_context import _mk_filing_request, _companion
 from matrix_outcome import source_ref
 
@@ -113,7 +113,6 @@ def filing_negative(ctx, scenario, cid):
 
 def case_unverified_sidecar(ctx):
     cid = "incomplete_sidecar_metadata_gap"
-    from fixture_builder import make_valid_pdf
     original = ctx.env.seed_original(CN, document_kind="annual_report", fiscal_year=2032, fiscal_period="FY", form_type=None,
                           published_date="2033-03-14", content=make_valid_pdf("Synthetic CATL 300750 annual 2032"),
                           mime_type="application/pdf", filename_hint="unverified_catl_2032")

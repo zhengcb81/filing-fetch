@@ -8,7 +8,9 @@ identity database is introduced. Fixed company inputs are synthetic fixtures.
 from dataclasses import dataclass, field
 import importlib
 import json
+from extended_cases import transcript_negative
 from fixture_builder import CN, HK, US
+from matrix_context import register_spec_resolver
 from matrix_outcome import Outcome, count, filing_reused, source_ref
 
 AUTHORITY_VERSION = "w06-cases/1"
@@ -585,8 +587,6 @@ def _build():
 
 
 def _negative_transcript(ctx, scenario, cid, reasons, year, quarter, max_bytes, seconds):
-    from extended_cases import transcript_negative
-
     return transcript_negative(
         ctx,
         scenario,
@@ -850,3 +850,4 @@ _METADATA = {
     },
 }
 _SPECS = _build()
+register_spec_resolver(get_spec)

@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
     except Exception as exc:
         cli_failure("refresh-" + args.command, "fatal", exc, jobs_dir=args.jobs_dir, diagnostics=diagnostics)
         raise
-    print(json.dumps(result, ensure_ascii=False))
+    sys.stdout.write(json.dumps(result, ensure_ascii=False) + "\n")
     return code
 
 

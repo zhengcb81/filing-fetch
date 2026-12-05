@@ -97,7 +97,7 @@ def test_offline_scope_is_directory_discovery_and_local_smoke_is_fixed():
     policy = json.loads((ROOT / "tools/ci_test_policy.json").read_text(encoding="utf-8"))
     for platform in ("linux", "windows"):
         expected = policy["platforms"][platform]
-        assert expected["roots"] == ["tests", "tools/anti_trick_gate_spec/tests"]
+        assert expected["roots"] == ["tests"]
         assert runner.offline_selection(platform) == [*expected["roots"], "-m", expected["markexpr"]]
     assert all("::" in item for item in runner.LOCAL_SMOKE_TESTS)
 
@@ -138,7 +138,7 @@ def test_failure_keeps_full_node_output_exit_code_and_cleans_scratch(
     assert runner.run_tests() == 7
     assert len(calls) == 1
     assert "-rs" in calls[0]
-    assert calls[0][4:6] == ["tests", "tools/anti_trick_gate_spec/tests"]
+    assert calls[0][4:5] == ["tests"]
     assert scratch and all(not path.exists() for path in scratch)
     output = capsys.readouterr()
     assert "first_failure_node" in output.out

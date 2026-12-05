@@ -17,6 +17,8 @@ import json
 
 from case_specs import CaseSpec, _companion, _fixture, _request, _run
 from fixture_builder import CN, HK
+from matrix_context import register_spec_resolver
+from matrix_outcome import source_ref
 
 AUTHORITY_VERSION = "w20-supplemental/1"
 SUITE = "w20-supplemental"
@@ -334,8 +336,6 @@ def _reason_in(t, reasons):
 
 def w20_assertion_errors(spec, case):
     """Re-evaluate the fixed W20 business meaning from bound run evidence."""
-    from matrix_outcome import source_ref
-
     runs = _runs(case)
     if len(runs) != len(spec.runs):
         return ["required attempt count is not observed"]
@@ -550,3 +550,6 @@ def w20_assertion_errors(spec, case):
     else:
         return ["case handler has no fixed business assertions"]
     return errors
+
+
+register_spec_resolver(get_w20_spec)

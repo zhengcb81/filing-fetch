@@ -6,6 +6,7 @@ import argparse
 import csv
 from datetime import datetime, timedelta, timezone
 import json
+import logging
 import math
 import os
 from pathlib import Path
@@ -21,6 +22,9 @@ from ff_process_transport import ChildFailed, ChildTimeout, run_bounded
 from ff_refresh_policy import utc_text
 from ff_refresh_store import RefreshStore
 from ff_runtime_feedback import OwnerArgumentParser, cli_exit, cli_failure, observed_cli
+from ff_runtime_log import redact_text
+
+_LOGGER = logging.getLogger("filing_fetch.scheduled_windows")
 
 
 ENTRY = Path(__file__).with_name("ff_scheduled_refresh.py")
@@ -40,9 +44,19 @@ def _node(parent, name, text=None, **attributes):
 
 def _identity() -> tuple[str, str]:
     result = subprocess.run(
-        ["whoami.exe", "/user", "/fo", "csv", "/nh"], capture_output=True, check=True,
+        ["whoami.exe", "/user", "/fo", "csv", "/nh"], capture_output=True, check=False,
         encoding="mbcs", timeout=8, creationflags=subprocess.CREATE_NO_WINDOW,
     )
+    if result.returncode != 0:
+        if result.stderr:
+            _LOGGER.debug(
+                "whoami failed (%s): %s",
+                result.returncode,
+                redact_text(result.stderr.strip()),
+            )
+        raise subprocess.CalledProcessError(
+            result.returncode, result.args, output=result.stdout, stderr=result.stderr,
+        )
     name, sid = next(csv.reader(result.stdout.splitlines()))
     if not sid.startswith("S-"):
         raise ValueError("Windows user SID is unavailable")
@@ -85,6 +99,12 @@ def _query_task(task_name: str) -> xml.Element | None:
         capture_output=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW,
     )
     if result.returncode != 0:
+        if result.stderr:
+            _LOGGER.debug(
+                "schtasks query failed (%s): %s",
+                result.returncode,
+                redact_text(result.stderr.decode("oem", errors="replace").strip()),
+            )
         return None
     try:
         return xml.fromstring(result.stdout)
@@ -219,7 +239,7 @@ def _run_action(parser, args, *, diagnostics=None):
         parser.error("task name must be a single Windows task name")
     if args.action == "preview":
         definition = _task_xml(parser, args, sid, task_name)
-        print(json.dumps({"action": "preview", "task_name": task_name, "definition": definition}))
+        sys.stdout.write(json.dumps({"action": "preview", "task_name": task_name, "definition": definition}) + "\n")
         return 0
     existing = _query_task(task_name)
     if existing is not None and not _registered_task(existing, task_name, name, sid):
@@ -252,7 +272,7 @@ def _run_action(parser, args, *, diagnostics=None):
     receipt = {"registered": args.action == "install", "task_name": task_name,
                "observed_at": utc_text(datetime.now(timezone.utc))}
     RefreshStore(args.jobs_dir).record_host(receipt)
-    print(json.dumps(receipt))
+    sys.stdout.write(json.dumps(receipt) + "\n")
     return 0
 
 

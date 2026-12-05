@@ -43,6 +43,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Iterable, Sequence
 
+from case_registry import resolve_spec
+
 # Static fallback for a case the caller supplied no measurement for. Chosen at
 # the cheap single-run local-hit order of magnitude so an unknown case can never
 # dominate the schedule.
@@ -81,8 +83,6 @@ def static_cost(entries: Sequence[tuple[int, tuple[str, Any]]],
     ``actual.elapsed_seconds`` from an earlier run). Return ``None`` from it for
     cases without a measurement and the frozen static estimate is used instead.
     """
-    from case_registry import resolve_spec
-
     model: dict[str, float] = {}
     for _pos, (cid, _runner) in entries:
         if cost_of is not None:

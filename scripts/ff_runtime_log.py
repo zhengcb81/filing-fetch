@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import builtins
 from datetime import UTC, datetime
+import errno
 from io import BytesIO
 import hashlib
 import json
@@ -13,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 
 from ff_persistence import acquire_file_lock, owner_io_path, separate_partial_line
 from ff_redaction import redact_diagnostic as redact_diagnostic, redact_text as redact_text
@@ -20,7 +22,14 @@ from ff_redaction import redact_diagnostic as redact_diagnostic, redact_text as 
 
 RUNTIME_LOG_NAME = "runtime-errors.jsonl"
 _MAX_LOG_BYTES = 2 * 1024 * 1024
+_DEFAULT_BACKUP_COUNT = 5
+_LOCK_TIMEOUT_SECONDS = 15.0
+_ROLLOVER_RETRY_ATTEMPTS = 4
+_ROLLOVER_RETRY_BASE_SECONDS = 0.015
+_TRANSIENT_WINERRORS = frozenset({5, 32, 33})
+_TRANSIENT_POSIX_ERRNOS = frozenset({errno.EAGAIN, errno.EACCES})
 _LABEL = re.compile(r"[A-Za-z0-9_.:/-]+")
+_LOGGER = logging.getLogger("filing_fetch.runtime_log")
 
 
 def safe_identity(value: str) -> str:
@@ -163,38 +172,148 @@ def _fields(item: dict, keys: tuple[str, ...]) -> dict[str, str]:
     return {key: _label(value) for key in keys if isinstance(value := item.get(key), str)}
 
 
+def _is_transient_lock_error(exc: OSError) -> bool:
+    """Identify transient file-sharing or lock contention errors during rollover."""
+    if sys.platform == "win32":
+        return getattr(exc, "winerror", None) in _TRANSIENT_WINERRORS
+    return exc.errno in _TRANSIENT_POSIX_ERRNOS
+
+
+def _replace_with_retry(src: str, dst: str) -> bool:
+    """Atomically replace src -> dst; defer only on transient lock errors."""
+    for attempt in range(_ROLLOVER_RETRY_ATTEMPTS):
+        try:
+            os.replace(src, dst)
+            return True
+        except OSError as exc:
+            if not _is_transient_lock_error(exc):
+                raise
+            if attempt + 1 < _ROLLOVER_RETRY_ATTEMPTS:
+                time.sleep(_ROLLOVER_RETRY_BASE_SECONDS * (attempt + 1))
+    return False
+
+
 class _OwnerLogHandler(RotatingFileHandler):
     failure: OSError | None = None
+    rollover_deferred: bool = False
 
     def handleError(self, record: logging.LogRecord) -> None:
         # Never send a traceback or its record arguments to the host.
         raised = sys.exc_info()[1]
         self.failure = raised if isinstance(raised, OSError) else OSError("diagnostic write failed")
 
+    def flush(self) -> None:
+        self.acquire()
+        try:
+            if self.stream is not None and hasattr(self.stream, "flush"):
+                self.stream.flush()
+                try:
+                    fileno = self.stream.fileno()
+                except (OSError, ValueError, AttributeError):
+                    fileno = None
+                if fileno is not None:
+                    os.fsync(fileno)
+        finally:
+            self.release()
+
     def doRollover(self) -> None:
         if self.stream is not None:
             self.stream.close()
             self.stream = None  # type: ignore[assignment]  # FileHandler uses None to reopen lazily.
-        # One replace preserves both existing files when a Windows reader
-        # prevents rollover. The caller can try another journal destination.
-        os.replace(self.baseFilename, self.baseFilename + ".1")
+        if self.backupCount <= 0:
+            return
+        for index in range(self.backupCount - 1, 0, -1):
+            source = self.rotation_filename(f"{self.baseFilename}.{index}")
+            dest = self.rotation_filename(f"{self.baseFilename}.{index + 1}")
+            if os.path.exists(source):
+                if not _replace_with_retry(source, dest):
+                    self.rollover_deferred = True
+                    return
+        dest = self.rotation_filename(f"{self.baseFilename}.1")
+        if os.path.exists(self.baseFilename):
+            if not _replace_with_retry(self.baseFilename, dest):
+                # Transient shared-read lock: defer rollover so FileHandler.emit()
+                # safely appends and fsyncs the current event without loss.
+                self.rollover_deferred = True
+                return
+        self.rollover_deferred = False
 
 
-def append_locked_log(path: Path, event: dict) -> None:
-    """Append a safe JSON object or report the owner-local I/O failure."""
+def append_locked_log(
+    path: Path,
+    event: dict,
+    *,
+    max_bytes: int = _MAX_LOG_BYTES,
+    backup_count: int = _DEFAULT_BACKUP_COUNT,
+    lock_timeout_seconds: float = _LOCK_TIMEOUT_SECONDS,
+) -> None:
+    """Append a safe JSON object with fsync durability or raise permanent I/O failure."""
     payload = json.dumps(redact_diagnostic(event), ensure_ascii=True, separators=(",", ":"))
     path = owner_io_path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with acquire_file_lock(path.with_suffix(".lock"), timeout_seconds=0.7):
+    with acquire_file_lock(path.with_suffix(".lock"), timeout_seconds=lock_timeout_seconds):
         with path.open("ab+") as existing:
             separate_partial_line(existing)
-        handler = _OwnerLogHandler(path, maxBytes=_MAX_LOG_BYTES, backupCount=1, encoding="utf-8", delay=True)
+        handler = _OwnerLogHandler(
+            path,
+            maxBytes=max_bytes,
+            backupCount=backup_count,
+            encoding="utf-8",
+            delay=True,
+        )
         try:
             handler.handle(logging.makeLogRecord({"msg": payload, "levelno": logging.WARNING}))
         finally:
             handler.close()
         if handler.failure is not None:
             raise handler.failure
+
+
+class RuntimeLogWriter:
+    """Durable JSONL log writer with deferred rollover and deduplicated permanent-fault warnings."""
+
+    def __init__(
+        self,
+        path: Path,
+        *,
+        max_bytes: int = _MAX_LOG_BYTES,
+        backup_count: int = _DEFAULT_BACKUP_COUNT,
+        lock_timeout_seconds: float = _LOCK_TIMEOUT_SECONDS,
+    ) -> None:
+        self.path = Path(path)
+        self.max_bytes = max_bytes
+        self.backup_count = backup_count
+        self.lock_timeout_seconds = lock_timeout_seconds
+        self._warned_errors: set[tuple[str, int | None, int | None]] = set()
+
+    def _warn_once(self, error: OSError) -> None:
+        key = (type(error).__name__, getattr(error, "errno", None), getattr(error, "winerror", None))
+        if key in self._warned_errors:
+            return
+        self._warned_errors.add(key)
+        stream = sys.stderr
+        if stream is None:
+            return
+        try:
+            stream.write(f"warning: filing-fetch runtime log unavailable ({type(error).__name__})\n")
+            stream.flush()
+        except (OSError, ValueError, TypeError, RuntimeError, AttributeError):
+            return
+
+    def write(self, event: dict) -> bool:
+        try:
+            append_locked_log(
+                self.path,
+                event,
+                max_bytes=self.max_bytes,
+                backup_count=self.backup_count,
+                lock_timeout_seconds=self.lock_timeout_seconds,
+            )
+        except OSError as error:
+            self._warn_once(error)
+            return False
+        self._warned_errors.clear()
+        return True
 
 
 def execution_view(value: object) -> dict:
@@ -250,4 +369,5 @@ def append_runtime_issue(
         return failure
     except Exception as error:
         # A projection problem cannot change the owner result.
+        _LOGGER.debug("runtime issue projection failed: %s", type(error).__name__, exc_info=True)
         return error

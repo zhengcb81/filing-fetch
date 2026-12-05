@@ -26,15 +26,26 @@ oracle only judges the recorded vectors.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
-from pathlib import Path
 import hashlib
+import importlib.util
 import json
-from matrix_outcome import count, source_ref
-from source_proofs import PROOF_SCHEMA, proves_reference
+import logging
+from pathlib import Path
+import site
+from typing import Any
+
 from case_specs import audit_coverage, get_spec
 from case_specs import case_specs as _base_case_specs
-from w20_case_specs import w20_case_specs as _supplemental_case_specs
+from matrix_outcome import count, source_ref
+from source_proofs import PROOF_SCHEMA, proves_reference
+from w20_case_specs import get_w20_spec, w20_case_specs as _supplemental_case_specs
+
+_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+if importlib.util.find_spec("ff_redaction") is None and _SCRIPTS.is_dir():
+    site.addsitedir(str(_SCRIPTS))
+from ff_redaction import redact_text  # noqa: E402
+
+_LOGGER = logging.getLogger("filing_fetch.offline_matrix.oracle")
 
 
 @dataclass
@@ -166,7 +177,6 @@ def audit(report: dict[str, Any], *, evidence_root: str | Path | None = None) ->
         case_id = case.get("id")
         spec = get_spec(case_id)
         if spec is None:
-            from w20_case_specs import get_w20_spec
             spec = get_w20_spec(case_id)
         if spec is None:
             findings.append(
@@ -326,7 +336,6 @@ def _bound_evidence(report: dict, evidence_root: str | Path | None = None) -> li
         runs = (case.get("actual") or {}).get("runs") or []
         spec = get_spec(cid)
         if spec is None:
-            from w20_case_specs import get_w20_spec
             spec = get_w20_spec(cid)
         if spec and case.get("result") == "PASS" and len(runs) != len(spec.runs):
             findings.append(
@@ -355,8 +364,13 @@ def _bound_evidence(report: dict, evidence_root: str | Path | None = None) -> li
                 if response != run["response"]:
                     raise ValueError("response self-claim differs from bound bytes")
             except Exception as exc:
+                _LOGGER.debug("invalid bound evidence for %s: %s", cid, type(exc).__name__, exc_info=True)
                 findings.append(
-                    Finding("invalid_bound_evidence", cid, f"{type(exc).__name__}: {exc}")
+                    Finding(
+                        "invalid_bound_evidence",
+                        cid,
+                        redact_text(f"{type(exc).__name__}: {exc}"),
+                    )
                 )
                 continue
             if spec:
@@ -378,9 +392,12 @@ def _bound_evidence(report: dict, evidence_root: str | Path | None = None) -> li
                         ):
                             findings.append(Finding("case_fixture_mismatch", cid, detail))
                     except Exception as exc:
+                        _LOGGER.debug("missing case fixture evidence for %s: %s", cid, type(exc).__name__, exc_info=True)
                         findings.append(
                             Finding(
-                                "missing_case_fixture_evidence", cid, f"{type(exc).__name__}: {exc}"
+                                "missing_case_fixture_evidence",
+                                cid,
+                                redact_text(f"{type(exc).__name__}: {exc}"),
                             )
                         )
                 elif index < len(spec.runs) and "fixture_ref" in run:
@@ -398,7 +415,10 @@ def _bound_evidence(report: dict, evidence_root: str | Path | None = None) -> li
                         ):
                             findings.append(Finding("case_fixture_mismatch", cid, detail))
                     except Exception as exc:
-                        findings.append(Finding("invalid_bound_evidence", cid, f"fixture: {exc}"))
+                        _LOGGER.debug("invalid fixture evidence for %s: %s", cid, type(exc).__name__, exc_info=True)
+                        findings.append(
+                            Finding("invalid_bound_evidence", cid, redact_text(f"fixture: {exc}"))
+                        )
             if run.get("et_fixture_requests", 0) > 0:
                 for receipt_kind in ("result", "usage"):
                     key = f"et_{receipt_kind}_receipt"
@@ -420,8 +440,15 @@ def _bound_evidence(report: dict, evidence_root: str | Path | None = None) -> li
                         ):
                             raise ValueError("ET receipt bytes changed")
                     except Exception as exc:
+                        _LOGGER.debug(
+                            "missing ET %s receipt for %s: %s",
+                            receipt_kind,
+                            cid,
+                            type(exc).__name__,
+                            exc_info=True,
+                        )
                         findings.append(
-                            Finding("missing_bound_evidence", cid, f"ET {receipt_kind}: {exc}")
+                            Finding("missing_bound_evidence", cid, redact_text(f"ET {receipt_kind}: {exc}"))
                         )
             for kind in ("filing", "transcript"):
                 row = response.get(kind) or {}

@@ -9,6 +9,7 @@ failures onto the frozen v1/v2 response envelopes and exit codes
 from __future__ import annotations
 
 import json
+import logging
 import math
 import sys
 from pathlib import Path
@@ -20,7 +21,12 @@ from ff_errors import FilingFetchError
 from ff_request_diagnostic_contract import validated_request_diagnostic
 from ff_request_context import RequestContext
 from ff_run_input import read_request_bytes
-from ff_runtime_feedback import OwnerArgumentParser, cli_failure, observed_cli
+from ff_runtime_feedback import (
+    OwnerArgumentParser,
+    cli_failure,
+    observed_cli,
+    warn_diagnostic_unavailable,
+)
 from ff_runtime_log import redact_text
 from ff_v2_envelope import error_envelope
 from filing_fetch.composition import complete_filing_v2, resolve_prepared_filing
@@ -29,6 +35,8 @@ from filing_fetch.domain.filing_protocol import (
     FILING_V2_REQUEST_SCHEMA_VERSION,
 )
 from filing_fetch.usecases.resolve import prepare_filing_execution
+
+_LOGGER = logging.getLogger("filing_fetch.cli.short_filing")
 
 
 @observed_cli("short-filing", version=SHORT.fingerprint)
@@ -128,7 +136,8 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         # here must never change the business path.
         try:
             observation = ff_short_feedback.begin_observation(jobs_dir=args.jobs_dir, diagnostics=diagnostics)
-        except Exception:  # noqa: BLE001 - the sidecar is never business-critical
+        except Exception as exc:  # noqa: BLE001 - the sidecar is never business-critical
+            warn_diagnostic_unavailable("short observation", exc, diagnostics=diagnostics)
             observation = None
         parsed: Any = None
         try:
@@ -245,6 +254,9 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
             error_response["downloads"] = stats["downloads"]
         return emit(error_response, 2, exc)
     except Exception as exc:
+        _LOGGER.debug("short-filing fatal error: %s", type(exc).__name__, exc_info=True)
+        if observation is None:
+            cli_failure("short-filing", "fatal", exc, jobs_dir=args.jobs_dir, diagnostics=diagnostics)
         if v2_response:
             output = error_envelope(
                 "fatal",

@@ -62,7 +62,7 @@ jobs:
         with:
           persist-credentials: false
           repository: zhengcb81/company-wiki
-          ref: 1a62edf1d0d89567a5a552709d7027880ea3b857
+          ref: 4da34cdbf9c26b639b5a7f6e3882656931142f60
           path: .s6-cwp
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -168,7 +168,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: zhengcb81/company-wiki
-          ref: 1a62edf1d0d89567a5a552709d7027880ea3b857
+          ref: 4da34cdbf9c26b639b5a7f6e3882656931142f60
           path: .s6-cwp
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -209,11 +209,14 @@ jobs:
         if: matrix.platform == 'linux' && matrix.shard == 0
         run: |
           python -m pip install "ruff==0.15.18" "mypy==1.19.0"
+          python -m tools.anti_trick_gate_spec verify-manifest --spec-dir tools/anti_trick_gate_spec --expected-version 2.0.0
           ruff check scripts tests tools e2e
           python -m compileall -q scripts tests tools e2e
           python -c "import sys; sys.path.insert(0, 'scripts'); import fetch_filing, filing_contracts"
           python tools/complexity_diagnostics.py
-          python -m mypy scripts/filing_contracts.py scripts/fetch_filing.py
+          python -m mypy scripts/filing_fetch scripts/filing_contracts.py scripts/fetch_filing.py
+          python -m tools.anti_trick_gate_spec scan --root . --pyproject pyproject.toml --source scripts --source tools/ci_tests.py --source tools/cli_bootstrap.py --source tools/complexity_diagnostics.py --source tools/config_doctor.py --source tools/offline_contract_matrix --source tools/pre_push_gate.py --source tools/pytest_shards.py --source tools/sync_installs_b3.py --source tools/verify_plan_claims.py --machine-entry scripts/fetch_filing.py --machine-entry scripts/fetch_statements.py --machine-entry scripts/ff_job.py --machine-entry scripts/ff_job_feedback.py --machine-entry scripts/ff_scheduled_refresh.py --machine-entry scripts/ff_scheduled_windows.py --machine-entry scripts/ff_t3_receipt.py --machine-entry scripts/filing_fetch/cli/short_filing.py --log-sink warn_diagnostic_unavailable --log-sink record_runtime_failure --log-sink cli_failure --log-sink publish_statement_response --bootstrap-fn cli_exit --bootstrap-fn cli_bootstrap --baseline tests/contract/ratchet_baseline.json --strict --no-slack --zero-rule AT-11 --zero-rule AT-13 --zero-rule AT-14
+          python -m tools.anti_trick_gate_spec ci-contract --root . --config ci_contract.json
           python -c "import sys; sys.path.insert(0, 'tools'); import pre_push_gate; sys.exit(pre_push_gate._unique_test_symbols())"
           python tools/verify_plan_claims.py --plan-dir .
       - name: Record canonical offline collection
@@ -253,7 +256,7 @@ jobs:
       - name: Verify both platforms executed their full collection
         run: >-
           python -m tools.anti_trick_gate_spec coverage --revision "${{ env.TEST_REVISION }}"
-          --policy tools/ci_test_policy.json --platform linux --platform windows evidence/*.json
+          --repo-root . --policy tools/ci_test_policy.json --platform linux --platform windows evidence/*.json
 
   release_verified:
     name: Release verified ${{ needs.release_check.outputs.key }}
