@@ -7,7 +7,6 @@ from typing import Any
 
 from ff_errors import FilingFetchError
 from filing_fetch.domain.filing_protocol import FILING_V2_REQUEST_SCHEMA_VERSION
-from filing_fetch.domain.filing_request import current_filing_request
 
 
 def bind_source_scope(
@@ -16,7 +15,7 @@ def bind_source_scope(
     """Bind a filing request to the source owner's verified listing or issuer."""
     normalized_request = {
         key: value
-        for key, value in current_filing_request(request).items()
+        for key, value in request.items()
         if key not in {
             "company_query", "exchange", "filing_intent", "companion_transcript",
             "source_market",
@@ -43,7 +42,15 @@ def bind_source_scope(
 
 
 def legacy_download_bounds(request: dict[str, Any]) -> dict[str, Any]:
-    """Return only selectors and resource ceilings carried by legacy callers."""
+    """Return only selectors and resource ceilings carried by legacy callers.
+
+    FF-G03: the retired ``authorization`` blob is read only for the pre-2.0
+    requests it was written for. A v2 request declares its own intent and
+    limits, so an inert field left in the caller's payload can no longer
+    reroute a v2 acquisition onto the legacy path.
+    """
+    if request.get("schema_version") == FILING_V2_REQUEST_SCHEMA_VERSION:
+        return {}
     prior = request.get("authorization")
     if not isinstance(prior, dict):
         return {}

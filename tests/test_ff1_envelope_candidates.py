@@ -534,17 +534,18 @@ class TestC3JobErrorView:
         view = build_job_view(_record(error))
         assert view["error"]["candidates"] == [_candidate(1)]
 
-    def test_build_job_view_rejects_unknown_error_field(self):
-        error = dict(_LEGACY_ERROR_VIEW, extra="nope")
-        with pytest.raises(FFJobError, match="stored error shape"):
-            build_job_view(_record(error))
+    def test_build_job_view_preserves_an_unknown_error_field(self):
+        """FF-G05: a historical error block keeps a field a later owner added."""
+        error = dict(_LEGACY_ERROR_VIEW, extra="kept")
+        view = build_job_view(_record(error))
+        assert view["error"]["extra"] == "kept"
 
     @pytest.mark.parametrize(
         "drop", ["correlation_id", "owner", "code", "message", "retryable", "next_actions"],
     )
     def test_build_job_view_rejects_partial_error_shapes(self, drop):
-        # Review F1: a stored error must be exactly the six-key legacy shape
-        # or the seven-key candidates shape — a five-key subset is invalid.
+        # A stored error must carry its required block; a partial subset is
+        # still invalid (tolerance is for additions, never for missing fields).
         error = {key: value for key, value in _LEGACY_ERROR_VIEW.items() if key != drop}
         with pytest.raises(FFJobError, match="stored error shape"):
             build_job_view(_record(error))

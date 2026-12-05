@@ -27,7 +27,24 @@ from ff_process_tree import (
     pid_is_alive as pid_is_alive,
 )
 
-MAX_JSON_OUTPUT_BYTES = 32 * 1024 * 1024
+def configured_cap(name: str, default: int) -> int:
+    """Operator override for one transport byte ceiling.
+
+    FF-G06: the ceilings below are representation defaults, not business rules.
+    An operator whose workload legitimately exceeds one may raise it in the
+    environment; an unreadable or non-positive value keeps the default.
+    """
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+MAX_JSON_OUTPUT_BYTES = configured_cap("FF_MAX_JSON_OUTPUT_BYTES", 32 * 1024 * 1024)
 _DEFAULT_STDOUT_CAP = MAX_JSON_OUTPUT_BYTES
 _DEFAULT_STDERR_CAP = 64 * 1024
 _CLEANUP_GRACE_SECONDS = 2.5

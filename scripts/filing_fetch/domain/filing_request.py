@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from filing_fetch.domain.transcript_view import TranscriptViewRequest
 
 import math
@@ -20,50 +22,39 @@ from filing_fetch.domain.filing_protocol import (
 )
 
 
-_REQUEST_SCHEMA_1_1_FIELDS = frozenset(
-    {
-        "schema_version",
-        "company_query",
-        "market",
-        "exchange",
-        "document_kind",
-        "fiscal_year",
-        "as_of_date",
-        "form_type",
-        "fiscal_period",
-        "language",
-        "provider",
-        "provider_document_id",
-        "acquisition_limits",
-        "authorization",
-    }
+# FF-G03/G04: request fields are open. The legacy ``authorization`` receipt and
+# any other retired key are simply not interpreted any more, and a caller
+# extension field rides along until the CWP wire, which has its own filter.
+# Only the schema versions this consumer implements are a closed set.
+_SUPPORTED_VERSIONS = (
+    {FILING_REQUEST_SCHEMA_VERSION, FILING_V2_REQUEST_SCHEMA_VERSION}
+    | set(LEGACY_REQUEST_SCHEMA_VERSIONS)
 )
-
-# Both legacy versions may carry archived acquisition fields. Version 1.2 adds mode.
-_REQUEST_SCHEMA_1_2_FIELDS = _REQUEST_SCHEMA_1_1_FIELDS | {"mode"}
-_REQUEST_SCHEMA_2_0_FIELDS = _REQUEST_SCHEMA_1_2_FIELDS | {
-    "filing_intent", "companion_transcript", "acquisition_limits", "source_market",
-}
-
-def current_filing_request(request: dict[str, Any]) -> dict[str, Any]:
-    """Keep retired receipts out of modern query, execution and job identity."""
-    if request.get("schema_version") == FILING_V2_REQUEST_SCHEMA_VERSION and "authorization" in request:
-        return {key: value for key, value in request.items() if key != "authorization"}
-    return request
+# ISO 3166-1 alpha-2 listing markets. The owner is CWP's catalog, not this
+# consumer: a market this deployment has no acquisition adapter for must fail
+# where the adapter is chosen, not as an unreadable request.
+_MARKET = re.compile(r"[A-Z]{2}")
+# FF-G04: a fee ceiling is a decimal amount, not a fixed two-decimal shape.
+_MAX_COST = re.compile(r"(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)")
 
 
-def _request_fields(version: Any) -> frozenset[str]:
-    if version == FILING_V2_REQUEST_SCHEMA_VERSION:
-        return _REQUEST_SCHEMA_2_0_FIELDS
-    if version == FILING_REQUEST_SCHEMA_VERSION:
-        return _REQUEST_SCHEMA_1_2_FIELDS
-    if version in LEGACY_REQUEST_SCHEMA_VERSIONS:
-        return _REQUEST_SCHEMA_1_1_FIELDS
-    raise FilingFetchError(
-        f"unsupported request schema_version: {version} "
-        f"(expected {FILING_REQUEST_SCHEMA_VERSION})",
-        code="request_error",
-    )
+def _require_market(value: Any, field: str) -> None:
+    if not isinstance(value, str) or _MARKET.fullmatch(value) is None:
+        raise FilingFetchError(
+            f"{field} must be an ISO 3166-1 alpha-2 market code: {value!r}",
+            code="request_error",
+        )
+
+
+def _decimal_cost(value: Any) -> Decimal | None:
+    """Parse a non-negative finite decimal fee ceiling, or None if invalid."""
+    if not isinstance(value, str) or _MAX_COST.fullmatch(value) is None:
+        return None
+    try:
+        amount = Decimal(value)
+    except (ArithmeticError, ValueError):
+        return None
+    return amount if amount.is_finite() else None
 
 
 def _validate_v2_request(request: dict[str, Any]) -> None:
@@ -90,25 +81,19 @@ def validate_request(request: dict[str, Any]) -> None:
       is derived from as_of_date + document_kind + provider calendar.
     """
     version = request.get("schema_version")
-    allowed_fields = _request_fields(version)
-    unknown = set(request) - allowed_fields
-    if unknown:
+    if version not in _SUPPORTED_VERSIONS:
         raise FilingFetchError(
-            f"unknown request field(s): {', '.join(sorted(unknown))}",
+            f"unsupported request schema_version: {version} "
+            f"(expected {FILING_REQUEST_SCHEMA_VERSION})",
             code="request_error",
         )
     require_text(request.get("company_query"), "company_query")
     market = request.get("market")
-    if market is not None and market not in {"CN", "HK", "US"}:
-        raise FilingFetchError(
-            f"market must be one of CN, HK, US: {market!r}", code="request_error"
-        )
+    if market is not None:
+        _require_market(market, "market")
     source_market = request.get("source_market")
-    if source_market is not None and source_market not in {"CN", "HK", "US"}:
-        raise FilingFetchError(
-            f"source_market must be one of CN, HK, US: {source_market!r}",
-            code="request_error",
-        )
+    if source_market is not None:
+        _require_market(source_market, "source_market")
     require_text(request.get("document_kind"), "document_kind")
     for name in ("form_type", "fiscal_period"):
         value = request.get(name)
@@ -165,26 +150,26 @@ def validate_acquisition_limits(
 ) -> None:
     """Bind provider work to explicit byte, time and fee ceilings.
 
-    Ordinary reuse_only requests stay provider-free and forbid limits. A
-    latest_as_of reuse_only request performs a bounded metadata lookup to prove
-    whether the local filing is current, but still cannot download bytes.
+    FF-G04: a ``reuse_only`` request may carry limits even though local reuse
+    spends nothing. The caller's declared ceiling is validated when present and
+    simply unused, so one caller shape can serve both intents.
     Companion limits have no filing field_path in this sibling contract.
     """
     def invalid(message: str, reason: str, field_path: str) -> FilingFetchError:
         diagnostic = build_request_diagnostic(reason, field_path) if request_diagnostics else None
         return FilingFetchError(message, code="request_error", request_diagnostic=diagnostic)
 
-    if intent == "reuse_only" and not required_for_reuse_only:
-        if value is not None:
-            raise invalid("reuse_only forbids acquisition_limits",
-                          "acquisition_limits_invalid", "acquisition_limits")
+    if intent == "reuse_only" and not required_for_reuse_only and value is None:
         return
-    if not isinstance(value, dict) or set(value) != {
+    if not isinstance(value, dict) or not {
         "max_bytes", "timeout_seconds", "max_cost_usd"
-    }:
-        if intent == "reuse_only":
+    } <= set(value):
+        if intent == "reuse_only" and required_for_reuse_only:
             message = "latest_as_of reuse_only requires max_bytes, timeout_seconds and max_cost_usd limits"
             reason = "latest_reuse_requires_acquisition_limits"
+        elif intent == "reuse_only":
+            message = "reuse_only acquisition_limits must carry max_bytes, timeout_seconds and max_cost_usd"
+            reason = "acquisition_limits_invalid"
         else:
             message = "fetch_if_missing requires max_bytes, timeout_seconds and max_cost_usd"
             reason = "acquisition_limits_invalid"
@@ -201,9 +186,7 @@ def validate_acquisition_limits(
         raise invalid("invalid acquisition_limits.timeout_seconds",
                       "acquisition_limits_invalid", "acquisition_limits.timeout_seconds")
     cost = value["max_cost_usd"]
-    if not isinstance(cost, str) or not re.fullmatch(
-        r"(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?", cost
-    ):
+    if _decimal_cost(cost) is None:
         raise invalid("invalid acquisition_limits.max_cost_usd",
                       "acquisition_limits_invalid", "acquisition_limits.max_cost_usd")
 
@@ -214,14 +197,8 @@ def validate_companion_request(value: Any) -> None:
         return
     if not isinstance(value, dict):
         raise FilingFetchError("companion_transcript must be an object", code="request_error")
-    allowed = {"intent", "fiscal_year", "fiscal_quarter", "provider", "acquisition_limits",
-               "transcript_view"}
-    unknown = set(value) - allowed
-    if unknown:
-        raise FilingFetchError(
-            f"unknown companion_transcript field(s): {', '.join(sorted(unknown))}",
-            code="request_error",
-        )
+    # FF-G04: an option extension field is tolerated; the fields this consumer
+    # interprets are validated below.
     if value.get("intent") not in {"reuse_only", "fetch_if_missing"}:
         raise FilingFetchError("invalid companion_transcript.intent", code="request_error")
     year = value.get("fiscal_year")

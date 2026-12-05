@@ -28,7 +28,6 @@ from ff_owner_paths import config_owner_base, configured_wiki_path
 from filing_fetch.adapters import transport
 from filing_fetch.adapters.legacy_resolution import _handle_from_resolution
 from filing_fetch.usecases.catalog_port import CatalogPort as CatalogPort
-from filing_fetch.domain.filing_request import current_filing_request
 from filing_fetch.domain.requests import has_acquisition_identity
 from .catalog_wire import identity_arguments, legacy_download_options, query_request, source_arguments
 
@@ -82,7 +81,7 @@ class WikiCatalogAdapter:
         self, normalized_request: dict[str, Any], *, deadline: float,
         allow_download: bool, stats: dict[str, int],
     ) -> dict[str, Any]:
-        return self._filing_operation("ensure", current_filing_request(normalized_request), deadline=deadline, stats=stats,
+        return self._filing_operation("ensure", normalized_request, deadline=deadline, stats=stats,
                                       allow_download=allow_download, source_ref_v2=True)
 
     def legacy_handle(

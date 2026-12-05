@@ -327,7 +327,7 @@ def test_filing_ensure_is_one_bounded_operation_and_gap_stays_gap(tmp_path):
     assert gap_harness.operations() == ["catalog", "catalog"]
 
 
-def test_transcript_companion_uses_query_open_import_and_independent_et_command(tmp_path):
+def test_transcript_companion_uses_query_import_and_independent_et_command(tmp_path):
     harness = Harness(tmp_path)
     request = _v2_request(companion=_companion())
     payload = harness.run_json("fetch_filing.py", harness.filing_arguments(request))
@@ -335,13 +335,14 @@ def test_transcript_companion_uses_query_open_import_and_independent_et_command(
     _assert_no_sibling_environment(
         [call for call in calls if call["operation"] != "et_tool"], harness.empty_cwd
     )
+    # FF-G01: one local query, then ET, then the CWP import. No second
+    # ``open`` read of the bytes CWP already verified.
     assert harness.operations() == [
         "catalog",
         "query",
         "query",
         "et_tool",
         "transcript_import",
-        "open",
     ]
     et_call = calls[3]
     assert et_call["cwd"] == str(harness.et_dir)
@@ -360,9 +361,6 @@ def test_transcript_companion_uses_query_open_import_and_independent_et_command(
         "company-wiki-transcript-import-request/2"
     )
     assert import_call["stdin"]["candidate"]["document_kind"] == "investor_call_transcript"
-    open_call = calls[5]
-    assert open_call["cwd"] == str(harness.empty_cwd)
-    assert "--document-id" in open_call["argv"]
     transcript = payload["transcript"]
     assert transcript["status"] == "downloaded"
     assert transcript["provider"] == "fmp"
@@ -523,13 +521,13 @@ def test_job_companion_runs_end_to_end(tmp_path):
     )
     assert ran["job"]["status"] == "succeeded"
     assert ran["job"]["result"]["download_events"] == 0
+    # FF-G01: no second ``open`` read after the CWP import.
     assert harness.operations() == [
         "catalog",
         "query",
         "query",
         "et_tool",
         "transcript_import",
-        "open",
     ]
 
 
@@ -634,19 +632,37 @@ def test_invalid_et_stdout_keeps_usage_and_never_invokes_import(tmp_path):
 
 
 def test_business_requests_cannot_carry_command_fields(tmp_path):
+    """FF-G04: an inert request field never becomes a child process command.
+
+    A filing request tolerates an extension field (it is not this consumer's
+    vocabulary), and no request field is ever read into a launcher, argv or
+    working directory: those still come only from the operator's configuration.
+    The statements contract keeps its own closed field set, so it still refuses
+    the extra field outright.
+    """
     harness = Harness(tmp_path)
-    for script, payload, name in (
-        ("fetch_filing.py", {**_v2_request(), "command": ["evil"]}, "filing.json"),
-        ("fetch_statements.py", {**_statements_request(), "cwd": "arbitrary"}, "statements.json"),
-    ):
-        result = harness.run_json(
-            script,
-            ["--config", str(harness.config), "--request-file",
-             harness.request_path(payload, name)],
-            expected_exit=2,
-        )
-        assert result["status"] == "request_error"
-    assert harness.calls() == []
+    payload = harness.run_json(
+        "fetch_filing.py",
+        ["--config", str(harness.config), "--request-file",
+         harness.request_path({**_v2_request(), "command": ["evil"], "cwd": "/arbitrary"},
+                              "filing.json")],
+    )
+    assert payload["status"] == "source_candidate"
+    calls = harness.calls()
+    assert calls, "the request is still resolved through the configured owner only"
+    for call in calls:
+        assert "evil" not in json.dumps(call["full_argv"])
+        assert "/arbitrary" not in json.dumps(call["full_argv"])
+        assert call["cwd"] == str(harness.empty_cwd)
+
+    statements = harness.run_json(
+        "fetch_statements.py",
+        ["--config", str(harness.config), "--request-file",
+         harness.request_path({**_statements_request(), "cwd": "arbitrary"},
+                              "statements.json")],
+        expected_exit=2,
+    )
+    assert statements["status"] == "request_error"
 
     body = {
         "schema_version": "ff-job/1",
@@ -655,14 +671,14 @@ def test_business_requests_cannot_carry_command_fields(tmp_path):
         "idempotency_key": "mbff-idem-bad",
         "request": {**_v2_request(), "command": ["evil"]},
     }
-    rejected = harness.run_json(
+    before = len(harness.calls())
+    submitted = harness.run_json(
         "ff_job.py",
         ["--jobs-dir", str(harness.jobs_dir), "submit", "--request-file",
          harness.request_path(body, "job.json")],
-        expected_exit=2,
     )
-    assert rejected["status"] == "request_error"
-    assert harness.calls() == []
+    assert submitted["owner_job_id"].startswith("ffjob-")
+    assert len(harness.calls()) == before, "a submission never launches the owner"
 
 
 def test_unconfigured_operation_is_named_and_never_guessed(tmp_path):

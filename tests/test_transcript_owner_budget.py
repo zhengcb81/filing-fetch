@@ -68,30 +68,6 @@ def test_et_encoded_response_uses_the_operation_allocation(tmp_path,monkeypatch)
     assert result['status']=='not_found'
 
 
-def test_verified_source_open_allocates_exact_bytes_and_full_receipt(tmp_path,monkeypatch):
-    import hashlib
-    import sys
-    import ff_process_transport as process
-    raw=b'abc'
-    digest=hashlib.sha256(raw).hexdigest()
-    ref={'document_id':'owner-source','source_id':'urn:company-wiki:source:sha256:'+digest,
-         'content_sha256':digest,'byte_size':len(raw)}
-    receipt={'status':'ok',**ref,'manifest':{'title':'x'*90000}}
-    script=('import sys,json\nr='+repr({**receipt,'manifest':{'title':''}})+"\nr['manifest']['title']='x'*90000\nsys.stdout.buffer.write("+repr(raw)+')\nsys.stderr.write(json.dumps(r))')
-    transport=module.EarningsTranscriptsTransport(wiki_root=tmp_path,deadline=1)
-    monkeypatch.setattr(transport,'_remaining',lambda:10)
-    monkeypatch.setattr(transport,'_wiki_env',lambda:None)
-    seen=[]
-    def local_source(command,**kwargs):
-        seen.append(kwargs)
-        return process.run_bounded_json([sys.executable,'-B','-c',script],**kwargs)
-    monkeypatch.setattr(module,'_run_bounded_json',local_source)
-    result=transport._verified_open(ref)
-    assert result['manifest']==receipt['manifest']
-    assert seen[0]['stdout_cap_bytes']==len(raw)
-    assert seen[0]['stderr_cap_bytes'] is None
-
-
 @pytest.mark.parametrize('channel',['stdout','stderr'])
 def test_explicit_process_channel_quota_still_bounds_real_read(channel):
     import sys

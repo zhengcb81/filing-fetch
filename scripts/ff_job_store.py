@@ -31,6 +31,7 @@ import hashlib
 import json
 import time
 import uuid
+import warnings
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Iterator
@@ -178,11 +179,24 @@ class JobStore:
             return record, False
 
     def find_submission(self, key: str) -> dict | None:
-        """Return an existing owner job under the same submission lock."""
+        """Return an existing owner job for this key without taking the lock.
+
+        FF-G07: this is a read. Every write publishes by atomic replace, so a
+        reader observes either the previous complete file or the new complete
+        file — never a partial one. Taking the exclusive submission lock here
+        made a read-only lookup contend with (and fail against) an unrelated
+        submitter, without buying any consistency.
+        """
         validate_idempotency_key(key)
-        with _acquire_file_lock(self.idem_index / ".submit.lock", _IDEM_BUSY_TIMEOUT_SECONDS,
-                                "job submission is busy; retry the lookup"):
-            return self._idempotency_lookup(key, None)
+        pointer = _read_json(self._idem_path(key))
+        job_id = pointer.get("owner_job_id") if isinstance(pointer, dict) else None
+        if isinstance(job_id, str):
+            prior = self.load(job_id)
+            if prior is not None and prior.get("idempotency_key") == key:
+                return prior
+        # A missing or damaged pointer is repaired by the next submit; the
+        # lookup itself answers from the records and writes nothing.
+        return self._scan_for_key(key)
 
     def _idempotency_lookup(self, key: str, request_hash: str | None) -> dict | None:
         """Read or repair a key under the submission lock."""
@@ -198,7 +212,7 @@ class JobStore:
             except FFJobError:
                 pass
         if prior is None or prior.get("idempotency_key") != key:
-            prior = self._recover_idempotency_pointer(key)
+            prior = self._scan_for_key(key)
             if prior is not None:
                 _atomic_write_json(pointer_path, {
                     "owner_job_id": prior["owner_job_id"], "request_hash": prior["request_hash"],
@@ -209,13 +223,20 @@ class JobStore:
             )
         return prior
 
-    def _recover_idempotency_pointer(self, key: str) -> dict | None:
-        """Look for an existing job only when its index entry is damaged."""
+    def _scan_for_key(self, key: str) -> dict | None:
+        """Find the one stored job that owns ``key`` in its records.
+
+        FF-G07: a single unreadable historical ``ffjob-*.json`` is quarantined
+        with a warning and skipped. One damaged old file must never make every
+        unrelated submission look unreadable, so the scan reports and goes on;
+        only genuinely contradictory ownership of one key stays an error.
+        """
         match = None
         for job_id in self.iter_job_ids():
             job = self.load(job_id)
             if job is None:
-                raise FFJobError("job history is unreadable", code="request_error")
+                self._quarantine(job_id)
+                continue
             if job.get("idempotency_key") == key:
                 if match is not None:
                     raise FFJobError(
@@ -223,6 +244,14 @@ class JobStore:
                     )
                 match = job
         return match
+
+    def _quarantine(self, owner_job_id: str) -> None:
+        """Report one unreadable job record without letting it block the store."""
+        warnings.warn(
+            f"quarantined unreadable job record {owner_job_id}: "
+            "the file is skipped and left untouched",
+            RuntimeWarning,
+        )
 
     def load(self, owner_job_id: str) -> dict | None:
         return _read_json(self._job_path(owner_job_id))

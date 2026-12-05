@@ -25,6 +25,7 @@ from fetch_filing import FilingFetchError, load_company_wiki_root, main, resolve
 from filing_fetch.adapters.transport import _classify_wiki_error, _run_company_wiki_json  # noqa: E402
 from filing_fetch.adapters.catalog_wire import source_arguments  # noqa: E402
 from filing_fetch.domain.requests import has_acquisition_identity  # noqa: E402
+from filing_fetch.domain.filing_request import validate_request  # noqa: E402
 from filing_fetch.domain.resolutions import _resolution_trace  # noqa: E402
 from filing_fetch.adapters.catalog import _run_source_query  # noqa: E402
 from support import bounded_response, bounded_side_effect, patch_filing_clock  # noqa: E402
@@ -1134,27 +1135,31 @@ class FilingFetchTests(unittest.TestCase):
                             )
                     self.assertEqual(run.call_count, 1)
 
-    def test_company_query_rejects_preselected_entity_or_security_id(self) -> None:
-        with TemporaryDirectory() as temporary:
-            root = self._wiki_root(Path(temporary), "company-wiki")
-            for conflicting, field_name in (
-                ({"entity": "guessed entity"}, "entity"),
-                ({"security_id": "guessed ticker"}, "security_id"),
-            ):
-                with self.subTest(conflicting=conflicting):
-                    with patch("filing_fetch.adapters.transport._run_bounded_json") as run:
-                        with self.assertRaisesRegex(FilingFetchError, "unknown request field"):
-                            resolve_filing(
-                                request={
-                                    "schema_version": "1.1",
-                                    "company_query": "AMD",
-                                    "document_kind": "annual_report",
-                                    "as_of_date": "2026-07-18",
-                                    **conflicting,
-                                },
-                                company_wiki_root=root,
-                            )
-                    run.assert_not_called()
+    def test_company_query_ignores_preselected_entity_or_security_id(self) -> None:
+        """FF-G04: an extra field is tolerated, and the owner's verified identity
+        still decides the scope — a caller cannot pre-select it."""
+        from filing_fetch.domain.requests import bind_source_scope
+
+        identity = {
+            "canonical_name": "Advanced Micro Devices, Inc.", "market": "US",
+            "security_id": "AMD", "issuer_link_id": None,
+        }
+        for conflicting, field_name, expected in (
+            ({"entity": "guessed entity"}, "entity", identity["canonical_name"]),
+            ({"security_id": "guessed ticker"}, "security_id", identity["security_id"]),
+        ):
+            with self.subTest(conflicting=conflicting):
+                request = {
+                    "schema_version": "1.1",
+                    "company_query": "AMD",
+                    "document_kind": "annual_report",
+                    "as_of_date": "2026-07-18",
+                    **conflicting,
+                }
+                validate_request(request)
+                bound = bind_source_scope(request, source_identity=identity,
+                                          source_market="US")
+                self.assertEqual(bound[field_name], expected)
 
     def test_explicit_root_is_compatible_but_cannot_conflict_with_config(self) -> None:
         with TemporaryDirectory() as temporary:
@@ -1233,29 +1238,28 @@ class FilingFetchTests(unittest.TestCase):
             self.assertEqual(payload["status"], "capture_ready")
             self.assertEqual(payload["handle"]["request_id"], "urn:company-wiki:request:cli")
 
-    def test_unknown_request_field_is_rejected(self) -> None:
-        """Schema 1.1 rejects unknown request fields so callers cannot depend on
-        silent ineffective modifiers."""
-        with TemporaryDirectory() as temporary:
-            root = self._wiki_root(Path(temporary), "company-wiki")
-            with self.assertRaisesRegex(FilingFetchError, "unknown request field"):
-                resolve_filing(
-                    request={
-                        "schema_version": "1.1",
-                        "company_query": "AMD",
-                        "document_kind": "annual_report",
-                        "as_of_date": "2026-07-18",
-                        "extra_field": "should be rejected",
-                    },
-                    company_wiki_root=root,
-                )
+    def test_unknown_request_field_is_ignored(self) -> None:
+        """FF-G04: an extension field is tolerated and never reaches the CWP wire."""
+        from filing_fetch.adapters.catalog_wire import query_request
+
+        request = {
+            "schema_version": "1.1",
+            "company_query": "AMD",
+            "document_kind": "annual_report",
+            "as_of_date": "2026-07-18",
+            "extra_field": "kept for the caller, not interpreted here",
+        }
+        validate_request(request)
+        self.assertNotIn("extra_field", query_request({
+            **request, "entity": "Advanced Micro Devices, Inc.",
+        }))
 
     def test_legacy_explicit_identity_is_rejected(self) -> None:
-        """An explicit entity/security_id request without company_query is
-        rejected in schema 1.1."""
+        """A legacy request without company_query is still refused: the required
+        target stays required even though extra fields are now tolerated."""
         with TemporaryDirectory() as temporary:
             root = self._wiki_root(Path(temporary), "company-wiki")
-            with self.assertRaisesRegex(FilingFetchError, "unknown request field"):
+            with self.assertRaisesRegex(FilingFetchError, "company_query"):
                 resolve_filing(
                     request={
                         "schema_version": "1.1",
@@ -2370,10 +2374,13 @@ class FilingFetchTests(unittest.TestCase):
                     self.assertEqual(ctx.exception.code, "request_error")
 
     def test_invalid_market_hint_is_request_error(self) -> None:
+        """FF-G04: markets are ISO 3166-1 alpha-2 codes. A malformed hint is
+        still a request error; a well-formed code the owner cannot serve is
+        the owner's named refusal, not an unreadable request."""
         with TemporaryDirectory() as temporary:
             root = self._wiki_root(Path(temporary), "company-wiki")
             request = self._request()
-            request["market"] = "XX"
+            request["market"] = "USA"
             with self.assertRaises(FilingFetchError) as ctx:
                 resolve_filing(request=request, company_wiki_root=root)
             self.assertEqual(ctx.exception.code, "request_error")

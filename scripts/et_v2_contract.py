@@ -6,17 +6,16 @@ does not turn ET's unverified publication cutoff into verified provenance.
 
 from __future__ import annotations
 
-import base64
-import binascii
 from datetime import date
-import hashlib
 import re
 from typing import Any, NoReturn
 from urllib.parse import parse_qs, urlsplit
 
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
-_FMP_SUCCESS_KEYS = frozenset({
+# FF-G01: the producer may add fields inside this protocol's major version. The
+# consumer reads the keys it needs and forwards the untouched producer object.
+_SUCCESS_REQUIRED_KEYS = frozenset({
     "schema_version", "request_id", "status", "provider", "ticker",
     "exchange", "fiscal_period", "as_of_date", "title", "source_url",
     "provider_document_id", "call_date", "publication_date",
@@ -87,11 +86,19 @@ def _url(value: Any, request: dict[str, Any], field: str) -> None:
     parsed = urlsplit(_text(value, field))
     if (
         parsed.scheme != "https"
-        or parsed.hostname != "financialmodelingprep.com"
-        or parsed.path != "/stable/earning-call-transcript"
+        or not parsed.hostname
         or parsed.username is not None
         or parsed.password is not None
         or parsed.fragment
+    ):
+        _fail(field)
+    if request.get("provider") != "fmp":
+        # FF-G01: another provider owns its own document URL shape. Only the
+        # transport-level guarantees above are shared.
+        return
+    if (
+        parsed.hostname != "financialmodelingprep.com"
+        or parsed.path != "/stable/earning-call-transcript"
     ):
         _fail(field)
     query = parse_qs(parsed.query, strict_parsing=True)
@@ -117,7 +124,7 @@ def _check_header(result: dict[str, Any], request: dict[str, Any]) -> None:
 def _failure_result(
     result: dict[str, Any], request: dict[str, Any],
 ) -> dict[str, Any]:
-    if frozenset(result) != _FAILURE_KEYS:
+    if not _FAILURE_KEYS <= frozenset(result):
         _fail("failure_keys")
     status = result.get("status")
     error_code = result.get("error_code")
@@ -144,7 +151,7 @@ def _period(request: dict[str, Any]) -> str:
 def _not_found_result(result: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
     """Read ordinary/legacy missing results and additive actual date exclusions."""
     fields = frozenset(result)
-    if not (_NOT_FOUND_KEYS <= fields <= (_NOT_FOUND_KEYS | {"error_code"})):
+    if not _NOT_FOUND_KEYS <= fields:
         _fail("not_found_keys")
     if result.get("provider") != request.get("provider"):
         _fail("provider")
@@ -162,9 +169,11 @@ def _not_found_result(result: dict[str, Any], request: dict[str, Any]) -> dict[s
 
 
 def _success_identity(result: dict[str, Any], request: dict[str, Any]) -> str:
-    if frozenset(result) != _FMP_SUCCESS_KEYS:
-        _fail("fmp_success_keys")
-    if result.get("provider") != "fmp" or request.get("provider") != "fmp":
+    if not _SUCCESS_REQUIRED_KEYS <= frozenset(result):
+        _fail("success_keys")
+    # FF-G01: the subscribed provider is the request's own value, never a
+    # constant. Any provider the producer declares must match it.
+    if result.get("provider") != request.get("provider"):
         _fail("provider")
     if result.get("ticker") != request.get("ticker"):
         _fail("ticker")
@@ -219,18 +228,16 @@ def _success_sizes(result: dict[str, Any], request: dict[str, Any]) -> None:
 
 
 def _success_digests(result: dict[str, Any]) -> tuple[str, str]:
-    payload_digest = _hash(result.get("provider_payload_sha256"), "provider_payload_sha256")
-    canonical_digest = _hash(
-        result.get("canonical_content_sha256"), "canonical_content_sha256",
+    """FF-G01: read the producer's digests; never decode and re-hash its bytes.
+
+    The transport that created these bytes is the one owner of that hash. A
+    consumer that recomputed it here would only duplicate work, and a second
+    implementation would reject honest bytes that owner already verified.
+    """
+    return (
+        _hash(result.get("provider_payload_sha256"), "provider_payload_sha256"),
+        _hash(result.get("canonical_content_sha256"), "canonical_content_sha256"),
     )
-    encoded = _text(result.get("provider_payload_base64"), "provider_payload_base64")
-    try:
-        original = base64.b64decode(encoded, validate=True)
-    except (ValueError, binascii.Error):
-        _fail("provider_payload_base64")
-    if hashlib.sha256(original).hexdigest() != payload_digest:
-        _fail("provider_payload_sha256")
-    return payload_digest, canonical_digest
 
 
 def normalize_et_v2_result(

@@ -187,8 +187,8 @@ def _acquire(
                 "provider_requests", "provider_response_bytes", "provider_usage_complete", "provider_started",
             )),
         )
-    if status in {"provider_unavailable", "not_found", "upstream_error", "provider_outcome_unknown",
-                  "selection_unresolved", "contract_pending"}:
+    if status in {"provider_unavailable", "provider_timeout", "not_found", "upstream_error",
+                  "provider_outcome_unknown", "selection_unresolved", "contract_pending"}:
         return _result(
             status, reason=str(fetched.get("reason") or status),
             retryable=fetched.get("retryable") is True,

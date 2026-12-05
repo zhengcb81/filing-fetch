@@ -43,7 +43,7 @@ def test_actual_et_input_keeps_raw_quota_and_body_contract_separate(tmp_path, mo
     assert result["provider_usage_complete"] is True
 
 
-@pytest.mark.parametrize("failure", ["child", "rejected", "bad_ref", "open"])
+@pytest.mark.parametrize("failure", ["child", "rejected", "bad_ref"])
 def test_post_fetch_import_failures_keep_measured_usage_and_never_retry(tmp_path, monkeypatch, failure):
     tool = tmp_path / "offline_tool.py"
     tool.write_text("# mocked before provider execution", encoding="utf-8")
@@ -80,11 +80,6 @@ def test_post_fetch_import_failures_keep_measured_usage_and_never_retry(tmp_path
 
     monkeypatch.setattr(transport, "_et_result", et_result)
     monkeypatch.setattr(transport, "_run_json", import_result)
-    if failure == "open":
-        monkeypatch.setattr(transport, "_valid_ref", lambda ignored: {"content_sha256": "a" * 64})
-        def broken_open(ignored):
-            raise OSError("owned read failure after provider finished")
-        monkeypatch.setattr(transport, "_verified_open", broken_open)
     result = transport.acquire_exact(**kwargs, acquisition_limits={"max_bytes": 4096,
         "timeout_seconds": 30, "max_cost_usd": "0.00"})
     assert result["status"] == "upstream_error"

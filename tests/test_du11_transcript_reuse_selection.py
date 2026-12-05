@@ -234,13 +234,6 @@ def test_an_unsupported_result_schema_is_a_contract_error(version: object) -> No
             "status": "not_found",
             "reason": "no_local_match",
             "excluded_candidates": [
-                {"source_ref": ref(), "qualification": {**qualification("unknown"), "extra": 1}}
-            ],
-        },
-        {
-            "status": "not_found",
-            "reason": "no_local_match",
-            "excluded_candidates": [
                 {"source_ref": ref(), "qualification": {**qualification("unknown"), "schema_version": "9"}}
             ],
         },
@@ -286,7 +279,6 @@ def test_malformed_exclusions_are_a_contract_error(payload: dict[str, Any]) -> N
     "bad_ref",
     [
         {},
-        {**ref(), "extra": 1},
         {key: value for key, value in ref().items() if key != "mime_type"},
         {**ref(), "schema_version": "1.0"},
         {**ref(), "content_sha256": "abc"},
@@ -302,6 +294,28 @@ def test_malformed_source_refs_are_a_contract_error(bad_ref: dict[str, Any]) -> 
             result({"status": "found", "reason": "one_local_match",
                     "candidates": [candidate(bad_ref, "2026-07-22")]})
         )
+
+
+def test_an_extended_observation_is_read_not_rejected() -> None:
+    """FF-G05: a producer extension field is tolerated in both observations."""
+    extended = {**ref(), "collector_extension": "kept"}
+    selection = select_local_outcome(
+        result({"status": "found", "reason": "one_local_match",
+                "candidates": [dict(candidate(extended, "2026-07-22"), provider="motley_fool")]})
+    )
+    assert selection.kind == "match"
+    assert selection.provider == "motley_fool"
+    assert selection.source_ref is not None and selection.source_ref.byte_size == ref()["byte_size"]
+
+    items = excluded_candidates(result({
+        "status": "not_found",
+        "reason": "no_local_match",
+        "excluded_candidates": [{
+            "source_ref": extended,
+            "qualification": {**qualification("unknown"), "producer_extension": 1},
+        }],
+    }))
+    assert items[0].publication_status == "unknown"
 
 
 def test_excluded_candidates_can_be_read_directly() -> None:

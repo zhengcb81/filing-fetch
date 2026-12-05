@@ -233,7 +233,8 @@ def test_real_cwp_qualified_match_wins_over_an_unknown_observation(
         KNOWN_TRANSCRIPT_BODY
     ).hexdigest()
     assert et_calls(owned_wiki) == []
-    assert held.company_wiki_calls == 2
+    # FF-G01: one query, no second source read of the same verified bytes.
+    assert held.company_wiki_calls == 1
 
 
 def test_real_cwp_two_real_providers_for_one_period_are_ambiguous_and_never_download(
@@ -370,7 +371,8 @@ def test_real_cwp_missing_then_one_download_then_replay_is_pure_reuse(
     assert replay["provider"] == "fmp"
     assert replay["provider_calls"] == 0
     assert len(et_calls(owned_wiki)) == 1
-    assert replay_transport.company_wiki_calls == 2
+    # FF-G01: one local query; no second read of the same verified bytes.
+    assert replay_transport.company_wiki_calls == 1
     assert [
         path for path in (owned_wiki.root / "companies").rglob("*")
         if path.is_file() and not path.name.endswith(".source.json")
@@ -469,7 +471,8 @@ def test_real_cwp_explicit_fmp_lookup_finds_and_reuses_its_own_source(
     assert replay["as_of_cutoff_verified"] is True
     assert replay["provider_calls"] == 0
     assert len(et_calls(owned_wiki)) == 1
-    assert replay_transport.company_wiki_calls == 2
+    # FF-G01: one local query; no second read of the same verified bytes.
+    assert replay_transport.company_wiki_calls == 1
 
 
 def test_real_ff_cli_reuses_the_registered_transcript_end_to_end(
@@ -555,7 +558,8 @@ def test_real_cwp_same_transport_rechecks_before_another_et_acquisition(
     assert held.lookup_exact(**scope) is None
     downloaded = held.acquire_exact(**scope, acquisition_limits=limits)
     assert downloaded["status"] == "downloaded", downloaded
-    assert held.company_wiki_calls == 3
+    # FF-G01: the recheck query and the import; the extra controlled read is gone.
+    assert held.company_wiki_calls == 2
     original_lookup = held.lookup_exact(**scope)
     assert original_lookup is not None
     assert original_lookup["source_ref"] == downloaded["source_ref"]

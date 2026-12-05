@@ -139,6 +139,10 @@ class Selection:
     qualification: dict[str, Any] | None = None
     provider_status: str | None = None
     reason: str | None = None
+    # FF-G01: the provider label company-wiki attached to the matched candidate.
+    # It is the reuse answer's provenance; a second reader call used to supply
+    # it and that duplicate verification is gone.
+    provider: str | None = None
     excluded: tuple[ExcludedCandidate, ...] = field(default=())
 
     def exclusions(self) -> dict[str, Any]:
@@ -174,7 +178,9 @@ def _require_text(value: object, label: str) -> str:
 
 def _observed_ref(value: object) -> SourceRefObservation:
     ref = _require_mapping(value, "source_ref")
-    if set(ref) != set(_REF_FIELDS):
+    # FF-G05: a producer extension field is tolerated; only the fields this
+    # reader interprets must be present and well typed.
+    if not set(_REF_FIELDS) <= set(ref):
         raise LocalQueryContractError("source_ref fields differ from the 2.0 contract")
     for name, expected in _REF_FIELDS.items():
         item = ref[name]
@@ -201,10 +207,10 @@ def _observed_ref(value: object) -> SourceRefObservation:
 
 def _excluded_candidate(value: object) -> ExcludedCandidate:
     item = _require_mapping(value, "excluded candidate")
-    if set(item) != _EXCLUDED_FIELDS:
+    if not _EXCLUDED_FIELDS <= set(item):
         raise LocalQueryContractError("excluded candidate fields differ from the contract")
     qualification = _require_mapping(item["qualification"], "excluded qualification")
-    if set(qualification) != set(_QUALIFICATION_FIELDS):
+    if not set(_QUALIFICATION_FIELDS) <= set(qualification):
         raise LocalQueryContractError("excluded qualification fields differ from the contract")
     for name, expected in _QUALIFICATION_FIELDS.items():
         entry = qualification[name]
@@ -266,11 +272,15 @@ def select_local_outcome(result: object) -> Selection:
         published = candidate.get("published_date")
         if published is not None and not isinstance(published, str):
             raise LocalQueryContractError("candidate published_date is not text")
+        provider = candidate.get("provider")
+        if provider is not None and (not isinstance(provider, str) or not provider.strip()):
+            raise LocalQueryContractError("candidate provider is not text")
         unknown = status == "unknown_publication" or published is None
         return Selection(
             "unknown_publication" if unknown else "match",
             source_ref=_observed_ref(candidate.get("source_ref")),
             published_date=published,
+            provider=provider.strip() if isinstance(provider, str) else None,
         )
     if status in _NON_REUSE_STATUSES:
         return Selection(

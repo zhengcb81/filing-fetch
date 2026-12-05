@@ -99,11 +99,23 @@ def _source_query_candidate(
         )
     matches = payload.get("matches")
     candidates = payload.get("candidates")
+    if not isinstance(matches, list) or not isinstance(candidates, list):
+        raise FilingFetchError(
+            "company-wiki source query is not a candidate list",
+            code="upstream_error",
+        )
+    if len(matches) > 1 or len(candidates) > 1:
+        # FF-G08: several local candidates are a disambiguation answer, not an
+        # upstream failure. The caller can choose from the candidates instead
+        # of being told the owner errored.
+        raise FilingFetchError(
+            "company-wiki source query matched several candidates",
+            code="ambiguous",
+            candidates=[item for item in candidates if isinstance(item, dict)],
+        )
     if (
-        not isinstance(matches, list)
-        or len(matches) != 1
-        or not isinstance(candidates, list)
-        or len(candidates) != 1
+        not matches
+        or not candidates
         or not isinstance(matches[0], dict)
         or not isinstance(candidates[0], dict)
     ):

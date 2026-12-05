@@ -8,17 +8,43 @@ from collections.abc import Callable
 import json
 import math
 from pathlib import Path
+import subprocess
 import sys
 from typing import Any
 
 from et_v2_contract import ET_NOT_FOUND_DIAGNOSTICS
-from ff_process_transport import TransportError, run_bounded_json
+from ff_process_transport import (
+    ChildStartFailed,
+    ChildTimeout,
+    OutputLimitExceeded,
+    TransportError,
+    configured_cap,
+    run_bounded_json,
+)
 
 
 # The ET CLI supervises a worker whose own deadline is ``timeout_seconds``.
 # FF must leave time for ET to terminate/reap that worker and remove its result
 # directory before the outer subprocess timeout expires.
 _ET_CLEANUP_GRACE_SECONDS = 3.0
+# A source payload expands through JSON escaping and base64 inside the result.
+# This allocation is a representation default, not a business rule (FF-G06).
+_STDOUT_CAP_ALLOCATION = 18
+_STDOUT_CAP_OVERHEAD = 2 * 1024 * 1024
+
+
+def _stdout_cap(limits: dict[str, Any]) -> int:
+    """The stdout allowance for one acquisition, in bytes.
+
+    FF-G06: derived from the request's own byte ceiling, and raisable for an
+    operator whose larger payload is honest rather than oversized.
+    """
+    return configured_cap(
+        "FF_ET_STDOUT_CAP_BYTES",
+        _STDOUT_CAP_ALLOCATION * limits["max_bytes"] + _STDOUT_CAP_OVERHEAD,
+    )
+
+
 # ET owns actual raw-response/body accounting. Forward the explicit FF
 # allocation; no separate protocol-size or timeout permission is imposed here.
 _KNOWN_ET_ERRORS = frozenset({
@@ -189,9 +215,9 @@ class TranscriptProcess:
             "fiscal_quarter": request["fiscal_quarter"],
             "as_of_date": request["as_of_date"],
             "provider": request["provider"],
-            # ET's deployed v1 decoder still requires its legacy wire field.
-            # The FF acquisition intent has already selected this operation.
-            "download_authorized": True,
+            # ET-G01 removed the legacy download approval: the FF acquisition
+            # intent has already selected this operation, and ET no longer
+            # reads an authorized flag on its request wire.
             "timeout_seconds": timeout_seconds,
             "max_body_bytes": limits["max_bytes"],
             "max_response_bytes": limits["max_bytes"],
@@ -224,15 +250,52 @@ class TranscriptProcess:
                 # Exact source payload plus extracted text/title can expand
                 # through JSON escaping (6x) and base64. Derive the allocation
                 # from the actual operation quota, not the generic32MiB default.
-                stdout_cap_bytes=18 * limits["max_bytes"] + 2 * 1024 * 1024,
+                stdout_cap_bytes=_stdout_cap(limits),
                 allow_nonzero_exit=True,
                 cwd=str(tool.parent),
                 env=et_env,
             )
-        except (TransportError, ValueError):
+        except (ChildTimeout, subprocess.TimeoutExpired):
+            # FF-G06: the child ran and was stopped at its deadline. That is an
+            # unnamed outcome, not an oversized result: the caller may retry it.
+            return {
+                "status": "provider_timeout",
+                "reason": "provider_timeout",
+                "retryable": True,
+                "provider_calls": 1,
+                **parse_provider_usage(b"", request["request_id"]),
+            }
+        except ChildStartFailed:
+            # Nothing of the child ever ran, so no provider work is claimed.
+            return {
+                "status": "provider_unavailable",
+                "reason": "transcript_tool_unavailable",
+                "retryable": True,
+                "provider_calls": 0,
+                **parse_provider_usage(b"", request["request_id"]),
+            }
+        except OutputLimitExceeded:
             return {
                 "status": "provider_unavailable",
                 "reason": "provider_result_oversized",
+                "retryable": False,
+                "provider_calls": 1,
+                **parse_provider_usage(b"", request["request_id"]),
+            }
+        except TransportError:
+            # The child ran and the transport could not deliver its reply. That
+            # is a named tool failure, never an oversized result.
+            return {
+                "status": "provider_unavailable",
+                "reason": "provider_tool_failed",
+                "retryable": False,
+                "provider_calls": 1,
+                **parse_provider_usage(b"", request["request_id"]),
+            }
+        except ValueError:
+            return {
+                "status": "provider_unavailable",
+                "reason": "provider_result_invalid",
                 "retryable": False,
                 "provider_calls": 1,
                 **parse_provider_usage(b"", request["request_id"]),
