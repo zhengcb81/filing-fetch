@@ -191,12 +191,39 @@ class JobStore:
         pointer = _read_json(self._idem_path(key))
         job_id = pointer.get("owner_job_id") if isinstance(pointer, dict) else None
         if isinstance(job_id, str):
-            prior = self.load(job_id)
+            prior = self._bound_record(job_id)
             if prior is not None and prior.get("idempotency_key") == key:
                 return prior
         # A missing or damaged pointer is repaired by the next submit; the
         # lookup itself answers from the records and writes nothing.
         return self._scan_for_key(key)
+
+    def _bound_record(self, job_id: str) -> dict | None:
+        """Read the record the index binds to one key, refusing to guess.
+
+        FF-G07 distinguishes two different unreadable files. A record the index
+        names for *this* key is unknown prior spend: minting a second job would
+        re-dispatch a paid attempt, so it stays a named refusal until the
+        caller reconciles or restores that record. Only records that belong to
+        other keys are quarantined and skipped.
+        """
+        try:
+            path = self._job_path(job_id)
+        except FFJobError:
+            path = None
+        record = None
+        if path is not None:
+            try:
+                record = self.load(job_id)
+            except FFJobError:
+                record = None
+        if record is None and path is not None and path.exists():
+            raise FFJobError(
+                "the job bound to this idempotency_key is unreadable; "
+                "restore or move that record before resubmitting",
+                code="request_error",
+            )
+        return record
 
     def _idempotency_lookup(self, key: str, request_hash: str | None) -> dict | None:
         """Read or repair a key under the submission lock."""
@@ -205,12 +232,7 @@ class JobStore:
         if pointer is None and not pointer_path.exists():
             return None
         job_id = pointer.get("owner_job_id") if pointer else None
-        prior = None
-        if isinstance(job_id, str):
-            try:
-                prior = self.load(job_id)
-            except FFJobError:
-                pass
+        prior = self._bound_record(job_id) if isinstance(job_id, str) else None
         if prior is None or prior.get("idempotency_key") != key:
             prior = self._scan_for_key(key)
             if prior is not None:
@@ -229,11 +251,16 @@ class JobStore:
         FF-G07: a single unreadable historical ``ffjob-*.json`` is quarantined
         with a warning and skipped. One damaged old file must never make every
         unrelated submission look unreadable, so the scan reports and goes on;
-        only genuinely contradictory ownership of one key stays an error.
+        a key's own unreadable record is refused by ``_bound_record`` instead,
+        and genuinely contradictory ownership of one key stays an error.
         """
         match = None
         for job_id in self.iter_job_ids():
-            job = self.load(job_id)
+            try:
+                job = self.load(job_id)
+            except FFJobError:
+                # A mis-named historical file is one more unreadable record.
+                job = None
             if job is None:
                 self._quarantine(job_id)
                 continue

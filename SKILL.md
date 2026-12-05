@@ -232,8 +232,8 @@ v2 response.
 
 `transcript.status` values: `not_requested`, `not_applicable`,
 `period_unresolved`, `reused`, `unknown_publication`, `downloaded`,
-`not_found`, `provider_unavailable`, `upstream_error`, `request_error`,
-`contract_pending`.
+`not_found`, `provider_unavailable`, `provider_timeout`, `upstream_error`,
+`request_error`, `contract_pending`.
 
 Errors use `status` = `request_error` / `config_error` / `identity_error` /
 `not_found` / `upstream_error` / `catalog_locked` / `worker_paused` / `fatal`

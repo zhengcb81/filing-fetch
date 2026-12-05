@@ -6,11 +6,15 @@ This module interprets only the *public* company-wiki wires:
   ``excluded_candidates``), and
 * one ``source-qualification/1`` observation per excluded candidate.
 
-It performs no I/O, owns no storage and caches nothing: bytes still have to be
-verified by the public source reader before anything is reused.  The decision
-below is only "is there exactly one qualified local source, is there local
-evidence that a source exists but is not as-of usable, or is there truly no
-candidate" — never a second identity or provenance database.
+It performs no I/O, owns no storage and caches nothing.  It reports the owner's
+*indexed* observation: the query matches business identity and does not open
+source bytes, so the ``SourceRef`` it yields pins the exact bytes by SHA but is
+not itself a byte-read receipt.  A consumer that needs the bytes opens that
+reference through company-wiki, which verifies them and refuses a mismatch; FF
+does not re-read or re-hash what the owner already stored (FF-G01).  The
+decision below is only "is there exactly one qualified local source, is there
+local evidence that a source exists but is not as-of usable, or is there truly
+no candidate" — never a second identity or provenance database.
 """
 
 from __future__ import annotations
@@ -127,7 +131,8 @@ class ExcludedCandidate:
 class Selection:
     """One faithful reading of a local query result.
 
-    ``kind`` is ``match`` (one qualified source, bytes still unverified),
+    ``kind`` is ``match`` (one qualified indexed source; its ``SourceRef`` pins
+    the exact bytes by SHA, which the owner verifies when they are opened),
     ``unknown_publication`` (one local observation whose publication date is
     unknown), ``gap`` (local evidence that cannot be reused as-of),
     ``missing`` (no candidate at all) or ``status`` (a named non-reuse status).

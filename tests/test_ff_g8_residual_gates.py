@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 from unittest.mock import patch
 
@@ -19,14 +21,18 @@ import pytest
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 
+_FF_JOB_CLI = SKILL_ROOT / "scripts" / "ff_job.py"
+
 import fetch_filing  # noqa: E402
 from ff_et_process import TranscriptProcess  # noqa: E402
 from ff_job_contracts import (  # noqa: E402
+    FFJobError,
     build_job_view,
     declared_free_source,
     retry_eligible,
     validate_submit_body,
 )
+from ff_job_runner import act  # noqa: E402
 from ff_job_store import JobStore  # noqa: E402
 from ff_persistence import acquire_file_lock  # noqa: E402
 from ff_process_transport import ChildTimeout, configured_cap  # noqa: E402
@@ -284,6 +290,23 @@ def test_extension_fields_ride_every_request_layer():
     assert accepted["request"]["caller_note"] == {"trace": "abc"}
 
 
+@pytest.mark.parametrize("field", ["root", "path", "location", "bundle"])
+def test_a_request_may_not_carry_a_storage_location(field: str):
+    """KEEP (COMMON-01): a durable request never becomes a path carrier.
+
+    The guard is by field name, so the value here is deliberately innocuous.
+    """
+    with pytest.raises(FFJobError) as caught:
+        validate_submit_body({
+            "schema_version": "ff-job/1",
+            "command_id": "cmd-1",
+            "kind": "filing.acquire",
+            "idempotency_key": "k-path",
+            "request": dict(_FILING_REQUEST, filing_intent="reuse_only", **{field: "kept"}),
+        })
+    assert caught.value.code == "request_error"
+
+
 # ---------------------------------------------------------------------------
 # FF-G05: historical reads are tolerant; representation caps are configurable.
 # ---------------------------------------------------------------------------
@@ -294,6 +317,34 @@ def test_a_historical_job_with_added_blocks_is_readable():
     assert view["cost"]["caller_extension"] == "kept"
     assert view["error"]["owner_extension"] == {"detail": "kept"}
     assert view["result"]["source_ref"]["collector_extension"] == "kept"
+
+
+def test_ff_job_get_reads_a_historical_record_with_added_blocks(tmp_path):
+    """FF-G05 card case: `ff-job get` succeeds on an extended historical job.
+
+    The record is written straight into the durable store, exactly as an older
+    release left it, and read back through the public CLI in a fresh process.
+    """
+    store = _store(tmp_path)
+    record = _historical_record(status="failed", status_known=True)
+    (store.jobs / f"{record['owner_job_id']}.json").write_text(
+        json.dumps(record, ensure_ascii=False), encoding="utf-8",
+    )
+
+    env = dict(os.environ, PYTHONUTF8="1")
+    completed = subprocess.run(
+        [sys.executable, str(_FF_JOB_CLI), "--jobs-dir", str(store.jobs_dir),
+         "get_status", "--owner-job-id", record["owner_job_id"]],
+        capture_output=True, text=True, encoding="utf-8", timeout=120, env=env,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    payload = json.loads(completed.stdout)
+    job = payload["job"]
+    assert job["owner_job_id"] == record["owner_job_id"]
+    assert job["cost"]["caller_extension"] == "kept"
+    assert job["error"]["owner_extension"] == {"detail": "kept"}
+    assert job["result"]["source_ref"]["collector_extension"] == "kept"
 
 
 def test_a_source_ref_with_an_added_field_is_read():
@@ -448,6 +499,38 @@ def test_a_lookup_skips_one_corrupt_old_job_instead_of_failing(tmp_path, recwarn
     assert any("quarantined unreadable job record" in str(row.message) for row in recwarn)
 
 
+def test_a_mis_named_old_file_is_quarantined_too(tmp_path, recwarn):
+    """KEEP: a mis-named `ffjob-*.json` is one more unreadable record."""
+    store = _store(tmp_path)
+    (store.jobs / "ffjob-backup.json").write_text("{}", encoding="utf-8")
+
+    assert store.find_submission("k-unrelated") is None
+    assert any("quarantined unreadable job record" in str(row.message) for row in recwarn)
+
+
+def test_the_key_owning_an_unreadable_record_is_refused_not_duplicated(tmp_path):
+    """KEEP (FF-G09): unknown prior spend is never re-dispatched blindly.
+
+    The index still names a job for this key, so the key is bound. Its record is
+    unreadable, which means the prior attempt's cost is unknown: a second job
+    must not be minted, and the refusal is a named request error.
+    """
+    store = _store(tmp_path)
+    record = _submit(store, dict(_FILING_REQUEST))
+    bound = store.jobs / f"{record['owner_job_id']}.json"
+    bound.write_text('{"truncated": ', encoding="utf-8")
+
+    with pytest.raises(FFJobError) as caught:
+        _submit(store, dict(_FILING_REQUEST))
+    assert caught.value.code == "request_error"
+    assert "unreadable" in str(caught.value)
+    assert bound.read_text(encoding="utf-8") == '{"truncated": '
+    assert len(list(store.jobs.glob("ffjob-*.json"))) == 1
+
+    with pytest.raises(FFJobError):
+        store.find_submission("k-1")
+
+
 def test_find_submission_answers_without_the_submission_lock(tmp_path):
     """FF-G07: a read never contends with (or fails against) a submitter."""
     store = _store(tmp_path)
@@ -462,28 +545,55 @@ def test_find_submission_answers_without_the_submission_lock(tmp_path):
     assert found["owner_job_id"] == record["owner_job_id"]
 
 
-def test_a_free_source_may_retry_after_an_unpriced_failure():
-    free = _historical_record(
-        request=dict(_FILING_REQUEST, filing_intent="fetch_if_missing",
-                     acquisition_limits=dict(_LIMITS, max_cost_usd="0")),
-        status="failed", attempts=1,
-    )
-    assert declared_free_source(free) is True
-    assert retry_eligible(free) is True
+def test_a_free_source_may_retry_after_an_unpriced_failure(tmp_path):
+    """FF-G07 card case: a $0 job that failed may be retried straight away.
+
+    The attempt could not prove zero spend, but its own request declares every
+    fee ceiling at zero, so a re-run cannot double-spend.
+    """
+    store = _store(tmp_path)
+    record = _submit(store, dict(_FILING_REQUEST, filing_intent="fetch_if_missing",
+                                 acquisition_limits=dict(_LIMITS, max_cost_usd="0")))
+
+    def failed(current: dict) -> dict:
+        current.update(status="failed", attempts=1, provider_phase_reached=True,
+                       cost=None, cost_state="unknown",
+                       spend_evidence={"provider_started": True, "usage_complete": False,
+                                       "download_events": None})
+        return current
+
+    store.mutate(record["owner_job_id"], failed)
+    stored = store.load(record["owner_job_id"])
+    assert declared_free_source(stored) is True
+    assert retry_eligible(stored) is True
+
+    final, replayed = act(store, record["owner_job_id"], action="retry",
+                          idempotency_key="r-free-1")
+    assert replayed is False
+    assert final["status"] == "queued"
+    assert final["error"] is None
 
 
-def test_an_unpriced_paid_attempt_keeps_its_no_redispatch_guard():
-    """KEEP (FF-G09): a paid source with unknown cost may not be re-dispatched."""
-    record = _historical_record(
-        request=dict(_FILING_REQUEST, filing_intent="fetch_if_missing",
-                     acquisition_limits=dict(_LIMITS, max_cost_usd="0.50")),
-        status="failed", attempts=1, cost_state="unknown",
-        spend_evidence={"provider_started": True, "usage_complete": False,
-                        "download_events": None},
-    )
-    assert declared_free_source(record) is False
-    assert retry_eligible(record) is False
-    assert build_job_view(record)["allowed_actions"] == []
+def test_a_paid_job_may_not_be_retried_on_an_unpriced_failure(tmp_path):
+    """KEEP (FF-G09): a paid source with unknown cost is never re-dispatched."""
+    store = _store(tmp_path)
+    record = _submit(store, dict(_FILING_REQUEST, filing_intent="fetch_if_missing",
+                                 acquisition_limits=dict(_LIMITS, max_cost_usd="0.50")))
+
+    def failed(current: dict) -> dict:
+        current.update(status="failed", attempts=1, provider_phase_reached=True,
+                       cost=None, cost_state="unknown",
+                       spend_evidence={"provider_started": True, "usage_complete": False,
+                                       "download_events": None})
+        return current
+
+    store.mutate(record["owner_job_id"], failed)
+    stored = store.load(record["owner_job_id"])
+    assert declared_free_source(stored) is False
+    assert retry_eligible(stored) is False
+    assert build_job_view(stored)["allowed_actions"] == []
+    with pytest.raises(FFJobError):
+        act(store, record["owner_job_id"], action="retry", idempotency_key="r-paid-1")
 
 
 # ---------------------------------------------------------------------------

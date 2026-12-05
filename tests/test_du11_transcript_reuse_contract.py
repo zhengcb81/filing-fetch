@@ -357,17 +357,26 @@ def test_explicit_fmp_keeps_the_provider_scoped_lookup_envelope(
 def test_reused_provider_comes_from_the_query_candidate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: Path
 ) -> None:
-    """FF-G01: the query's own verified label is the provenance; no second read."""
-    fake = FakeCWP(queries=[query_found(LOCAL_RAW)])
+    """FF-G01 card case: motley_fool + extension keys, zero `open` subprocesses."""
+    payload = query_found(LOCAL_RAW)
+    payload["candidates"][0]["producer_extension"] = {"kept": True}
+    payload["candidates"][0]["source_ref"] = {
+        **payload["candidates"][0]["source_ref"], "collector_extension": "kept",
+    }
+    payload["matches"][0] = payload["candidates"][0]["source_ref"]
+    fake = FakeCWP(queries=[payload])
     transport = build(monkeypatch, fake, tool)
     result = resolve_companion_transcript(
         request=companion_request(), filing_handle=filing(), transport=transport,
     )
     assert result["status"] == "reused"
     assert result["provider"] == "motley_fool"
+    assert result["source_ref"] == ref_for(LOCAL_RAW)
     assert fake.payload(0)["provider"] is None
     assert fake.kinds() == ["query"]
+    # The card's success condition: the extra `company-wiki open` child is gone.
     assert fake.count("reader") == 0
+    assert transport.company_wiki_calls == 1
 
 
 def test_a_candidate_without_a_provider_stays_unknown_and_is_never_relabelled_fmp(

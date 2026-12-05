@@ -80,13 +80,14 @@ def verified_reuse(
     ref: dict[str, Any],
     scope: TranscriptScope,
 ) -> dict[str, Any]:
-    """Project the local query's CWP-verified observation for an exact reuse.
+    """Project the local query's owner-verified observation for an exact reuse.
 
     FF-G01: the exact local query already matched this request's scope and
-    returned a SourceRef that company-wiki verified against the bytes it owns.
+    returned the owner's ``SourceRef``, which pins the exact bytes by SHA.
     Re-opening those bytes to re-derive the same facts was a second, competing
-    verification of one owner's original. The query observation is therefore
-    the whole evidence: its provider label, its publication date, its ref.
+    verification of one owner's original, so it is gone. The reference is what
+    FF hands on: whoever reads the bytes opens this reference through
+    company-wiki, which verifies them and refuses a mismatch.
     """
     provider = selection.provider
     if (

@@ -171,6 +171,12 @@ def validate_submit_body(payload: Any) -> dict[str, Any]:
     request = payload.get("request")
     if not isinstance(request, dict):
         raise FFJobError("request must be a JSON object", code="request_error")
+    # FF-G04 tolerates caller extension fields, but COMMON-01 still holds: a
+    # business request never carries a storage location. The durable record is
+    # not a place to smuggle one, and the check is by field name only so an
+    # ordinary extension value is unaffected.
+    if _contains_physical_field(request):
+        raise FFJobError("request leaked a physical location", code="request_error")
     if kind == "filing.acquire":
         if request.get("schema_version") != FILING_V2_REQUEST_SCHEMA_VERSION:
             raise FFJobError(
