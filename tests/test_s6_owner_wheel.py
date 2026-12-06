@@ -425,9 +425,7 @@ def test_installed_wheel_job_crash_recovery_reconciles_without_reacquiring(tmp_p
     # the kill lands after the durable "running" transition, not before it.
     park = harness["base"] / "park.py"
     park.write_text(
-        "import sys, time\n"
-        "print(json.dumps({'schema_version': '1.0', 'status': 'resolved',"
-        " 'reason': 'parked', 'resolved': {}})) if False else None\n"
+        "import time\n"
         "time.sleep(30)\n",
         encoding="utf-8",
     )
@@ -502,11 +500,12 @@ def test_installed_wheel_job_crash_recovery_reconciles_without_reacquiring(tmp_p
     assert reconciled["status"] == "succeeded"
     assert reconciled["cost_state"] == "unknown", "an interrupted run cannot certify spend"
     result = reconciled["result"]
-    assert result["download_events"] <= 1, "reconcile re-acquired the original"
+    assert result["download_events"] == 0, "reconcile re-acquired the original"
     assert result["source_ref"]["content_sha256"] == FILING_SHA
 
     # Reconcile is idempotent: replaying it must not touch the owner again.
-    ensure_calls = [call for call in _operations(harness["log"]) if "ensure" in call["argv"]]
+    operations_after_reconcile = _operations(harness["log"])
+    ensure_calls = [call for call in operations_after_reconcile if "ensure" in call["argv"]]
     assert ensure_calls == ensure_calls_before, "reconcile acquired instead of cold-reading"
     replay = _invoke(
         [bin_dir / ("ff-job" + suffix), "--jobs-dir", str(harness["jobs"]), "act",
@@ -520,7 +519,7 @@ def test_installed_wheel_job_crash_recovery_reconciles_without_reacquiring(tmp_p
     assert replayed["job"]["status"] == "succeeded"
     assert replayed["idempotent_replay"] is True
     assert replayed["action"] == "reconcile"
-    assert [call for call in _operations(harness["log"]) if "ensure" in call["argv"]] == ensure_calls
+    assert _operations(harness["log"]) == operations_after_reconcile
 
 
 def test_installed_wheel_scheduled_refresh_ticks_reuse_completed_sources(tmp_path):
@@ -572,6 +571,8 @@ def test_installed_wheel_scheduled_refresh_ticks_reuse_completed_sources(tmp_pat
     )
     owner = tmp_path / "refresh-owner"
     owner.mkdir()
+    empty_cwd = tmp_path / "refresh-empty-cwd"
+    empty_cwd.mkdir()
     connection = tmp_path / "refresh-connection.json"
     connection.write_text(json.dumps({
         "schema_version": "1.0",
@@ -587,14 +588,14 @@ def test_installed_wheel_scheduled_refresh_ticks_reuse_completed_sources(tmp_pat
     env.update(PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
 
     fixed = [str(bin_dir / ("ff-scheduled-refresh" + suffix)), "--config", str(connection),
-             "--jobs-dir", str(store)]
+             "--jobs-dir", str(store), "--refresh-config", str(deployment)]
 
     def run(*args, body=None):
         command = [*fixed, *args]
         if body is not None:
             # The mutating subcommands read their request document from stdin.
             command.append("--request-stdin")
-        result = _invoke(command, cwd=tmp_path, env=env,
+        result = _invoke(command, cwd=empty_cwd, env=env,
                          data=(json.dumps(body).encode("utf-8") if body is not None else b""))
         assert result.returncode == 0, (result.stdout, result.stderr)
         return json.loads(result.stdout)
@@ -614,9 +615,12 @@ def test_installed_wheel_scheduled_refresh_ticks_reuse_completed_sources(tmp_pat
     first = run("tick")
     assert first["last_run"]["counts"]["read"] == 1
     assert first["last_run"]["roster_snapshot_id"] == "wheel-closeout-2026"
+    calls_after_first = (owner / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(calls_after_first) >= 2
     second = run("tick")
     assert second["last_run"]["counts"]["reused"] == second["last_run"]["counts"]["read"] == 1
     assert second["last_run"]["counts"]["downloaded"] == 0
+    assert (owner / "calls.jsonl").read_text(encoding="utf-8").splitlines() == calls_after_first
     assert len(run("runs")["items"]) == 1
     status = run("status")
     assert status["effective_limits"]

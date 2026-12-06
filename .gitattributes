@@ -4,6 +4,7 @@
 *.json text eol=lf
 *.md text eol=lf
 *.py text eol=lf
+*.toml text eol=lf
 /.githooks/** text eol=lf
 # Exact W04 diagnostics review carriers.
 /.planning/w04-wp04/** -text -eol -diff

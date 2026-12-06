@@ -33,33 +33,56 @@ def _private_parts(module: str) -> list[str]:
     return [part for part in module.split(".") if _is_private(part)]
 
 
+def _scan_source(relative: str, source: str) -> list[str]:
+    found: list[str] = []
+    tree = ast.parse(source, filename=relative)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            origin = ("." * node.level) + module
+            for part in _private_parts(module):
+                found.append(f"{relative}:{node.lineno}: private module '{part}' from '{origin}'")
+            for alias in node.names:
+                if _is_private(alias.name):
+                    found.append(f"{relative}:{node.lineno}: private symbol '{alias.name}' from '{origin}'")
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                for part in _private_parts(alias.name):
+                    found.append(f"{relative}:{node.lineno}: private module '{part}' in 'import {alias.name}'")
+    return found
+
+
 def _scan() -> list[str]:
     found: list[str] = []
     for path in sorted(SCRIPTS.rglob("*.py")):
         relative = path.relative_to(ROOT).as_posix()
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom):
-                # Relative imports stay inside one package directory; the
-                # boundary this guard protects is the cross-module one.
-                if node.level:
-                    continue
-                module = node.module or ""
-                for part in _private_parts(module):
-                    found.append(f"{relative}:{node.lineno}: private module '{part}' from '{module}'")
-                for alias in node.names:
-                    if _is_private(alias.name):
-                        found.append(f"{relative}:{node.lineno}: private symbol '{alias.name}' from '{module}'")
-            elif isinstance(node, ast.Import):
-                for alias in node.names:
-                    for part in _private_parts(alias.name):
-                        found.append(f"{relative}:{node.lineno}: private module '{part}' in 'import {alias.name}'")
+        found.extend(_scan_source(relative, path.read_text(encoding="utf-8")))
     return found
 
 
 def test_scripts_have_no_cross_file_private_imports() -> None:
     violations = _scan()
     assert violations == [], "cross-file private imports:\n" + "\n".join(violations)
+
+
+def test_private_import_scanner_catches_absolute_and_relative_violations() -> None:
+    """Positive control proving the AST boundary scanner rejects private imports."""
+    sample = (
+        "from filing_fetch._clock import monotonic\n"
+        "from fetch_filing import _private_helper\n"
+        "from ._host import host_path\n"
+        "from .requests import _hidden_flag\n"
+        "import filing_fetch._secret\n"
+        "from filing_fetch.clock import monotonic as _local_alias\n"
+    )
+    violations = _scan_source("scripts/synthetic_probe.py", sample)
+    assert len(violations) == 5, violations
+    assert any("'_clock'" in item for item in violations)
+    assert any("'_private_helper'" in item for item in violations)
+    assert any("'_host'" in item for item in violations)
+    assert any("'_hidden_flag'" in item for item in violations)
+    assert any("'_secret'" in item for item in violations)
+    assert not any("_local_alias" in item for item in violations)
 
 
 def test_adapters_package_does_not_eagerly_import_the_catalog() -> None:
@@ -69,7 +92,14 @@ def test_adapters_package_does_not_eagerly_import_the_catalog() -> None:
     eager = [
         node
         for node in tree.body
-        if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("adapters.catalog")
+        if (
+            isinstance(node, ast.ImportFrom)
+            and (node.module or "").endswith("adapters.catalog")
+        )
+        or (
+            isinstance(node, ast.Import)
+            and any(alias.name.endswith("adapters.catalog") for alias in node.names)
+        )
     ]
     assert eager == [], "adapters/__init__.py must resolve catalog names lazily"
 
