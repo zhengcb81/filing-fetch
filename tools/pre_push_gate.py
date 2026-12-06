@@ -230,11 +230,10 @@ def main(argv: list[str] | None = None) -> int:
                     sys.executable,
                     "-m",
                     "mypy",
-                    "scripts/filing_fetch",
-                    "scripts/filing_contracts.py",
-                    "scripts/fetch_filing.py",
+                    "--warn-unused-ignores",
+                    "scripts",
                 ],
-                "mypy full filing_fetch package and public contracts",
+                "mypy whole installed source tree (scripts/)",
             )
         )
     for cmd, label in gates:

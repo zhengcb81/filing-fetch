@@ -2,7 +2,7 @@
 default in production, no widening, containment/symlink negatives,
 envelope policy_hash cross-check, and policy-export fail-closed.
 
-The tests drive validate_handle and _handle_from_resolution directly
+The tests drive validate_handle and handle_from_resolution directly
 with a policy snapshot whose roots use ${PROJECT_ROOT}-tokenized
 path_refs — the exact shape the wiki ``policy-export`` endpoint emits.
 """
@@ -19,7 +19,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from filing_contracts import FilingFetchError, validate_handle  # noqa: E402
-from filing_fetch.adapters.legacy_resolution import _handle_from_resolution  # noqa: E402
+from filing_fetch.adapters.legacy_resolution import handle_from_resolution  # noqa: E402
 from fetch_filing import resolve_filing  # noqa: E402
 from filing_fetch.adapters import transport as ff_transport  # noqa: E402
 
@@ -316,14 +316,14 @@ class PolicyRootsTests(unittest.TestCase):
             policy_export=policy,
         )
         with self.assertRaises(FilingFetchError) as ctx:
-            _handle_from_resolution(resolution, _request(), self.wiki_root)
+            handle_from_resolution(resolution, _request(), self.wiki_root)
         self.assertIn("does not match the exported root policy", str(ctx.exception))
 
     def test_envelope_policy_hash_match_forwards_envelope(self) -> None:
         policy = _policy(root_ids=("dropbox_stock",), wiki_root=self.wiki_root)
         handle = _handle(self.wiki_root, "Dropbox/Stock/2025.pdf")
         envelope = _envelope(policy_hash=policy["policy_hash"])
-        result = _handle_from_resolution(
+        result = handle_from_resolution(
             _resolution(handle, envelope=envelope, policy_export=policy),
             _request(),
             self.wiki_root,
@@ -336,7 +336,7 @@ class PolicyRootsTests(unittest.TestCase):
         conflict."""
         policy = _policy(root_ids=("dropbox_stock",), wiki_root=self.wiki_root)
         handle = _handle(self.wiki_root, "Dropbox/Stock/2025.pdf")
-        result = _handle_from_resolution(
+        result = handle_from_resolution(
             _resolution(handle, envelope=_envelope(policy_hash=None), policy_export=policy),
             _request(),
             self.wiki_root,
@@ -350,7 +350,7 @@ class PolicyRootsTests(unittest.TestCase):
         companies containment bridge — the production CURRENT triplet
         always sends policy_export, so the bridge is unreachable there."""
         handle = _handle(self.wiki_root, "companies/Acme/raw/financial_reports/annual/2025.pdf")
-        result = _handle_from_resolution(_resolution(handle), _request(), self.wiki_root)
+        result = handle_from_resolution(_resolution(handle), _request(), self.wiki_root)
         self.assertEqual(result["canonical_path"], handle["canonical_path"])
 
 

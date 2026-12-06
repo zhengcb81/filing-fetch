@@ -1,4 +1,5 @@
-# Local pre-commit gate mirroring the CI quality workflow's fast checks.
+# Local pre-commit gate covering selected CI-style fast checks.
+# Ruff covers the CI Python paths; mypy is intentionally limited to public contracts.
 # Pins match CI exactly (ruff 0.15.18, mypy 1.19.0 via the local system).
 # Full regression stays manual: run the affected pytest suites before push.
 #
@@ -16,10 +17,11 @@ repos:
         files: ^(scripts/|tests/|tools/|e2e/).*\.py$
 
       - id: mypy-contract
-        name: mypy public contracts (FC-1204-c, mirrors CI)
+        name: mypy public contracts (FC-1204-c, fast local subset)
         entry: python -m mypy
         language: system
         types: [python]
+        # Full-tree type checking runs in CI and tools/pre_push_gate.py.
         files: '^scripts/(filing_contracts|fetch_filing)\.py$'
 
       # FC-1307-a, vendored from company-wiki/scripts/host_assumption_guard.py

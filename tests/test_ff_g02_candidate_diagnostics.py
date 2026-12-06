@@ -267,9 +267,9 @@ class TestG02NegativeCases:
         # The identity path resolves one listing; a candidate that belongs to
         # another issuer is not a candidate detail problem and never reaches
         # the operation reader.
-        from filing_fetch.domain.identity import _resolved_company_identity
+        from filing_fetch.domain.identity import resolved_company_identity
         with pytest.raises(FilingFetchError) as caught:
-            _resolved_company_identity({
+            resolved_company_identity({
                 "schema_version": "1.0",
                 "status": "ambiguous",
                 "reason": "ambiguous",

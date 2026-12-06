@@ -38,7 +38,7 @@ else:
         validate_request as validate_request,
         validate_resolution_envelope as validate_resolution_envelope,
     )
-    from filing_fetch._host import DEFAULT_COMPANY_WIKI_CONFIG, SKILL_ROOT as SKILL_ROOT
+    from filing_fetch.host import DEFAULT_COMPANY_WIKI_CONFIG, SKILL_ROOT as SKILL_ROOT
     from filing_fetch.adapters.catalog import load_company_wiki_root
     from filing_fetch.adapters.transport import (
         CATALOG_LOCKED_BACKOFF_JITTER as CATALOG_LOCKED_BACKOFF_JITTER,

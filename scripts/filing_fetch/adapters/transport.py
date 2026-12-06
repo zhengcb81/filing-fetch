@@ -39,7 +39,7 @@ from ff_source_failure import (
     invalid_result, matches_source_operation, operation_failure_error, source_request_id,
     stderr_failure_error, validate_query_failure,
 )
-from filing_fetch import _clock
+from filing_fetch import clock
 from filing_fetch.domain.catalog_retry import (
     CATALOG_LOCKED_BACKOFF_JITTER as CATALOG_LOCKED_BACKOFF_JITTER,
     CATALOG_LOCKED_BACKOFF_MAX_SECONDS as CATALOG_LOCKED_BACKOFF_MAX_SECONDS,
@@ -55,7 +55,7 @@ def run_catalog_query(
     *, root: WikiEndpoint, query: dict[str, Any], deadline: float, stats: dict[str, int],
 ) -> dict[str, Any]:
     """Transport one DB-only query and classify its result."""
-    remaining = deadline - _clock.time.monotonic()
+    remaining = deadline - clock.time.monotonic()
     if remaining <= 0:
         raise FilingFetchError(
             "overall deadline exceeded before source query",
@@ -332,7 +332,7 @@ def run_catalog_request(
     # deadline exhaustion so the envelope still names what was retried.
     last_cause: dict[str, Any] | None = None
     while True:
-        remaining = deadline - _clock.time.monotonic()
+        remaining = deadline - clock.time.monotonic()
         if remaining <= 0:
             raise FilingFetchError(
                 f"overall deadline exceeded before {action}",
@@ -363,7 +363,7 @@ def run_catalog_request(
             if not exc.retryable or not catalog_contention(exc.code):
                 raise
             last_cause = exc.upstream_cause
-            remaining = deadline - _clock.time.monotonic()
+            remaining = deadline - clock.time.monotonic()
             jitter = random.uniform(-CATALOG_LOCKED_BACKOFF_JITTER, CATALOG_LOCKED_BACKOFF_JITTER)
             wait = catalog_retry_wait(backoff, jitter, remaining)
             if wait <= 0:
@@ -387,7 +387,7 @@ def run_catalog_request(
                 ),
                 file=sys.stderr,
             )
-            _clock.time.sleep(wait)
+            clock.time.sleep(wait)
             attempt += 1
             backoff = next_catalog_backoff(backoff)
 

@@ -39,9 +39,9 @@ def patch_filing_clock(**monotonic):
     """Control only filing retry time. Owner diagnostics keep their own clock."""
     clock = Mock(wraps=time)
     clock.monotonic.configure_mock(**monotonic)
-    # The filing clock seam is filing_fetch._clock.time (the package reads every
+    # The filing clock seam is filing_fetch.clock.time (the package reads every
     # monotonic sample and retry sleep through it).
-    return patch("filing_fetch._clock.time", clock)
+    return patch("filing_fetch.clock.time", clock)
 
 def no_provider_observation():
     """One explicit modern CWP receipt for a pre-provider refusal."""

@@ -140,8 +140,8 @@ def test_diagnostic_does_not_expand_the_old_six_field_cause():
 def test_valid_latest_reuse_limits_preserve_discovery_route():
     value = request(mode="latest_as_of", fiscal_year=None, acquisition_limits=limits())
     validate_request(value)
-    assert ff_requests._use_source_query(True, False, value) is False
-    assert ff_requests._use_source_query(True, False, request()) is True
+    assert ff_requests.use_source_query(True, False, value) is False
+    assert ff_requests.use_source_query(True, False, request()) is True
 
 
 def test_companion_limits_do_not_impersonate_filing_limits():

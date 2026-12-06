@@ -51,8 +51,10 @@ py-modules = [
     "ff_job_feedback",
     "ff_job_observation",
     "ff_job_engines",
+    "ff_job_errors",
     "ff_job_recovery",
     "ff_job_runner",
+    "ff_job_spend_contract",
     "ff_job_store",
     "ff_local_preparation_observation",
     "ff_local_source_prepare",
@@ -93,6 +95,7 @@ py-modules = [
     "transcript_companion",
     "transcript_reuse_selection",
     "transcript_tool_transport",
+    "transcript_view_transport",
 ]
 
 [tool.ruff]
@@ -126,10 +129,10 @@ fail_under = 90
 
 [tool.mypy]
 # Type checking models the portable source surface; both CI hosts execute runtime tests.
+# The whole installed source tree is checked, so every published console script
+# (and every flat `scripts/*.py` module it imports) is covered, not just the
+# filing_fetch package.
 platform = "linux"
 mypy_path = "scripts"
-files = [
-    "scripts/filing_fetch",
-    "scripts/filing_contracts.py",
-    "scripts/fetch_filing.py",
-]
+files = ["scripts"]
+warn_unused_ignores = true

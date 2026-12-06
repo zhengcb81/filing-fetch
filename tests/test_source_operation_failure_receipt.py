@@ -98,7 +98,7 @@ def test_bound_no_start_contention_still_uses_existing_deadline_retry(tmp_path, 
     result = failure(code="catalog_busy", started=False)
     port, calls = fake_owner(tmp_path, result, second_success=True)
     # Skip wall-clock wait while exercising both real owner process invocations.
-    monkeypatch.setattr("filing_fetch._clock.time.sleep", lambda seconds: None)
+    monkeypatch.setattr("filing_fetch.clock.time.sleep", lambda seconds: None)
     outcome = port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats={"calls": 0})
     assert outcome["native_retry"] is True
     assert calls.read_text().splitlines() == ["ensure", "ensure"]
@@ -144,7 +144,7 @@ def test_provider_http_response_without_byte_or_exchange_counts_disables_retry(
     result = failure(code="catalog_busy", started=False)
     result["acquisition_observation"] = observation_with_http_response()
     port, calls = fake_owner(tmp_path, result, second_success=True, legacy=legacy)
-    monkeypatch.setattr("filing_fetch._clock.time.sleep", lambda seconds: None)
+    monkeypatch.setattr("filing_fetch.clock.time.sleep", lambda seconds: None)
     stats = {"calls": 0}
     with pytest.raises(FilingFetchError) as caught:
         port.ensure(REQUEST, deadline=time.monotonic() + 20, allow_download=True, stats=stats)
@@ -161,7 +161,7 @@ def test_legacy_provider_contention_only_retries_when_no_start_is_proved(
     if original_usage is None:
         result["acquisition_failure"] = None
     port, calls = fake_owner(tmp_path, result, second_success=True, legacy=True)
-    monkeypatch.setattr("filing_fetch._clock.time.sleep", lambda seconds: None)
+    monkeypatch.setattr("filing_fetch.clock.time.sleep", lambda seconds: None)
     stats = {"calls": 0}
 
     def invoke():

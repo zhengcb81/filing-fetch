@@ -112,14 +112,14 @@ def _completed(payload: dict, rc: int = 0) -> subprocess.CompletedProcess[str]:
 def test_company_wiki_identity_contract_accepts_compatible_versions(version: str) -> None:
     payload = _identity()
     payload["schema_version"] = version
-    assert ff_identity._resolved_company_identity(payload)["security_id"] == "AMD"
+    assert ff_identity.resolved_company_identity(payload)["security_id"] == "AMD"
 
 
 def test_company_wiki_identity_contract_rejects_unsupported_version() -> None:
     payload = _identity()
     payload["schema_version"] = "1.2"
     with pytest.raises(FilingFetchError, match="schema_version is unsupported"):
-        ff_identity._resolved_company_identity(payload)
+        ff_identity.resolved_company_identity(payload)
 
 
 def test_reuse_queries_db_only_without_resolve_or_source_bytes(tmp_path: Path) -> None:

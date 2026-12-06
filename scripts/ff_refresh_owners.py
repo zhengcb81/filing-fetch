@@ -43,6 +43,11 @@ def _read_origin(origin: str, path: str, query: dict, timeout: float) -> dict:
         raise OwnerUnavailable("roster_origin_invalid") from exc
     parts = urlsplit(normalized)
     host, port = parts.hostname, parts.port
+    if host is None:
+        # trusted_origin() admits only absolute origins, so this is unreachable
+        # for configured values; keeping it explicit means the connection is
+        # never constructed with a host the operator did not configure.
+        raise OwnerUnavailable("roster_origin_invalid")
     deadline = time.monotonic() + timeout
     connection_class = (
         http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection

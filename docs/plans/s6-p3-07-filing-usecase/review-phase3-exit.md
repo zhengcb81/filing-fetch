@@ -30,3 +30,18 @@ FF 公共适配器通过真实本地子进程覆盖长诊断、绑定错误、�
 FF `5fb32b53c54cf7769b26a708aef5855780a2b4c6` 与 CWP `b95ab76416ccdeb5a9e2bb6997f122fd2faa4c31` 通过本机真实进程组合。公开 `ensure --source-ref-v2` 的失败结果绑定相同 `SourceRequest.request_id`。短诊断 794 字节和长诊断 72,770 字节都保留原 code、92 字节已验证用量、模拟费用 0.02 和 `usage_complete=true`。每路只有一次 FF owner 调用，模拟供应商发现和获取各一次，原件先入库再触发同一投影错误。无真实网络、付费或部署。组合证据 `C:/Temp/s6a/ff-cr-long/bound-evidence.json`，SHA-256 `a4641c3aef006ad582a2aa7ab2565726a6709599dd5dcc6dd3ddbfabd7a58ff1`。正式同版 CI 和部署启用仍未验收。
 
 以 FF `5fb32b5` 为准，物理行数超过 500 的运行文件还有 `ff_runtime_feedback.py` 527 行、`ff_job_contracts.py` 518 行。`ff_short_feedback.py` 499 行、`ff_provider_cause.py` 486 行。上述闭环解决已复现的原始计费丢失，整卡剩余边界和布局决定仍按表验收。
+
+## P3-07D 结案裁定（2026-12-06）
+
+冻结基线 `77b8110cf6c0b8fcb28b9783b0ca3e3201fe5cc7`。上表三项未决边界在本节点按 **Option A** 一次性裁定：
+
+| 验收项 | Before | After | P3-07D 证据 |
+|---|---|---|---|
+| 可安装与兼容 | 早期 `src/` 双布局使运行扫描、同步安装、旧文件入口、原生 T3 失败 | `scripts/` 单树正式保留 | `package-dir = {"": "scripts"}`、`requires-python = ">=3.12"` 不变；七个 `[project.scripts]` 在真实 wheel + 隔离 venv + 空目录中实测启动；`composition.py` 三个 `revenue-forecast` 兼容参数保留 |
+| 公共与内部边界 | 独立 AST 见 20 处跨文件下划线名字（适配器/CLI/组合/解析用例） | **0** | 私有模块与私有辅助以真实公开名迁移，不以别名洗白；`tests/contract/test_private_import_boundary.py` 对冻结基线正控 20、对当前树负控 0；`adapters/__init__.py` 不再急切导入 catalog |
+| 职责与大小 | 2 个生产文件 >500 行（550 / 528） | **0**，最大 499 | `transcript_tool_transport.py` 550→468（view 读协议拆出，E402 归零）；`ff_job_contracts.py` 528→403（费用/重试规则与共享错误拆出）；三新模块登记 py-modules、双指纹表与 ratchet 基线 |
+| 类型覆盖 | 42/104 `scripts/*.py` | 107/107（基线口径 42→104） | 双平台 `mypy --warn-unused-ignores` 0 error；四类配置同步；`type: ignore` 4→2 且无新增 |
+| 静态纳管 | `host_assumption_guard.py` 漏出 SOURCES，AT-14 = 1 | AT-14 = 0 | `__main__` 走 `cli_bootstrap`，SOURCES/CI/测试期望三处同步；严格扫描全规则 0、cycles/slack 空、baseline-diff `errors: []` |
+| B-03 安装态 | 只测 `--help`/错 JSON/空列表/ambiguous；历史证据仍断言已删除的 `download_authorized` | 全流程闭环 | `tests/test_s6_owner_wheel.py`：七入口、discovery→ensure→SHA-256→复用、ff-job 强停/冷恢复、定时 tick 复用；`verify_wheel.py` 断言已修正 |
+
+四条底线零退化：费用上限与 `uncertain` 单次尝试防重发、不可变原件与 SHA-256/脱敏、`ff-job` 与定时刷新冷恢复、双平台离线测试与联合 coverage。跨仓 ET+FF+CWP 联调与 CWP `source-operation-failure/1` 激活仍按总控跨仓阶段执行，本卡不越界。

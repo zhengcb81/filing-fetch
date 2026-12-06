@@ -22,19 +22,14 @@ from ff_company_wiki_connection import (
     acquisition_arguments,
     command_for,
 )
-from ff_configuration import load_connection_root, validate_company_wiki_root
-from filing_fetch import _clock
+from ff_configuration import load_connection_root, validate_company_wiki_root as validate_company_wiki_root
+from filing_fetch import clock
 from ff_owner_paths import config_owner_base, configured_wiki_path
 from filing_fetch.adapters import transport
-from filing_fetch.adapters.legacy_resolution import _handle_from_resolution
+from filing_fetch.adapters.legacy_resolution import handle_from_resolution
 from filing_fetch.usecases.catalog_port import CatalogPort as CatalogPort
 from filing_fetch.domain.requests import has_acquisition_identity
 from .catalog_wire import identity_arguments, legacy_download_options, query_request, source_arguments
-
-
-def _validate_company_wiki_root(root: Path) -> Path:
-    """Compatibility alias; physical-root validation has one implementation."""
-    return validate_company_wiki_root(root)
 
 
 def load_company_wiki_root(*, config_path: Path | None = None) -> WikiEndpoint:
@@ -87,7 +82,7 @@ class WikiCatalogAdapter:
     def legacy_handle(
         self, resolution: dict[str, Any], request: dict[str, Any],
     ) -> dict[str, Any]:
-        return _handle_from_resolution(resolution, request, self.root)
+        return handle_from_resolution(resolution, request, self.root)
 
     def source_query(
         self, normalized_request: dict[str, Any], *, deadline: float,
@@ -110,7 +105,7 @@ class WikiCatalogAdapter:
         command_prefix: list[str] | None = None,
     ) -> dict[str, Any]:
         """Use one acquisition scope for both CWP response formats."""
-        effective_request, scope = (legacy_download_options(normalized_request, deadline - _clock.time.monotonic())
+        effective_request, scope = (legacy_download_options(normalized_request, deadline - clock.time.monotonic())
                                     if allow_download else (normalized_request, None))
         prefix = self.catalog_command() if command_prefix is None else command_prefix
         command = [*prefix, action, *source_arguments(effective_request, include_limits=action != "resolve")]
@@ -146,7 +141,7 @@ class WikiCatalogAdapter:
         )
 
 
-def _run_source_query(
+def run_source_query(
     *,
     root: WikiEndpoint,
     normalized_request: dict[str, Any],
@@ -159,7 +154,7 @@ def _run_source_query(
     )
 
 
-def _run_legacy_filing_command(
+def run_legacy_filing_command(
     *, action: str, command_prefix: list[str], normalized_request: dict[str, Any],
     root: WikiEndpoint, deadline: float, allow_download: bool, stats: dict[str, int],
 ) -> dict[str, Any]:

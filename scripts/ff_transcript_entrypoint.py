@@ -7,7 +7,7 @@ from pathlib import Path
 import transcript_tool_transport
 from ff_errors import FilingFetchError
 from filing_fetch import composition
-from filing_fetch._host import DEFAULT_COMPANY_WIKI_CONFIG
+from filing_fetch.host import DEFAULT_COMPANY_WIKI_CONFIG
 from filing_fetch.adapters import catalog
 from filing_fetch.domain.deadlines import filing_operation_deadline
 from transcript_companion import (

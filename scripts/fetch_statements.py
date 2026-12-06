@@ -56,7 +56,12 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
     except SystemExit as exc:
         if exc.code:
             diagnostics.note(exc)
-            publish_statement_response(begin_statement_run(diagnostics=diagnostics), "argument_error", exc.code, error=exc)
+            # SystemExit.code is int | str | None; a non-int status is reported
+            # by the interpreter as exit 1, so that is the status to record.
+            status = exc.code if isinstance(exc.code, int) else 1
+            publish_statement_response(
+                begin_statement_run(diagnostics=diagnostics), "argument_error", status, error=exc,
+            )
         raise
 
     run = begin_statement_run(jobs_dir=args.jobs_dir, diagnostics=diagnostics)

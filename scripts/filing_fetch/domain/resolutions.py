@@ -7,7 +7,7 @@ from typing import Any
 from ff_source_candidate import project_source_candidate_fields
 
 
-def _source_candidate(handle: dict[str, Any], envelope: dict[str, Any]) -> dict[str, Any]:
+def source_candidate(handle: dict[str, Any], envelope: dict[str, Any]) -> dict[str, Any]:
     """Project one source reference without physical storage or bundle fields."""
     candidate = project_source_candidate_fields(handle)
     candidate["source_ref"] = {
@@ -24,7 +24,7 @@ def _source_candidate(handle: dict[str, Any], envelope: dict[str, Any]) -> dict[
     return candidate
 
 
-def _resolution_trace(resolution: dict | None) -> dict[str, Any] | None:
+def resolution_trace(resolution: dict | None) -> dict[str, Any] | None:
     """Build a compact trace of the upstream resolution evidence.
 
     ZR-307: the trace survives downstream handle/validation failures so the

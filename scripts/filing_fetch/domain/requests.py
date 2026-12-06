@@ -71,7 +71,7 @@ def has_acquisition_identity(request: dict[str, Any]) -> bool:
     )
 
 
-def _use_source_query(source_ref_v2: bool, allow_download: bool, request: dict) -> bool:
+def use_source_query(source_ref_v2: bool, allow_download: bool, request: dict) -> bool:
     """Keep the opt-in reuse decision out of the legacy orchestrator."""
     if not isinstance(source_ref_v2, bool):
         raise TypeError("source_ref_v2 must be boolean")
@@ -79,7 +79,7 @@ def _use_source_query(source_ref_v2: bool, allow_download: bool, request: dict) 
     return source_ref_v2 and not allow_download and mode != "latest_as_of"
 
 
-def _download_intent(request: dict[str, Any], explicit: bool | None) -> bool:
+def download_intent(request: dict[str, Any], explicit: bool | None) -> bool:
     """One download intent per request, derived in exactly one place.
 
     v2 declares it as ``filing_intent``; that is the authority, and both the

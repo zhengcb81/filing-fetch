@@ -28,7 +28,7 @@ from ff_source_candidate import (
     interpret_operation_candidates as _interpret_operation_candidates,
     validate_source_candidate,
 )
-from filing_fetch.domain.stats import _record_download_events
+from filing_fetch.domain.stats import record_download_events
 
 _SOURCE_OPERATION_VERSION = "1.0"
 _SOURCE_OPERATION_FIELDS = frozenset(
@@ -430,5 +430,5 @@ def interpret_pathless_operation(
         result.get("acquisition_observation"))
     if observation is not None:
         handle["acquisition_observation"] = observation
-    _record_download_events(stats, handle)
+    record_download_events(stats, handle)
     return handle

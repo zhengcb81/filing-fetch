@@ -15,7 +15,7 @@ from filing_fetch.domain.filing_protocol import SUPPORTED_COMPANY_WIKI_CONTRACTS
 from ff_source_candidate import COMPANY_IDENTITY_FIELDS as _COMPANY_IDENTITY_FIELDS
 
 
-def _resolved_company_identity(payload: dict[str, Any]) -> dict[str, Any]:
+def resolved_company_identity(payload: dict[str, Any]) -> dict[str, Any]:
     status = payload.get("status")
     reason = payload.get("reason")
     if status != "resolved":
@@ -73,7 +73,7 @@ def _resolved_company_identity(payload: dict[str, Any]) -> dict[str, Any]:
     return dict(resolved)
 
 
-def _resolved_source_identity(
+def resolved_source_identity(
     payload: dict[str, Any], *, market: str,
 ) -> dict[str, Any]:
     """Resolve a market-level issuer scope when several exact listings share one link.
@@ -84,7 +84,7 @@ def _resolved_source_identity(
     owner-provided issuer link. Fuzzy or unlinked ambiguity remains an error.
     """
     try:
-        return _resolved_company_identity(payload)
+        return resolved_company_identity(payload)
     except FilingFetchError as original_error:
         if payload.get("status") != "ambiguous":
             raise
@@ -94,7 +94,7 @@ def _resolved_source_identity(
         validated: list[dict[str, Any]] = []
         for candidate in raw_candidates:
             try:
-                validated.append(_resolved_company_identity({
+                validated.append(resolved_company_identity({
                     "schema_version": payload.get("schema_version"),
                     "status": "resolved",
                     "reason": payload.get("reason"),
@@ -133,7 +133,7 @@ def _resolved_source_identity(
         }
 
 
-def _same_issuer_identity(left: dict[str, Any], right: dict[str, Any]) -> bool:
+def same_issuer_identity(left: dict[str, Any], right: dict[str, Any]) -> bool:
     """Require the owner-provided cross-market link when listings differ.
 
     Names and tickers are display/discovery fields; normalization cannot prove

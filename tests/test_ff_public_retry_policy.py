@@ -14,7 +14,7 @@ def test_public_retry_constants_and_deadline_have_no_host_imports(tmp_path):
     program = """
 import sys
 blocked = ("filing_fetch.adapters", "filing_fetch.composition", "filing_fetch.cli",
-           "filing_fetch._host", "ff_process_transport", "ff_runtime_feedback",
+           "filing_fetch.host", "ff_process_transport", "ff_runtime_feedback",
            "ff_owner_paths", "ff_configuration")
 class BlockHost:
     def find_spec(self, fullname, path=None, target=None):
@@ -47,7 +47,7 @@ def test_catalog_retry_wait_uses_time_after_the_producer_refusal(monkeypatch, tm
 
     from ff_errors import FilingFetchError
     from filing_fetch.adapters import transport
-    from filing_fetch import _clock
+    from filing_fetch import clock as _clock
 
     now = 100.0
     sleeps = []

@@ -18,8 +18,10 @@ _RUNNER_VERSION = implementation_version(
     __file__, "ff-job/1",
     related=(
         ff_job_engines.__file__, *FEEDBACK_SOURCE_FILES, "ff_job_recovery.py", "ff_job_contracts.py",
+        "ff_job_errors.py", "ff_job_spend_contract.py",
         "ff_job_observation.py", "ff_job_store.py", "ff_configuration.py",
         "ff_transcript_entrypoint.py", "transcript_companion.py", "transcript_tool_transport.py",
+        "transcript_view_transport.py",
         "ff_et_process.py", "ff_et_configuration.py", "ff_deployment_files.py",
         "transcript_reuse_selection.py",
         "ff_catalog_retry.py", "ff_provider_cause.py", "ff_request_diagnostic_contract.py",
