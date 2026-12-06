@@ -147,3 +147,82 @@ PWF 计划文件按 `PLAN_ID=s6-p3-07-filing-usecase`、`PWF_PLAN_ROOT=docs/plan
   分层后不覆盖 `scripts/filing_fetch/**` 的实现变化——诊断字段，非公开契约，建议后续 lane 处理。
 - 保存的反欺诈基线相对 a2c2fc5 的既有漂移（18 条过期发现、6 个常量形状），归其负责人。
 - Mimosa 门禁的 9 个既有 high（ff_job_feedback ×7、scheduled_refresh e2e ×2）——归 feedback-routing lane。
+
+## 9. P3-07D 完整结案交接（2026-12-06）
+
+本节是 P3-07D 的 RT-07 交接清单。P3-07A 的 §0–§8 保持原状，本节只追加结案事实。
+
+### 9.1 版本与位置
+
+| 项 | 值 |
+|---|---|
+| 分支 | `codex/p3-07d-ff-closeout-20261206`（独立 worktree `C:/Temp/s6a/p3-07d-ff`） |
+| 冻结基线 | `77b8110cf6c0b8fcb28b9783b0ca3e3201fe5cc7`（`origin/main`） |
+| 冻结源码 | `63435195db12710b0c9ec591e62431d048699305`（被审源码，绑定收据） |
+| 回执提交 | `08ccb56c441851d7511c381bc1c40815812939a4`（收据单独 commit） |
+| 收据 | `docs/plans/s6-p3-07-filing-usecase/review/p3-07d/review_receipt.json` |
+| PR | https://github.com/zhengcb81/filing-fetch/pull/33 |
+| CI run | dispatch `47687672815`、PR `47687675034`、收据 PR `47688891886`（均 success） |
+
+### 9.2 量化 Before → After
+
+| 项 | Before | After |
+|---|---|---|
+| mypy 覆盖 | 42 / 104 `scripts/*.py` | 107 / 107（104 基线 + 3 新模块），双平台 0 error |
+| 跨文件私有导入 | 20 | 0（真实公开名，无 `pub = _priv` 洗白） |
+| >500 LOC 生产文件 | 2（550 / 528） | 0，最大 499 |
+| `noqa: E402` | 1 | 0 |
+| AT-14 入口未走 bootstrap | 1 | 0 |
+| `type: ignore` | 4 | 2（无新增、无未使用） |
+| AT-00..AT-14 | — | 全部 0 |
+
+### 9.3 Option A 裁定（终局，非暂缓）
+
+保留单树 `scripts/` 布局，不迁移 `src/`；保留 `composition.py` 的三个
+`revenue-forecast` 兼容参数；不改 `offline_contract_matrix` 的 `sitecustomize`；
+不碰跨仓 ET+FF+CWP 联调与 CWP `source-operation-failure/1` 激活。
+
+### 9.4 审查拦截并已修复
+
+1. 六个测试函数名被私有符号改名全局替换误伤（`withoutdownload_intent`、
+   `testresolution_trace` 等）——已逐一还原，并以 AST 对比确认 `def test_*` 集合无丢失。
+2. `evidence/hostless_isolation.py` 仍导入已删除的私有助手——改公开名与
+   `catalog_wire.source_arguments`，探针实测通过。
+3. CI 拦下 `test_fc1307a_host_assumption_gate.py` 的 vendored 字节等价断言被
+   `cli_bootstrap` 包装改坏——改为 scanner 主体对 pin 版本逐字节等同、wrapper 文本单独精确 pin。
+
+### 9.5 逐项对照原始 P3-07D 清单
+
+| 项 | 判定 | 核验依据 |
+|---|---|---|
+| 1 / B-03 安装态 wheel | 完成 | `tests/test_s6_owner_wheel.py` 4/4 passed：真实 wheel + 新隔离 venv + 空 cwd + 无 `PYTHONPATH`，7 个入口启动；本地夹具 discovery→`ensure --allow-download`→来源 SHA-256→二次 reuse；job crash→unknown→reconcile 不重采集；scheduled-refresh 两次 tick 复用。历史 `evidence/verify_wheel.py` 已修正失效断言。 |
+| 2 / 整树 mypy | 完成 | `pyproject.toml`、`ci_contract.json`、`quality.yml`、`pre_push_gate.py` 均以 `scripts` 为目标；本机 linux、win32 各 `Success: no issues found in 107 source files`，`--warn-unused-ignores` 开启；ruff 全绿。 |
+| 3 / 私有边界 | 完成 | 独立 AST 测试锁住 `scripts/` 跨文件 `_private` 导入为 0；冻结基线正控 20，当前负控 0；公共名迁移不是别名洗白；contract suite 10 passed。 |
+| 4 / 拆分与导入职责 | 完成 | `transcript_tool_transport.py` 550→468 行，`ff_job_contracts.py` 528→403 行；三个新模块登记 py-modules、运行指纹与 ratchet；生产 Python 树最大 499 行，E402 / `noqa: E402` 归零。 |
+| 5 / host-assumption guard | 完成 | `__main__` 走 `cli_bootstrap`；SOURCES、CI scan 参数及测试期望同步；AT-14 1→0；严格 scan 的 issues、cycles、slack、stale/unregistered、zero-rule violations 均为 0。 |
+| 6 / 文档与独立审查回执 | 完成 | `task_plan.md` 与 `review-phase3-exit.md` 已有 Option A 终局裁定和量化 Before→After；review receipt 单独 commit `08ccb56c…`，绑定源码 `63435195…`，23 项文件 SHA；审计附录只追加在未被收据哈希覆盖的 handoff 中，源码冻结 SHA 未变。 |
+| 7 / RT-01~RT-07 Harness 红队门禁 | 完成 | 逐项结果见 §9.6；RT-05 的 workflow_dispatch 全量双平台结果与 PR scope/module 结果分开记载。 |
+
+### 9.6 RT-01~RT-07 核验
+
+| 门禁 | 结果与证据 |
+|---|---|
+| RT-01 规范零漂移 / 棘轮 | `verify-manifest` valid；`baseline-diff` `errors: []` / `valid: true`；`scan --strict --no-slack --zero-rule AT-11,AT-13,AT-14`：issues、new_issues、cycles、slack、stale/unregistered、zero-rule violations 全为 0。 |
+| RT-02 七个入口模块导入 | wheel 测试 4/4 passed；7 个已安装 console scripts 均可启动，且配对模块 `-m ... --help` 通过。 |
+| RT-03 lint / 类型 / 行数 / 私有导入 | ruff 全绿；mypy linux + win32 各 107/107，无 unused-ignore；跨文件私有导入 0；最大生产文件 499 行；E402 0。 |
+| RT-04 脱敏 / 日志轮转 / ReDoS | `tests/contract/test_redaction_compliance.py` + `test_rollover_durability.py`：4 passed；完整 contract suite 10 passed；本次变更未增加正则。 |
+| RT-05 推送 / PR / 双平台 | workflow_dispatch `47687672815`（Windows、Ubuntu shards 0/1/2 与 coverage 全 success）；PR `47687675034`（module 双平台 success）；receipt PR `47688891886`（module 双平台 success）。 |
+| RT-06 独立只读对抗审查 | 两轮审查 `77b8110..63435195`：首轮无 P0/P1、两项 P2 已修；复审无 P0/P1/P2。 |
+| RT-07 交接清单 | 本节列明分支、冻结基线/源码、回执提交/路径、PR、CI runs、Before→After 与审计边界。 |
+
+### 9.7 本地全量测试与 CI 结果（分开记载）
+
+本机清洁环境全量命令：`env -u CODEBUDDY_SAFE_DELETE_SANDBOX PYTHONPATH="" python -m pytest tests -q -p no:randomly --tb=no`，结果为 **2126 passed、13 failed、36 errors、1 skipped、14 deselected、51 subtests passed**。逐项复跑 13 个 failed，全部因缺 `COMPANY_WIKI_REPO` 指向 CI 钉定 CWP checkout 而在夹具初始化处失败；逐项复跑 36 个 errors，其中 34 个同因缺 `COMPANY_WIKI_REPO`，另 2 个因缺 `FF_G08_CWP_SOURCE` 与 `FF_G08_ET_SOURCE`。因此这 49 项是本机跨仓依赖未钉定，不能记作代码回归，也不能写成本机全量通过。
+
+全量 CI 另行验证：workflow_dispatch `47687672815` 在冻结源码 `63435195db12710b0c9ec591e62431d048699305` 上 Windows / Ubuntu 六个 shard 与 coverage 全 success；PR runs `47687675034` 和 `47688891886` 是 module 双平台检查，不与全量 dispatch 混称。
+
+### 9.8 审计收尾注意
+
+- `.ff_jobs/` 是测试产物，保持未跟踪，不入库。
+- review receipt 校验 `commit_sha` 仍为冻结源码 `63435195…`；本次恢复了 receipt 覆盖的两个文件原始内容，`handoff.md` 与 `.pre-commit-config.yaml` 的审计说明不在原 23 项 `file_sha256` 内。冻结源码一旦变化，必须重新冻结、审查、签收并校验。
+- `.pre-commit-config.yaml` 的 mypy hook 仍有意只做 `filing_contracts.py` / `fetch_filing.py` 快速检查；已修正其标题与注释，不再声称覆盖 CI 全树。完整 `scripts/` mypy 由 CI 和 `tools/pre_push_gate.py` 执行，未扩大每次本地提交的耗时门禁。
