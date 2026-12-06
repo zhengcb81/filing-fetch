@@ -2,19 +2,19 @@
   "schema_version": "anti-trick-review-receipt/1",
   "card_id": "P3-07D",
   "repo": "filing-fetch",
-  "commit_sha": "63435195db12710b0c9ec591e62431d048699305",
+  "commit_sha": "aef79f55b0605bbdb163d1aa784b6b17dcc40a8d",
   "verdict": "ACCEPTED",
   "blocking_findings": [],
-  "adversarial_probe_run": "P3-07D@63435195: independent read-only adversarial review of git diff 77b8110..HEAD across two rounds; round 1 found no P0/P1 and two P2 (three test names mangled by the private-symbol rename, one historical evidence probe still importing deleted helpers), round 2 over the follow-up commit found no P0/P1/P2. CI additionally caught the vendored-scanner byte-equality assertion broken by the mandated cli_bootstrap wrapper; the assertion now compares the full scanner body byte-for-byte against the pinned CWP release 4da34cdb and pins the exact wrapper separately. RT-01 verify-manifest valid=true (v2.0.0, manifest LF SHA-256 84568690e8b5d966dd87a63127b642cabe58a31f9bcb45a2680b698a9cd032e4 unchanged); baseline-diff vs 77b8110 errors=[] valid=true; scan --strict --no-slack --zero-rule AT-11/AT-13/AT-14: 0 issues, 0 new issues, 0 cycles, 0 slack, 0 unregistered/stale sources; ci-contract valid=true; tests/contract 10/10. RT-02 all 7 [project.scripts] mod:attr resolve to callables at module level and every module is registered in py-modules/packages; installed-wheel tests 4/4 (7 console scripts, discovery->ensure --allow-download->SHA-256 receipt->reused_existing with 0 new downloads, ff-job submit->run->kill->unknown->reconcile with 0 reacquisition and cost_state=unknown, scheduled-refresh configure->tick->tick reuse). RT-03 ruff 0.15.18 clean; compileall clean; mypy 1.19.0 linux and win32 with --warn-unused-ignores: 0 errors in 107 source files; cross-file _private imports 20(baseline positive control)->0(current tree negative control); max production file 499 LOC; zero noqa:E402 in scripts/. RT-04 redaction/rollover suites 4/4 plus full contract suite; touched code introduced no regex and no new ReDoS surface. RT-05 workflow_dispatch run 47687672815 GREEN: verify windows-latest shards 0/1/2, ubuntu-latest shards 0/1/2 and coverage all success, 0 failed required jobs; PR run 47687675034 GREEN: module windows-latest and ubuntu-latest success. RT-06 reviewed frozen source 63435195 (PR #33); no P0/P1 remained. Invariants held: no new IR-11 refusal gate, no download_authorized in scripts/, no 64 KiB cap restoration, no credential leakage, SHA-256 original verification and cold-recovery behavior unchanged.",
+  "adversarial_probe_run": "P3-07D@aef79f55: Coordinator independent read-only adversarial audit Round-2 ACCEPTED (0 P0/0 P1/0 P2/0 Nits) after fixing Round-1 P1-1 (*.toml text eol=lf in .gitattributes so pyproject.toml matches canonical LF SHA-256 on both Windows and Linux), P2-2 (AST private-import guard covers relative imports + synthetic positive control), and P2-3 (installed-wheel reconcile download_events==0, full log idempotency, empty CWD + calls.jsonl unchanged on tick 2). All RT-01..RT-06 gates verified green.",
   "file_sha256": {
     "tools/anti_trick_gate_spec/spec_manifest.json": "84568690e8b5d966dd87a63127b642cabe58a31f9bcb45a2680b698a9cd032e4",
-    "pyproject.toml": "4a86e1f44c4654d5efdc8b96fe6505b299e70e6a1b2e6a46b3e188acb04f8cc8",
+    "pyproject.toml": "17c0a58246903c59bfca4f5d884bcd1f96106b540fed2d718d4aa6821537ebe5",
     "ci_contract.json": "22f446ac65ba2c30ec320897f163be2f79c30f2e34dd272b56f2e6b50d6faa9b",
     ".github/workflows/quality.yml": "4fa5c0dee7fe5b74d1b14bcfd16d6bcd9f266925a1d79bc35d396bf576d59cab",
     "tests/contract/ratchet_baseline.json": "bbf477a1fd611ddad25f897ec0efc372735f4131da72700544944d7a3e56622b",
     "tests/contract/test_anti_trick_gates.py": "54c830c56a102a4330dd0d9fa75320713020bec5aca7574ca1f75c81e212f3ba",
-    "tests/contract/test_private_import_boundary.py": "f77670037f6371bc729c5a48397054e48d696d740a8ebf1753b0b76a18183068",
-    "tests/test_s6_owner_wheel.py": "bc10d6fdde9c31243dc59acff959b4be7b94deb53871b29433562dd54e7a82ba",
+    "tests/contract/test_private_import_boundary.py": "55ab1ea4c2fcb4f018e3fcbe303431981b4b29d32fd4b65366bcfc9b52b8d8fa",
+    "tests/test_s6_owner_wheel.py": "844bedab224f797d5776404cd1daf8d3a7433772a23c6ffd78fc83983791f7a8",
     "tests/test_fc1307a_host_assumption_gate.py": "49328d401d546693f97c638816c40676082649348dbc00e2ff8c0eef50fbab3d",
     "tests/test_fetch_filing.py": "7a30cb7e685ef6df1c35d7b08ba37d06f65c9c05cf7c1651ff4800cc1c67d543",
     "tests/test_decoupled_connection.py": "63050d5d79160a159f91c380716d2a464749a40a1f997d22844a3123bfeaacc2",
@@ -29,6 +29,8 @@
     "docs/plans/s6-p3-07-filing-usecase/task_plan.md": "14a007228fc9dbe0818452896f52df7eb34d2c514e30a4449232d7182a1f7183",
     "docs/plans/s6-p3-07-filing-usecase/review-phase3-exit.md": "8766590dad268b797b65fefa3c4ffba1fdc6f3fcd18dcb682b114879800f3d20",
     "docs/plans/s6-p3-07-filing-usecase/evidence/verify_wheel.py": "62acf170b8f57c4f494cbe1045ec33926053f3d4d58482ae4ea443d62293a574",
-    "docs/plans/s6-p3-07-filing-usecase/evidence/hostless_isolation.py": "3f4faaf71e6039ad4191fbeef99857d013ec4878c98feac208d434d33380ddca"
+    "docs/plans/s6-p3-07-filing-usecase/evidence/hostless_isolation.py": "3f4faaf71e6039ad4191fbeef99857d013ec4878c98feac208d434d33380ddca",
+    ".gitattributes": "d10b361e94155cec34d7e2a15df30da0c368efec4f83422d476f3351a9f48f76",
+    ".pre-commit-config.yaml": "4cbd79c5531ffbe43244f459fd943c0d07512c7c45b35f3c5cfef07488ca14b7"
   }
 }
