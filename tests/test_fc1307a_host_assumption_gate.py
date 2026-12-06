@@ -56,6 +56,24 @@ def test_fc1307a_fixed_hashes_need_no_manual_registry(tmp_path):
 
 
 def test_fc1307a_vendored_scanner_matches_the_pinned_cwp_release():
+    """The scanner stays byte-identical to the pin; only its CLI wrapper differs.
+
+    P3-07D bound this tool's ``__main__`` to the shared ``cli_bootstrap`` so the
+    static AT-14 entrypoint gate can cover it. That is a local CLI concern, not
+    a change to the vendored scanner, so the byte comparison keeps covering the
+    whole scanner and the exact wrapper is pinned separately below.
+    """
     upstream = cwp_checkout() / "scripts" / "host_assumption_guard.py"
     assert upstream.is_file()
-    assert GUARD.read_bytes().replace(b"\r\n", b"\n") == upstream.read_bytes().replace(b"\r\n", b"\n")
+    marker = b'if __name__ == "__main__":'
+    local = GUARD.read_bytes().replace(b"\r\n", b"\n")
+    theirs = upstream.read_bytes().replace(b"\r\n", b"\n")
+    assert local.split(marker, 1)[0] == theirs.split(marker, 1)[0]
+    assert local.split(marker, 1)[1] == (
+        b"\n    try:\n"
+        b"        from cli_bootstrap import cli_bootstrap\n"
+        b"    except ImportError:\n"
+        b"        from tools.cli_bootstrap import cli_bootstrap\n"
+        b"\n"
+        b"    raise SystemExit(cli_bootstrap(main))\n"
+    )

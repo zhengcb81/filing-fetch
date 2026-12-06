@@ -2965,12 +2965,12 @@ class FilingFetchTests(unittest.TestCase):
 
     # --- ZR-307: staged evidence survives downstream failures ---
 
-    def testresolution_trace_returns_none_for_none_resolution(self) -> None:
+    def test_resolution_trace_returns_none_for_none_resolution(self) -> None:
         """resolution_trace returns None for non-dict resolution."""
         self.assertIsNone(resolution_trace(None))
         self.assertIsNone(resolution_trace("not-a-dict"))
 
-    def testresolution_trace_extracts_request_status_reason(self) -> None:
+    def test_resolution_trace_extracts_request_status_reason(self) -> None:
         trace = resolution_trace(
             {
                 "request_id": "urn:req:1",
@@ -2988,7 +2988,7 @@ class FilingFetchTests(unittest.TestCase):
             },
         )
 
-    def test_not_found_error_carriesresolution_trace(self) -> None:
+    def test_not_found_error_carries_resolution_trace(self) -> None:
         """The not_found error envelope includes resolution_trace with
         request_id/status/reason (ZR-307: error never swallows upstream
         evidence)."""
@@ -3021,7 +3021,7 @@ class FilingFetchTests(unittest.TestCase):
             self.assertEqual(ctx.exception.resolution_trace["request_id"], "urn:wiki:missing")
             self.assertEqual(ctx.exception.resolution_trace["status"], "missing")
 
-    def test_handle_validation_failure_carriesresolution_trace(self) -> None:
+    def test_handle_validation_failure_carries_resolution_trace(self) -> None:
         """When validate_handle raises, the FilingFetchError carries
         the upstream resolution trace (request_id/status) so the error
         envelope never swallows the exact-reuse evidence (ZR-307)."""
@@ -3053,7 +3053,7 @@ class FilingFetchTests(unittest.TestCase):
             self.assertEqual(ctx.exception.resolution_trace["request_id"], "urn:wiki:reuse")
             self.assertEqual(ctx.exception.resolution_trace["status"], "reused_exact")
 
-    def test_envelope_failure_includesresolution_trace_in_output(self) -> None:
+    def test_envelope_failure_includes_resolution_trace_in_output(self) -> None:
         """main() error envelope includes resolution_trace unconditionally
         when available (ZR-307)."""
         with TemporaryDirectory() as temporary:
