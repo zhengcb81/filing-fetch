@@ -289,7 +289,7 @@ def s8_transcript_chain_keeps_bounded_request_and_original_sha(f: Fixture, failu
     transcript = result["out"].get("transcript", {})
     check(result["exit"] == 0 and transcript.get("status") == "downloaded", "transcript downloaded", failures)
     check(transcript.get("source_ref", {}).get("content_sha256") == TRANSCRIPT_SHA, "same original sha", failures)
-    expected = ["catalog:identify", "query", "query", "et_tool", "transcript_import", "open"]
+    expected = ["catalog:identify", "query", "query", "et_tool", "transcript_import"]
     check(result["ops"] == expected, f"ops {result['ops']}", failures)
     tool = result["calls"][3]
     check(tool["argv"] == ["--request-stdin", "--include-source-payload", "--report-usage"], "et argv", failures)
@@ -297,7 +297,10 @@ def s8_transcript_chain_keeps_bounded_request_and_original_sha(f: Fixture, failu
     sent = tool["stdin"]
     check(sent.get("max_response_bytes") == 1_000_000 and sent.get("max_body_bytes") == 1_000_000, "bounded bytes", failures)
     check(sent.get("timeout_seconds") == 10 and sent.get("max_cost_usd") == "0.00", "bounded time and fee", failures)
-    check(sent.get("download_authorized") is True, "explicit companion intent", failures)
+    # G8 retired the "download_authorized" launch flag: the companion's intent
+    # is carried by its own intent/provider fields, never by an authorization
+    # bit the tool could read as a go-ahead. Assert its absence, not its value.
+    check("download_authorized" not in sent, "no download authorization flag", failures)
     imported = result["calls"][4]["stdin"]
     check(imported.get("schema_version") == "company-wiki-transcript-import-request/2"
           and imported.get("candidate", {}).get("document_kind") == "investor_call_transcript", "import request", failures)

@@ -25,7 +25,7 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 
 import fetch_filing  # noqa: E402
-from filing_fetch import _clock as filing_fetch_clock  # noqa: E402
+from filing_fetch import clock as filing_fetch_clock  # noqa: E402
 from filing_fetch.adapters import transport as ff_transport  # noqa: E402
 import ff_process_transport  # noqa: E402
 from filing_contracts import FilingFetchError  # noqa: E402
@@ -294,7 +294,7 @@ def test_reuse_only_intent_never_emits_limit_argv() -> None:
     flag may ever reach the producer for it."""
     reuse = _v2_request(filing_intent="reuse_only")
     del reuse["acquisition_limits"]
-    assert ff_requests._download_intent(reuse, None) is False
+    assert ff_requests.download_intent(reuse, None) is False
     argv = ff_catalog_wire.source_arguments(
         {"entity": "Acme Inc.", "document_kind": "annual_report",
          "as_of_date": "2026-09-29"}
@@ -454,7 +454,7 @@ def test_legacy_scope_argv_carries_the_same_limits(tmp_path: Path, monkeypatch) 
         security_id="ACME",
         authorization={"provider": "sec", "allowed_accessions": ["x"], "max_items": 1,
                        "max_bytes": 1000, "expires_at": "2000-01-01T00:00:00Z"})
-    payload = ff_catalog._run_legacy_filing_command(action="ensure",
+    payload = ff_catalog.run_legacy_filing_command(action="ensure",
         command_prefix=[sys.executable, "-m", "fixture"], normalized_request=normalized,
         root=_wiki_root(tmp_path), deadline=time.monotonic() + 30, allow_download=True,
         stats={"calls": 0, "downloads": 0})

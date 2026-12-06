@@ -97,7 +97,7 @@ def test_real_nonzero_query_retains_named_cold_catalog_reason(tmp_path, monkeypa
         lambda command, **kwargs: real_transport(child(payload), **{**kwargs, "input_bytes": None}),
     )
     with pytest.raises(FilingFetchError) as caught:
-        ff_catalog._run_source_query(
+        ff_catalog.run_source_query(
             root=tmp_path,
             normalized_request={"entity": "Fixture Co"},
             deadline=time.monotonic() + 20,
@@ -278,7 +278,7 @@ def test_nonzero_query_never_accepts_wrong_schema_request_or_storage(
         ),
     )
     with pytest.raises(FilingFetchError) as caught:
-        ff_catalog._run_source_query(
+        ff_catalog.run_source_query(
             root=tmp_path,
             normalized_request={"entity": "Fixture Co"},
             deadline=time.monotonic() + 5,
@@ -366,7 +366,7 @@ def test_real_malformed_and_truncated_query_json_is_contract_failure(tmp_path, m
         lambda original, **kwargs: real(command, **{**kwargs, "input_bytes": None}),
     )
     with pytest.raises(FilingFetchError) as caught:
-        ff_catalog._run_source_query(
+        ff_catalog.run_source_query(
             root=tmp_path,
             normalized_request={"entity": "Fixture Co"},
             deadline=time.monotonic() + 20,

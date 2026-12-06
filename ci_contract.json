@@ -11,9 +11,7 @@
     "tools"
   ],
   "mypy_targets": [
-    "scripts/filing_fetch",
-    "scripts/filing_contracts.py",
-    "scripts/fetch_filing.py"
+    "scripts"
   ],
   "pyproject": "pyproject.toml",
   "required_zero_rules": [

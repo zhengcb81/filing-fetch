@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ff_errors import FilingFetchError
-from filing_fetch import _clock
+from filing_fetch import clock
 
 
 def filing_operation_deadline(
@@ -18,7 +18,7 @@ def filing_operation_deadline(
     one - its own ``acquisition_limits.timeout_seconds``.  One monotonic
     sample feeds all three so the three candidates are measured together.
     """
-    now = _clock.time.monotonic()
+    now = clock.time.monotonic()
     if deadline is None:
         deadline = now + timeout_seconds
     elif deadline <= now:

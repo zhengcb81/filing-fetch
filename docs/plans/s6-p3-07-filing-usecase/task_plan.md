@@ -163,3 +163,49 @@ FF 的原件查询和核验向 CWP 公开接口发请求。电话会原文采集
 - [x] 两种输出共享候选和预算转换，仅在带有旧采集限制的 exact 请求中先查本地。latest_as_of 保留 CWP 查新结果及原有调用次数。
 - [x] ROOT 完成独审，核对两平台 7 项 CI 后将 FF #27 并入正式 main，合并提交为 `f271fb4363620d301bd3fb94b661ae2069fe291e`。
 - [ ] ET 同期交付切换正式入口后，总控使用正式 FF、ET 和 CWP 重验来源选择、费用及原件回读。
+
+## P3-07D 完整结案（2026-12-06）
+
+冻结基线 `origin/main` @ `77b8110cf6c0b8fcb28b9783b0ca3e3201fe5cc7`；分支
+`codex/p3-07d-ff-closeout-20261206`，独立 worktree `C:/Temp/s6a/p3-07d-ff`；
+共享规范 `tools/anti_trick_gate_spec/` 保持 `v2.0.0` 只读零漂移。
+
+### Option A 正式裁定：保留单树 `scripts/` 布局
+
+- [x] **不迁移** `scripts/` 到 `src/filing_fetch/`。正式布局为 `package-dir = {"": "scripts"}` +
+  `requires-python = ">=3.12"`；七个 `[project.scripts]` 与 `sync_installs_b3.py`、
+  `ff_t3_native.py`、全局技能安装继续共用同一份实现。早年的 `src/` 双布局曾使运行扫描、
+  同步安装、旧文件入口和原生 T3 同时失败，故本裁定为终局而非暂缓。
+- [x] 保留 `scripts/filing_fetch/composition.py` 中 `revenue-forecast` 兼容的三个参数
+  （`pause_worker` / `worker_graceful_timeout_seconds` / `worker_resume_wait_seconds`）。
+- [x] 不改 `tools/offline_contract_matrix/runtime.py` 的 `sitecustomize` 机制；不碰跨仓
+  ET+FF+CWP 联调与 CWP `source-operation-failure/1` 激活（留给总控跨仓阶段）。
+- [x] `download_authorized` 在 `scripts/` 保持 0 命中，未恢复 64 KiB 武断读取上限，
+  未新增任何 IR-11 业务拒绝门禁。
+
+### 完工项与证据
+
+- [x] **B-03 安装态全流程**：`tests/test_s6_owner_wheel.py` 用真实本地 wheel、全新隔离 venv、
+  空工作目录、清空 `PYTHONPATH`、本地夹具命令（零外网）验证七项 `[project.scripts]` 启动，
+  以及 discovery → `ensure --allow-download`（`downloaded_new`）→ SHA-256 来源校验 →
+  二次 `reused_existing`/0 新下载；`ff-job` 的 `submit` → `run` → 强停变 `unknown` →
+  `reconcile` 冷读（0 新采集、`cost_state=unknown`、动作号重放不重复执行）；
+  `ff-scheduled-refresh` 的 `configure` → `tick` → `tick` 复用闭环。
+  历史证据脚本 `evidence/verify_wheel.py` 已移除失效的 `download_authorized is True`
+  断言与 FF-G01 已删除的第二次 `open` 期望，改为断言该授权标志不存在。
+- [x] **全量类型检查**：mypy 目标由 42 个文件扩到整个 `scripts`（基线 104/104；本次拆分新增
+  3 个模块后为 107/107），`pyproject.toml` / `ci_contract.json` / `.github/workflows/quality.yml` /
+  `tools/pre_push_gate.py` 同步收紧；`--warn-unused-ignores` 在 linux/win32 双平台均 0 error；
+  失效的 2 处平台性 `type: ignore` 以能力探测改写，未新增 ignore、未启用 `follow_imports` 豁免。
+- [x] **跨文件私有边界**：AST 守卫 `tests/contract/test_private_import_boundary.py` 锁定
+  `scripts/` 跨文件 `_private` 导入为 0（冻结基线实测 20，正控 20 / 负控 0）。
+  以真实公开名迁移 `_clock`→`clock`、`_host`→`host` 及 11 个私有辅助；
+  `filing_fetch/adapters/__init__.py` 改为按需解析，导入 `adapters.transport` 不再加载 catalog。
+- [x] **职责与大小**：`transcript_tool_transport.py` 550→468 行（selected-view 读取协议独立成
+  `transcript_view_transport.py`，`noqa: E402` 全仓归零）；`ff_job_contracts.py` 528→403 行
+  （费用/重试规则独立成 `ff_job_spend_contract.py`，共享错误独立成 `ff_job_errors.py`）。
+  三个新模块均已登记 `pyproject.toml` 的 `py-modules`、`ff_direct_run.py` 与
+  `ff_job_runner.py` 指纹、`ratchet_baseline.json`。生产树最大文件为 499 行。
+- [x] **静态门禁**：`tools/host_assumption_guard.py` 接入 `cli_bootstrap` 并纳入 SOURCES/CI/期望，
+  AT-14 由 1→0；`ratchet_baseline.json` 单调注册全部新源，`baseline-diff` 对冻结基线
+  `errors: []` / `valid: true`，`scan --strict --no-slack` 全规则 0、cycles/slack 为空。

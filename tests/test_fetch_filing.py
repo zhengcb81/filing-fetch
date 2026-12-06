@@ -26,8 +26,8 @@ from filing_fetch.adapters.transport import _classify_wiki_error, _run_company_w
 from filing_fetch.adapters.catalog_wire import source_arguments  # noqa: E402
 from filing_fetch.domain.requests import has_acquisition_identity  # noqa: E402
 from filing_fetch.domain.filing_request import validate_request  # noqa: E402
-from filing_fetch.domain.resolutions import _resolution_trace  # noqa: E402
-from filing_fetch.adapters.catalog import _run_source_query  # noqa: E402
+from filing_fetch.domain.resolutions import resolution_trace  # noqa: E402
+from filing_fetch.adapters.catalog import run_source_query  # noqa: E402
 from support import bounded_response, bounded_side_effect, patch_filing_clock  # noqa: E402
 
 
@@ -567,7 +567,7 @@ class FilingFetchTests(unittest.TestCase):
             }
             response = (b'{"schema_version":"2.0","status":"found"}', b"", 0)
             with patch("filing_fetch.adapters.transport._run_bounded_json", return_value=response) as run:
-                payload = _run_source_query(
+                payload = run_source_query(
                     root=root, normalized_request=request,
                     deadline=time.monotonic() + 30, stats={"calls": 0},
                 )
@@ -2150,7 +2150,7 @@ class FilingFetchTests(unittest.TestCase):
             with patch(
                 "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
-                with patch("filing_fetch._clock.time.sleep") as sleep:
+                with patch("filing_fetch.clock.time.sleep") as sleep:
                     with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
                         handle = resolve_filing(
                             request=self._request(),
@@ -2194,7 +2194,7 @@ class FilingFetchTests(unittest.TestCase):
             with patch(
                 "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
-                with patch("filing_fetch._clock.time.sleep") as sleep:
+                with patch("filing_fetch.clock.time.sleep") as sleep:
                     with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
                         handle = resolve_filing(
                             request=self._request(),
@@ -2237,7 +2237,7 @@ class FilingFetchTests(unittest.TestCase):
             with patch(
                 "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
-                with patch("filing_fetch._clock.time.sleep") as sleep:
+                with patch("filing_fetch.clock.time.sleep") as sleep:
                     with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
                         handle = resolve_filing(
                             request=self._request(),
@@ -2287,7 +2287,7 @@ class FilingFetchTests(unittest.TestCase):
                     with patch(
                         "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
                     ):
-                        with patch("filing_fetch._clock.time.sleep") as sleep:
+                        with patch("filing_fetch.clock.time.sleep") as sleep:
                             with patch("filing_fetch.adapters.transport.random.uniform", return_value=jitter_value):
                                 resolve_filing(
                                     request=self._request(),
@@ -2336,7 +2336,7 @@ class FilingFetchTests(unittest.TestCase):
             with patch(
                 "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
-                with patch("filing_fetch._clock.time.sleep") as sleep:
+                with patch("filing_fetch.clock.time.sleep") as sleep:
                     with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
                         with patch_filing_clock(return_value=100.0):
                             resolve_filing(
@@ -2748,7 +2748,7 @@ class FilingFetchTests(unittest.TestCase):
             with patch(
                 "filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(locked)
             ) as run:
-                with patch("filing_fetch._clock.time.sleep") as sleep:
+                with patch("filing_fetch.clock.time.sleep") as sleep:
                     with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
                         with patch_filing_clock(side_effect=[100.0, 100.0, 100.0, 105.0, 105.0, 108.0]
                         ):
@@ -2805,7 +2805,7 @@ class FilingFetchTests(unittest.TestCase):
             with patch(
                 "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
             ) as run:
-                with patch("filing_fetch._clock.time.sleep") as sleep:
+                with patch("filing_fetch.clock.time.sleep") as sleep:
                     with self.assertRaises(FilingFetchError) as ctx:
                         resolve_filing(request=self._request(), company_wiki_root=root)
             self.assertEqual(ctx.exception.code, "worker_paused")
@@ -2945,7 +2945,7 @@ class FilingFetchTests(unittest.TestCase):
                 with (
                     patch("filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(locked)),
                     patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0),
-                    patch("filing_fetch._clock.time.sleep", side_effect=advance) as sleep,
+                    patch("filing_fetch.clock.time.sleep", side_effect=advance) as sleep,
                     patch_filing_clock(side_effect=lambda: now),
                 ):
                     exit_code = __import__("fetch_filing").main(
@@ -2965,13 +2965,13 @@ class FilingFetchTests(unittest.TestCase):
 
     # --- ZR-307: staged evidence survives downstream failures ---
 
-    def test_resolution_trace_returns_none_for_none_resolution(self) -> None:
-        """_resolution_trace returns None for non-dict resolution."""
-        self.assertIsNone(_resolution_trace(None))
-        self.assertIsNone(_resolution_trace("not-a-dict"))
+    def testresolution_trace_returns_none_for_none_resolution(self) -> None:
+        """resolution_trace returns None for non-dict resolution."""
+        self.assertIsNone(resolution_trace(None))
+        self.assertIsNone(resolution_trace("not-a-dict"))
 
-    def test_resolution_trace_extracts_request_status_reason(self) -> None:
-        trace = _resolution_trace(
+    def testresolution_trace_extracts_request_status_reason(self) -> None:
+        trace = resolution_trace(
             {
                 "request_id": "urn:req:1",
                 "status": "missing",
@@ -2988,7 +2988,7 @@ class FilingFetchTests(unittest.TestCase):
             },
         )
 
-    def test_not_found_error_carries_resolution_trace(self) -> None:
+    def test_not_found_error_carriesresolution_trace(self) -> None:
         """The not_found error envelope includes resolution_trace with
         request_id/status/reason (ZR-307: error never swallows upstream
         evidence)."""
@@ -3021,7 +3021,7 @@ class FilingFetchTests(unittest.TestCase):
             self.assertEqual(ctx.exception.resolution_trace["request_id"], "urn:wiki:missing")
             self.assertEqual(ctx.exception.resolution_trace["status"], "missing")
 
-    def test_handle_validation_failure_carries_resolution_trace(self) -> None:
+    def test_handle_validation_failure_carriesresolution_trace(self) -> None:
         """When validate_handle raises, the FilingFetchError carries
         the upstream resolution trace (request_id/status) so the error
         envelope never swallows the exact-reuse evidence (ZR-307)."""
@@ -3053,7 +3053,7 @@ class FilingFetchTests(unittest.TestCase):
             self.assertEqual(ctx.exception.resolution_trace["request_id"], "urn:wiki:reuse")
             self.assertEqual(ctx.exception.resolution_trace["status"], "reused_exact")
 
-    def test_envelope_failure_includes_resolution_trace_in_output(self) -> None:
+    def test_envelope_failure_includesresolution_trace_in_output(self) -> None:
         """main() error envelope includes resolution_trace unconditionally
         when available (ZR-307)."""
         with TemporaryDirectory() as temporary:

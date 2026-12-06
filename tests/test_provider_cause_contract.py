@@ -313,7 +313,7 @@ def test_contention_retry_exhaustion_keeps_last_catalog_cause() -> None:
             "filing_fetch.adapters.transport._run_bounded_json", return_value=bounded_response(locked)
         ) as run, patch_filing_clock(side_effect=lambda: next(clock)
         ), patch(
-            "filing_fetch._clock.time.sleep"
+            "filing_fetch.clock.time.sleep"
         ) as sleep, patch(
             "filing_fetch.adapters.transport.random.uniform", return_value=0.0
         ):
@@ -344,7 +344,7 @@ def test_catalog_contention_still_auto_retries_within_the_shared_deadline() -> N
         with patch(
             "filing_fetch.adapters.transport._run_bounded_json",
             side_effect=[bounded_response(locked), bounded_response(ok)],
-        ) as run, patch("filing_fetch._clock.time.sleep") as sleep, patch(
+        ) as run, patch("filing_fetch.clock.time.sleep") as sleep, patch(
             "filing_fetch.adapters.transport.random.uniform", return_value=0.0
         ):
             payload = run_catalog_request(
@@ -383,7 +383,7 @@ def test_no_replay_when_the_shared_contention_policy_excludes_producer_code(monk
     with patch(
         "filing_fetch.adapters.transport._run_bounded_json",
         side_effect=[bounded_response(locked), bounded_response(ok)],
-    ) as run, patch("filing_fetch._clock.time.sleep") as sleep:
+    ) as run, patch("filing_fetch.clock.time.sleep") as sleep:
         with pytest.raises(FilingFetchError) as caught:
             run_catalog_request(command=["cli"], root=root, action="ensure", deadline=time.monotonic() + 60)
     assert caught.value.code == "catalog_busy"

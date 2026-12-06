@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 
-def _normalize_stats(stats: dict[str, int] | None) -> dict[str, int]:
+def normalize_stats(stats: dict[str, int] | None) -> dict[str, int]:
     """Return a mutable reconciliation stats dict (ZR-205)."""
     if stats is None:
         stats = {}
@@ -12,7 +12,7 @@ def _normalize_stats(stats: dict[str, int] | None) -> dict[str, int]:
     return stats
 
 
-def _record_download_events(stats: dict[str, int] | None, handle: dict) -> None:
+def record_download_events(stats: dict[str, int] | None, handle: dict) -> None:
     """Mirror the final resolution envelope's download_events count into the
     reconciliation stats so the response preserves zero-download evidence."""
     if stats is None:

@@ -26,20 +26,20 @@ from filing_fetch.domain.filing_request import validate_request
 from ff_source_candidate import validate_source_candidate
 from filing_fetch.domain.deadlines import filing_operation_deadline
 from filing_fetch.domain.identity import (
-    _resolved_company_identity,
-    _resolved_source_identity,
-    _same_issuer_identity,
+    resolved_company_identity,
+    resolved_source_identity,
+    same_issuer_identity,
 )
 from filing_fetch.domain.operations import interpret_pathless_operation, legacy_ensure_refusal
 from filing_fetch.domain.requests import (
-    _download_intent,
-    _use_source_query,
+    download_intent,
+    use_source_query,
     bind_source_scope,
     has_acquisition_identity,
     legacy_download_bounds,
 )
-from filing_fetch.domain.resolutions import _resolution_trace
-from filing_fetch.domain.stats import _record_download_events
+from filing_fetch.domain.resolutions import resolution_trace
+from filing_fetch.domain.stats import record_download_events
 from filing_fetch.usecases.catalog_port import CatalogPort
 
 
@@ -52,8 +52,8 @@ def identify_with_catalog(
     identity_request = {**request, "market": request["source_market"]} if issuer_scope else request
     identity_payload = port.identify(identity_request, deadline=deadline, stats=stats)
     try:
-        identity = (_resolved_source_identity(identity_payload, market=request["source_market"])
-                    if issuer_scope else _resolved_company_identity(identity_payload))
+        identity = (resolved_source_identity(identity_payload, market=request["source_market"])
+                    if issuer_scope else resolved_company_identity(identity_payload))
     except FilingFetchError as exc:
         exc.stage = "identify"
         raise
@@ -224,8 +224,8 @@ def prepare_filing_execution(
             raise ValueError("catalog_only requires a pathless, non-acquiring query")
         allow_download = False
     else:
-        allow_download = _download_intent(request, allow_download)
-    source_query_route = catalog_only or _use_source_query(source_ref_v2, allow_download, request)
+        allow_download = download_intent(request, allow_download)
+    source_query_route = catalog_only or use_source_query(source_ref_v2, allow_download, request)
     if request.get("schema_version") == FILING_V2_REQUEST_SCHEMA_VERSION and not source_ref_v2:
         raise FilingFetchError(
             "v2 requests require the pathless SourceRef route",
@@ -252,7 +252,7 @@ def resolve_filing_with_catalog(
         }
         source_identity_payload = port.identify(source_identity_request, deadline=deadline, stats=stats)
         try:
-            source_identity = _resolved_source_identity(
+            source_identity = resolved_source_identity(
                 source_identity_payload, market=source_market,
             )
         except FilingFetchError as exc:
@@ -263,7 +263,7 @@ def resolve_filing_with_catalog(
                 "company-wiki source identity did not resolve in source_market",
                 code="upstream_error", stage="source_identify",
             )
-        if not _same_issuer_identity(company_identity, source_identity):
+        if not same_issuer_identity(company_identity, source_identity):
             raise FilingFetchError(
                 "company-wiki source identity is not linked to the selected issuer",
                 code="identity_error", stage="source_identify",
@@ -342,7 +342,7 @@ def resolve_filing_with_catalog(
             f"source is not reusable: {resolution.get('status')} / {resolution.get('reason')}",
             code="not_found",
             debug_trace=resolution.get("debug_trace"),
-            resolution_trace=_resolution_trace(resolution),
+            resolution_trace=resolution_trace(resolution),
             upstream_cause=diagnose_acquisition_failure(
                 action, payload.get("acquisition_failure")
             ) or source_condition(action, resolution.get("reason") if resolution.get("reason") == "local_metadata_gap" else "source_not_found"),
@@ -357,5 +357,5 @@ def resolve_filing_with_catalog(
     # ZR-205: record the download event count from the final resolution
     # envelope (0 = pure reuse, 1 = committed download) so the final
     # envelope preserves the zero-download / call-count evidence (READ-10).
-    _record_download_events(stats, handle)
+    record_download_events(stats, handle)
     return handle

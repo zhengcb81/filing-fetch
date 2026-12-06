@@ -13,6 +13,16 @@ import time
 from pathlib import Path
 from ctypes import wintypes
 
+# ``os.killpg`` and ``signal.SIGKILL`` exist only on POSIX. Both callers below
+# are POSIX-only by construction: the Windows teardown path owns the tree through
+# a Job object and never reaches them. Probing the capability once keeps the
+# portable source surface honest on both hosts instead of carrying a
+# platform-specific ``type: ignore`` that one of the two type-checking hosts
+# cannot justify. The fallbacks are unreachable because ``_KILLPG`` is ``None``
+# on every host that lacks them.
+_KILLPG: Callable[[int, int], None] | None = getattr(os, "killpg", None)
+_SIGKILL: int = int(getattr(signal, "SIGKILL", 0))
+
 
 class _BasicLimits(ctypes.Structure):
     _fields_ = [
@@ -146,8 +156,10 @@ def finish_owned_process(
 
 def kill_owned_group(group_id: int) -> None:
     # start_new_session makes proc.pid the PGID. Save it; the leader may be gone.
+    if _KILLPG is None:  # pragma: no cover - Windows owns teardown via the Job object
+        raise RuntimeError("process groups are POSIX-only")
     try:
-        os.killpg(group_id, signal.SIGKILL)  # type: ignore[attr-defined] # POSIX only
+        _KILLPG(group_id, _SIGKILL)
     except OSError as error:
         if error.errno != errno.ESRCH:
             raise
@@ -175,9 +187,11 @@ def _linux_group_has_live_members(group_id: int) -> bool:
 
 def wait_owned_group_stopped(group_id: int, deadline: float) -> bool:
     """Wait within the existing cleanup grace; sending SIGKILL is asynchronous."""
+    if _KILLPG is None:  # pragma: no cover - Windows owns teardown via the Job object
+        raise RuntimeError("process groups are POSIX-only")
     while True:
         try:
-            os.killpg(group_id, 0)  # type: ignore[attr-defined] # POSIX only; observe, do not signal.
+            _KILLPG(group_id, 0)
         except ProcessLookupError:
             return True
         if sys.platform.startswith("linux") and not _linux_group_has_live_members(group_id):

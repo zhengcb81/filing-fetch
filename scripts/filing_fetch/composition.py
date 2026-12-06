@@ -9,10 +9,10 @@ from ff_company_wiki_connection import WikiConnection, WikiEndpoint
 from ff_configuration import validate_company_wiki_root
 from ff_request_context import RequestContext
 from transcript_tool_transport import EarningsTranscriptsTransport
-from filing_fetch._host import DEFAULT_COMPANY_WIKI_CONFIG
+from filing_fetch.host import DEFAULT_COMPANY_WIKI_CONFIG
 from filing_fetch.adapters import catalog
 from filing_fetch.adapters.catalog import WikiCatalogAdapter
-from filing_fetch.domain.stats import _normalize_stats
+from filing_fetch.domain.stats import normalize_stats
 from filing_fetch.usecases.complete import complete_with_transcript
 from filing_fetch.usecases.resolve import (
     FilingExecution,
@@ -84,7 +84,7 @@ def resolve_filing(
     HK/US use the configured Dayu integration). A ``company_query`` is resolved to one
     verified active security before either source command is constructed.
 
-    The download intent is derived once, in :func:`_download_intent`: a v2
+    The download intent is derived once, in :func:`download_intent`: a v2
     request declares it as ``filing_intent`` and ``allow_download`` may only
     confirm it, never contradict it; a v1 request keeps the caller's flag.
     The deadline every subprocess shares is :func:`filing_operation_deadline`, the
@@ -112,7 +112,7 @@ def resolve_filing(
     records. It cannot prove external freshness, initiate a provider, or add
     previously unindexed documents to the catalog.
     """
-    stats = _normalize_stats(stats)
+    stats = normalize_stats(stats)
 
     if company_wiki_root is not None and config_path is not None:
         raise ValueError("company_wiki_root cannot be combined with config_path")

@@ -160,6 +160,38 @@ def _operation_payload() -> dict[str, Any]:
                 "request_id": REQUEST_ID,
             },
         }
+    if scenario == "ensure_download_once":
+        # The whole point of B-03: the first acquisition stores the original
+        # bytes once, and every later identical request must reuse that stored
+        # original instead of touching the provider again. The call log is the
+        # only state this stateless fixture needs.
+        first = _ensure_index(_harness_log_path()) == 0
+        return {
+            "operation_schema_version": "1.0",
+            "operation": "ensure",
+            "status": "completed",
+            "request_id": REQUEST_ID,
+            "outcome": "downloaded_new" if first else "reused_existing",
+            "download_events": 1 if first else 0,
+            "policy_hash": POLICY_HASH,
+            "source_ref": FILING_REF,
+            "candidate": FILING_CANDIDATE,
+        }
+    if scenario == "ensure_download":
+        # One real acquisition: the owner reports that it stored the original
+        # bytes under the same content hash the candidate declares. FF must
+        # reconcile outcome/download_events and validate the reference.
+        return {
+            "operation_schema_version": "1.0",
+            "operation": "ensure",
+            "status": "completed",
+            "request_id": REQUEST_ID,
+            "outcome": "downloaded_new",
+            "download_events": 1,
+            "policy_hash": POLICY_HASH,
+            "source_ref": FILING_REF,
+            "candidate": FILING_CANDIDATE,
+        }
     return {
         "operation_schema_version": "1.0",
         "operation": "ensure",
@@ -223,6 +255,33 @@ def _filing_query_index(log_path: str) -> int:
     except OSError:
         return 0
     return max(count - 1, 0)
+
+
+def _ensure_index(log_path: str) -> int:
+    """How many catalog ``ensure`` acquisitions other fixture runs already made.
+
+    ``main()`` logs the current call before dispatching it, so counting every
+    entry would make the first acquisition look like a repeat. Entries from
+    another process are exactly the earlier ones.
+    """
+    path = Path(log_path)
+    if not path.is_absolute() or ".." in path.parts or not path.is_file():
+        return 0
+    count = 0
+    try:
+        with path.open(encoding="utf-8") as stream:
+            for line in stream:
+                try:
+                    item = json.loads(line)
+                except ValueError:
+                    continue
+                if item.get("operation") != "catalog":
+                    continue
+                if "ensure" in item.get("argv", []) and item.get("pid") != os.getpid():
+                    count += 1
+    except OSError:
+        return 0
+    return count
 
 
 def _statements_payload(request: dict[str, Any]) -> dict[str, Any]:

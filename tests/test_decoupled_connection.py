@@ -34,7 +34,7 @@ def test_missing_operation_never_falls_back_to_an_unconfigured_producer(tmp_path
         command_for(endpoint, "transcript_import")
 
 
-def test_discovery_uses_the_configured_provider_routes_without_download_intent(tmp_path):
+def test_discovery_uses_the_configured_provider_routes_withoutdownload_intent(tmp_path):
     from ff_company_wiki_connection import WikiConnection
 
     config = tmp_path / "custom acquisition.yaml"

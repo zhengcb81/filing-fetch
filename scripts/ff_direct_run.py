@@ -59,7 +59,8 @@ SHORT = Surface(
     "ff-short/1/", "short-filing", "request-outcome",
     (
         "ff_short_feedback.py", "transcript_companion.py",
-        "transcript_tool_transport.py", "ff_et_process.py", "ff_et_configuration.py",
+        "transcript_tool_transport.py", "transcript_view_transport.py",
+        "ff_et_process.py", "ff_et_configuration.py",
         "ff_deployment_files.py", "transcript_reuse_selection.py",
         "ff_catalog_retry.py", "ff_provider_cause.py", "ff_request_diagnostic_contract.py",
         "ff_source_failure.py", "ff_operation_usage.py",

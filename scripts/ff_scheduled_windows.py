@@ -35,6 +35,11 @@ TICK_TIMEOUT_EXIT = 124
 _NS = {"t": NAMESPACE}
 xml.register_namespace("", NAMESPACE)
 
+# subprocess.CREATE_NO_WINDOW only exists on Windows; this module is the Windows
+# scheduler owner, but the portable source surface is type-checked on both hosts,
+# so the flag is resolved once instead of repeated inline.
+_CREATE_NO_WINDOW = int(getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
 
 def _node(parent, name, text=None, **attributes):
     element = xml.SubElement(parent, f"{{{NAMESPACE}}}{name}", attributes)
@@ -45,7 +50,7 @@ def _node(parent, name, text=None, **attributes):
 def _identity() -> tuple[str, str]:
     result = subprocess.run(
         ["whoami.exe", "/user", "/fo", "csv", "/nh"], capture_output=True, check=False,
-        encoding="mbcs", timeout=8, creationflags=subprocess.CREATE_NO_WINDOW,
+        encoding="mbcs", timeout=8, creationflags=_CREATE_NO_WINDOW,
     )
     if result.returncode != 0:
         if result.stderr:
@@ -96,7 +101,7 @@ def task_definition(*, sid: str, task_name: str, launcher: Path, arguments: list
 def _query_task(task_name: str) -> xml.Element | None:
     result = subprocess.run(
         ["schtasks.exe", "/Query", "/TN", task_name, "/XML"],
-        capture_output=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW,
+        capture_output=True, timeout=10, creationflags=_CREATE_NO_WINDOW,
     )
     if result.returncode != 0:
         if result.stderr:
@@ -119,7 +124,7 @@ def _query_task(task_name: str) -> xml.Element | None:
 def _change_task(parser: argparse.ArgumentParser, arguments: list[str], *, timeout: float) -> None:
     result = subprocess.run(
         ["schtasks.exe", *arguments], stdin=subprocess.DEVNULL, capture_output=True,
-        timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW,
+        timeout=timeout, creationflags=_CREATE_NO_WINDOW,
     )
     if result.returncode:
         message = (result.stderr or result.stdout).decode("oem", errors="replace").strip()

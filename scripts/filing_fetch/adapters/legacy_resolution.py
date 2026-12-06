@@ -6,10 +6,10 @@ from ff_company_wiki_connection import WikiEndpoint, legacy_handle_root
 from ff_errors import FilingFetchError
 from filing_fetch.adapters.legacy_filing_handle import validate_handle
 from filing_fetch.domain.filing_resolution import validate_handle_metadata, validate_resolution_envelope
-from filing_fetch.domain.resolutions import _resolution_trace, _source_candidate
+from filing_fetch.domain.resolutions import resolution_trace, source_candidate
 
 
-def _handle_from_resolution(
+def handle_from_resolution(
     resolution: dict,
     request: dict,
     root: WikiEndpoint,
@@ -27,7 +27,7 @@ def _handle_from_resolution(
         raise FilingFetchError(
             "company-wiki did not return exactly one source handle",
             code="upstream_error",
-            resolution_trace=_resolution_trace(resolution),
+            resolution_trace=resolution_trace(resolution),
         )
     handle = dict(matches[0])
     if not source_ref_v2 and handle.get("capture_ready") is not True:
@@ -35,7 +35,7 @@ def _handle_from_resolution(
             "source lacks capture provenance: "
             + ", ".join(str(item) for item in handle.get("missing_capture_fields", [])),
             code="not_found",
-            resolution_trace=_resolution_trace(resolution),
+            resolution_trace=resolution_trace(resolution),
         )
     handle["request_id"] = resolution.get("request_id")
     # The old local-file contract still uses policy_export for containment.
@@ -83,14 +83,14 @@ def _handle_from_resolution(
                 raise FilingFetchError(
                     "resolution envelope policy_hash does not match the exported root policy",
                     code="upstream_error",
-                    resolution_trace=_resolution_trace(resolution),
+                    resolution_trace=resolution_trace(resolution),
                 )
             if not source_ref_v2:
                 handle["resolution_envelope"] = dict(envelope)
         if source_ref_v2:
             assert envelope is not None
-            return _source_candidate(handle, envelope)
+            return source_candidate(handle, envelope)
     except FilingFetchError as exc:
-        exc.resolution_trace = _resolution_trace(resolution)
+        exc.resolution_trace = resolution_trace(resolution)
         raise
     return handle

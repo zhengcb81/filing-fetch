@@ -982,7 +982,7 @@ class UnknownReconcileTests(unittest.TestCase):
         # the resolve use case reads the identity rule and the catalog port.
         with patch("filing_fetch.adapters.catalog.load_company_wiki_root", return_value=SKILL_ROOT), patch(
             "filing_fetch.adapters.transport.run_catalog_request", side_effect=cwp,
-        ), patch("filing_fetch.usecases.resolve._resolved_company_identity",
+        ), patch("filing_fetch.usecases.resolve.resolved_company_identity",
                  return_value={"canonical_name": "Apple Inc.", "security_id": "AAPL", "market": "US"}), patch(
             "filing_fetch.adapters.catalog.WikiCatalogAdapter.source_query", side_effect=query,
         ) as database, patch("ff_local_source_prepare.prepare_existing_local_source") as prepare:
