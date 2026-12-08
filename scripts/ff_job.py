@@ -52,6 +52,7 @@ from ff_runtime_feedback import (
     observed_cli,
 )
 from ff_runtime_log import redact_text
+from filing_fetch.domain.settings import DEFAULT_SETTINGS, FFSettings
 
 
 def _store(args: argparse.Namespace, *, initialize=True) -> JobStore:
@@ -243,8 +244,8 @@ def _add_run_parser(subparsers) -> None:
     run.add_argument("--owner-job-id", required=True)
     run.add_argument("--config", type=Path, default=None,
                      help="path to company_wiki.json (operator deployment knob)")
-    run.add_argument("--timeout-seconds", type=float, default=900.0,
-                     help="overall engine budget for this run (default: 900)")
+    run.add_argument("--timeout-seconds", type=float, default=None,
+                     help=f"overall engine budget for this run (default: {int(DEFAULT_SETTINGS.filing_timeout_seconds)})")
     run.set_defaults(handler=_cmd_run)
 
 
@@ -275,8 +276,8 @@ def _add_act_parser(subparsers) -> None:
                             help="action idempotency key (JobActionRequest)")
     act_parser.add_argument("--config", type=Path, default=None,
                             help="path to company_wiki.json (reconcile owner query)")
-    act_parser.add_argument("--timeout-seconds", type=float, default=300.0,
-                            help="budget for the reconcile owner query (default: 300)")
+    act_parser.add_argument("--timeout-seconds", type=float, default=None,
+                            help=f"budget for the reconcile owner query (default: {int(DEFAULT_SETTINGS.job_action_timeout_seconds)})")
     act_parser.add_argument("--expected-attempt", type=int,
                             help="reconcile only: owner attempt bound by the original observation")
     act_parser.set_defaults(handler=_cmd_act)
@@ -297,7 +298,26 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     args.jobs_dir = require_owner_path(parser, args.jobs_dir, "--jobs-dir")
-    if getattr(args, "timeout_seconds", None) is not None:
+    if hasattr(args, "timeout_seconds"):
+        if args.timeout_seconds is None:
+            try:
+                settings = FFSettings.from_env(include_paths=False)
+            except ValueError as exc:
+                cli_failure(
+                    args.command,
+                    "invalid_timeout",
+                    exc,
+                    jobs_dir=args.jobs_dir,
+                    no_dispatch=True,
+                    diagnostics=diagnostics,
+                )
+                print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+                return 2
+            args.timeout_seconds = (
+                settings.filing_timeout_seconds
+                if args.command == "run"
+                else settings.job_action_timeout_seconds
+            )
         if args.timeout_seconds <= 0 or not math.isfinite(args.timeout_seconds):
             cli_failure(args.command, "invalid_timeout", jobs_dir=args.jobs_dir, no_dispatch=True, diagnostics=diagnostics)
             print("error: timeout-seconds must be positive and finite", file=sys.stderr)

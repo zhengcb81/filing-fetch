@@ -19,6 +19,7 @@ import json
 from contextlib import contextmanager
 from pathlib import Path
 import time
+from typing import Any
 
 REQUIRED_PHASES = (
     "binding",
@@ -154,7 +155,7 @@ def launch_report(path: Path) -> dict:
     by_kind: dict[str, int] = {}
     matched: dict[str, list[float]] = {}
     unmatched: dict[str, int] = {}
-    pending: dict[int, list[dict]] = {}
+    pending: dict[Any, list[dict[str, Any]]] = {}
     for row in rows:
         kind = classify_argv(row.get("argv"))
         if row.get("event") == "boot":

@@ -118,6 +118,7 @@ def _build_fmp_payload(request: dict, state: dict) -> bytes:
 
 
 def main(argv: list[str] | None = None) -> int:
+    import importlib
     import importlib.util
     import site
 
@@ -128,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     if importlib.util.find_spec("transcript_tool") is None and et_path.is_dir():
         site.addsitedir(str(et_path))
 
-    import transcript_tool  # noqa: E402  (from the supplied ET root)
+    transcript_tool = importlib.import_module("transcript_tool")
 
     args = list(sys.argv[1:] if argv is None else argv)
     # Capabilities use real ET metadata and create no provider request.

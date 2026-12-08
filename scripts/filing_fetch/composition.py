@@ -6,12 +6,14 @@ from pathlib import Path
 from typing import Any
 
 from ff_company_wiki_connection import WikiConnection, WikiEndpoint
-from ff_configuration import validate_company_wiki_root
+from ff_configuration import expand_config_path, validate_company_wiki_root
+from ff_owner_paths import OWNER_ROOT
 from ff_request_context import RequestContext
 from transcript_tool_transport import EarningsTranscriptsTransport
 from filing_fetch.host import DEFAULT_COMPANY_WIKI_CONFIG
 from filing_fetch.adapters import catalog
 from filing_fetch.adapters.catalog import WikiCatalogAdapter
+from filing_fetch.domain.settings import COMPANY_WIKI_ROOT_ENV, FFSettings
 from filing_fetch.domain.stats import normalize_stats
 from filing_fetch.usecases.complete import complete_with_transcript
 from filing_fetch.usecases.resolve import (
@@ -22,6 +24,18 @@ from filing_fetch.usecases.resolve import (
 )
 
 
+def _resolve_settings_wiki_root(root_path: Path) -> Path:
+    raw_root = str(root_path)
+    if "${" in raw_root:
+        return expand_config_path(
+            raw_root,
+            field=COMPANY_WIKI_ROOT_ENV,
+            skill_root=OWNER_ROOT,
+            absolute=True,
+        )
+    return root_path
+
+
 def complete_filing_v2(
     *,
     request: dict[str, Any],
@@ -30,16 +44,31 @@ def complete_filing_v2(
     deadline: float,
     stats: dict[str, int],
     request_context: RequestContext | None = None,
+    settings: FFSettings | None = None,
 ) -> dict[str, Any]:
     """Keep the published v2 entry on the filing's selected owner and deadline."""
     def open_transcript() -> EarningsTranscriptsTransport:
         if request_context is not None:
             root = request_context.connection
             launch_config = request_context.config_path
+        elif config_path is None and settings is not None and settings.company_wiki_root is not None:
+            root = validate_company_wiki_root(_resolve_settings_wiki_root(settings.company_wiki_root))
+            launch_config = DEFAULT_COMPANY_WIKI_CONFIG
         else:
             root = catalog.load_company_wiki_root(config_path=config_path)
             launch_config = config_path or DEFAULT_COMPANY_WIKI_CONFIG
-        return EarningsTranscriptsTransport(wiki_root=root, config_path=launch_config, deadline=deadline)
+        if settings is not None and settings.transcript_tool is not None:
+            return EarningsTranscriptsTransport(
+                wiki_root=root,
+                transcript_tool=settings.transcript_tool,
+                config_path=launch_config,
+                deadline=deadline,
+            )
+        return EarningsTranscriptsTransport(
+            wiki_root=root,
+            config_path=launch_config,
+            deadline=deadline,
+        )
 
     return complete_with_transcript(
         request=request, handle=handle, stats=stats, open_transcript=open_transcript,
@@ -60,20 +89,14 @@ def resolve_filing(
     company_wiki_root: WikiEndpoint | None = None,
     config_path: Path | None = None,
     allow_download: bool | None = None,
-    timeout_seconds: float = 900.0,
-    # P5-FF compat no-ops: the old worker pause-around orchestration was
-    # retired upstream; these kwargs stay accepted because revenue-forecast
-    # reps and older callers still pass them. They no longer probe, pause,
-    # resume, or write any pause state.
-    pause_worker: bool = True,
-    worker_graceful_timeout_seconds: float = 5.0,
-    worker_resume_wait_seconds: float = 5.0,
+    timeout_seconds: float | None = None,
     stats: dict[str, int] | None = None,
     source_ref_v2: bool = False,
     deadline: float | None = None,
     request_context: RequestContext | None = None,
     context_out: dict[str, RequestContext] | None = None,
     catalog_only: bool = False,
+    settings: FFSettings | None = None,
 ) -> dict[str, Any]:
     """Identify an optional company query, then resolve or explicitly ensure a filing.
 
@@ -90,11 +113,6 @@ def resolve_filing(
     The deadline every subprocess shares is :func:`filing_operation_deadline`, the
     smallest of the remaining global deadline, the configured
     ``timeout_seconds`` and the request's own ``acquisition_limits``.
-
-    ``pause_worker`` / ``worker_graceful_timeout_seconds`` /
-    ``worker_resume_wait_seconds`` are accepted as inert compatibility
-    arguments since the CWP worker route was retired; they no longer spawn
-    worker-status/pause/resume subprocesses nor write pause files.
 
     ``stats`` (optional, mutated in place): ZR-205 reconciliation counters.
     ``stats["calls"]`` counts every real company-wiki subprocess invocation
@@ -118,12 +136,27 @@ def resolve_filing(
         raise ValueError("company_wiki_root cannot be combined with config_path")
     if request_context is not None and (company_wiki_root is not None or config_path is not None):
         raise ValueError("request_context cannot be combined with company_wiki_root/config_path")
+    effective_settings = (
+        FFSettings.from_env(include_paths=False) if settings is None else settings
+    )
+    effective_wiki_root: WikiEndpoint | None = company_wiki_root
+    if (
+        effective_wiki_root is None
+        and config_path is None
+        and request_context is None
+        and effective_settings.company_wiki_root is not None
+    ):
+        effective_wiki_root = _resolve_settings_wiki_root(effective_settings.company_wiki_root)
+    effective_timeout = (
+        effective_settings.filing_timeout_seconds if timeout_seconds is None else timeout_seconds
+    )
     execution = prepare_filing_execution(
-        request, allow_download=allow_download, timeout_seconds=timeout_seconds,
+        request, allow_download=allow_download, timeout_seconds=effective_timeout,
         source_ref_v2=source_ref_v2, deadline=deadline, catalog_only=catalog_only,
+        settings=effective_settings,
     )
     return resolve_prepared_filing(
-        request=request, execution=execution, stats=stats, company_wiki_root=company_wiki_root,
+        request=request, execution=execution, stats=stats, company_wiki_root=effective_wiki_root,
         config_path=config_path, request_context=request_context, context_out=context_out,
     )
 

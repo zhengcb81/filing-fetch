@@ -1,9 +1,9 @@
-"""FAILING-FIRST tests: no old worker orchestration remains reachable.
+"""FAILING-FIRST tests: no old worker orchestration or retired flags remain.
 
-P5-FF: `resolve_filing` (both reuse and explicitly authorized download paths)
-must not probe worker-status, pause/resume the worker, or write the
-`filing_fetch_pause.refcount` / `filing_fetch_pause.owner` files. The flags
-remain accepted but become inert no-ops.
+P5-FF / P4-FF-01: `resolve_filing` (both reuse and explicitly authorized
+download paths) must not probe worker-status, pause/resume the worker, or
+write the `filing_fetch_pause.refcount` / `filing_fetch_pause.owner` files.
+The retired pause kwargs and CLI flags are cleanly rejected.
 """
 
 from __future__ import annotations
@@ -198,16 +198,20 @@ class NoWorkerOrchestrationTests(unittest.TestCase):
     def test_reuse_default_passes_no_worker_call(self):
         self._resolve("reuse-default")
 
-    def test_reuse_explicit_pause_true_still_no_worker_call(self):
-        self._resolve("reuse-pause-true", pause_worker=True)
+    def test_retired_pause_worker_kwargs_are_rejected(self):
+        for kwarg, value in (
+            ("pause_worker", True),
+            ("pause_worker", False),
+            ("worker_graceful_timeout_seconds", 5.0),
+            ("worker_resume_wait_seconds", 5.0),
+        ):
+            with self.subTest(kwarg=kwarg, value=value):
+                with self.assertRaises(TypeError):
+                    self._resolve("retired-kwarg", **{kwarg: value})
 
-    def test_reuse_pause_worker_false_no_worker_call(self):
-        self._resolve("reuse-pause-false", pause_worker=False)
 
-
-class CompatFlagsInertTests(unittest.TestCase):
-    def test_no_pause_worker_flag_parses_and_is_documented_inert(self):
-        parser_help = None
+class RetiredWorkerFlagsTests(unittest.TestCase):
+    def test_retired_worker_flags_absent_from_help(self):
         proc = subprocess.run(
             [sys.executable, str(SCRIPTS / "fetch_filing.py"), "--help"],
             capture_output=True,
@@ -216,7 +220,28 @@ class CompatFlagsInertTests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0)
         parser_help = proc.stdout
-        self.assertIn("--no-pause-worker", parser_help)
+        for flag in (
+            "--no-pause-worker",
+            "--worker-graceful-timeout-seconds",
+            "--worker-resume-wait-seconds",
+        ):
+            self.assertNotIn(flag, parser_help)
+
+    def test_retired_worker_cli_flags_are_cleanly_rejected(self):
+        for argv in (
+            ["--no-pause-worker"],
+            ["--worker-graceful-timeout-seconds", "5"],
+            ["--worker-resume-wait-seconds", "5"],
+        ):
+            with self.subTest(argv=argv):
+                proc = subprocess.run(
+                    [sys.executable, str(SCRIPTS / "fetch_filing.py"), *argv],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertIn("unrecognized arguments", proc.stderr)
 
     def test_scoped_symbol_gone(self):
         self.assertFalse(hasattr(fetch_filing, "PausedWorkerScope"))

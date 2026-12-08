@@ -13,7 +13,22 @@ from ff_deployment_files import expand_config_path as expand_config_path
 from ff_deployment_files import read_json_object as read_json_object
 from ff_errors import FilingFetchError
 from filing_fetch.domain.filing_protocol import COMPANY_WIKI_CONFIG_SCHEMA_VERSION
+from filing_fetch.domain.settings import COMPANY_WIKI_ROOT_ENV, env_company_wiki_root
 from ff_company_wiki_connection import WikiConnection, WikiEndpoint
+
+
+def load_env_company_wiki_root(*, skill_root: Path | None) -> Path | None:
+    """Resolve and validate ``FF_COMPANY_WIKI_ROOT`` when explicitly set in env."""
+    raw = env_company_wiki_root()
+    if raw is None:
+        return None
+    expanded = expand_config_path(
+        raw,
+        field=COMPANY_WIKI_ROOT_ENV,
+        skill_root=skill_root,
+        absolute=True,
+    )
+    return validate_company_wiki_root(expanded)
 
 def validate_company_wiki_root(root: Path) -> Path:
     if not isinstance(root, Path):

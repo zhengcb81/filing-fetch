@@ -37,7 +37,7 @@ class Surface:
         """Fingerprint the installed implementation that produced a new receipt."""
         digest = hashlib.sha256()
         shared = ("ff_direct_run.py", "ff_run_input.py", "ff_process_transport.py", "ff_owner_paths.py",
-                  "ff_company_wiki_connection.py", *FEEDBACK_SOURCE_FILES)
+                  "ff_company_wiki_connection.py", "ff_configuration.py", *FEEDBACK_SOURCE_FILES)
         try:
             for name in (*self.sources, *shared):
                 digest.update(hashlib.sha256((_OWNER_SOURCE / name).read_bytes()).digest())
@@ -52,9 +52,13 @@ class Surface:
         return self.schema if fingerprint == self.schema else "sha256-" + fingerprint
 
 
-STATEMENTS = Surface("ff-statement-run/1/", "statements", "execution-outcome", (
-    "fetch_statements.py", "ff_financial_statements.py", "ff_statement_usecase.py", "ff_statement_feedback.py",
-))
+STATEMENTS = Surface(
+    "ff-statement-run/1/",
+    "statements",
+    "execution-outcome",
+    ("fetch_statements.py", "ff_financial_statements.py", "ff_statement_usecase.py", "ff_statement_feedback.py"),
+    packages=("filing_fetch",),
+)
 SHORT = Surface(
     "ff-short/1/", "short-filing", "request-outcome",
     (

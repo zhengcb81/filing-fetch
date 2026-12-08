@@ -253,7 +253,7 @@ def test_v2_library_call_forwards_fetch_to_cwp_ensure(
     }
     result = fetch_filing.resolve_filing(
         request=value, company_wiki_root=root, source_ref_v2=True,
-        allow_download=True, pause_worker=False,
+        allow_download=True,
     )
     assert result["status"] == "gap"
     assert result["resolution"]["request_id"] == "urn:request:ensure"

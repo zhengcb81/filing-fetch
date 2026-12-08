@@ -64,7 +64,7 @@ class DependencyRecord(Dependency):
         return data
 
 
-def _manifest_source_commits(ff_root: Path) -> dict[str, str]:
+def _manifest_source_commits(ff_root: Path) -> dict[str, str | None]:
     """Fixed source commits from this package's dependency manifest (reporting only)."""
     path = ff_root / ".planning" / "w07-ff-matrix-efficiency" / "input" / "dependency-manifest.json"
     if not path.is_file():
@@ -455,7 +455,11 @@ def main(argv: list[str] | None = None) -> int:
     guard = ProductionGuard(ff_root, cwp_root, et_root)
     protected = tuple(root / child for root in (ff_root, cwp_root, et_root) for child in ("config", "companies", "src", "scripts", "transcripts"))
     attempt = OwnedAttempt.create(args.owned_root, args.out_root, protected)
-    results, binding, proofs, deps, events = [], {"verified":False}, {"proofs": {}}, [], []
+    results: list[CaseResult] = []
+    binding: dict[str, Any] = {"verified": False}
+    proofs: dict[str, Any] = {"proofs": {}}
+    deps: list[Dependency] = []
+    events: list[dict[str, Any]] = []
     registry = []
     base_registry, union, selection = [], [], None
     ctxs = []
@@ -464,9 +468,16 @@ def main(argv: list[str] | None = None) -> int:
     scheduling = None
     timer = PhaseTimer()
     cache_info = {"pyc_files": 0, "company_wiki_pyc": 0, "max_pyc_path_len": None}
-    accounting = {"launches": {"total_boot": 0, "total_exit": 0, "by_kind": {},
-                               "parent_calls": {}, "parent_launch_total": 0},
-                  "child_spans": {}}
+    accounting: dict[str, Any] = {
+        "launches": {
+            "total_boot": 0,
+            "total_exit": 0,
+            "by_kind": {},
+            "parent_calls": {},
+            "parent_launch_total": 0,
+        },
+        "child_spans": {},
+    }
     try:
         base_registry = _case_registry()
         union = case_registry.union_entries()
@@ -534,9 +545,9 @@ def main(argv: list[str] | None = None) -> int:
                 pending_proofs = [(ctx.artifact_prefix.removesuffix("."), pool.submit(_fresh_proofs, ctx))
                                   for ctx in proof_contexts]
                 proof_failure = None
-                for scope_id, future in pending_proofs:
+                for scope_id, proof_future in pending_proofs:
                     try:
-                        _merge_source_proofs(proofs, future.result(), scope_id)
+                        _merge_source_proofs(proofs, proof_future.result(), scope_id)
                     except Exception as exc:
                         _LOGGER.debug("fresh source proof failed for %s: %s", scope_id, type(exc).__name__, exc_info=True)
                         if proof_failure is None:

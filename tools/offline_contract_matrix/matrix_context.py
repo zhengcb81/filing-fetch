@@ -127,6 +127,9 @@ class Context:
         self.scans = 0
         self.isolated_contexts: list[Context] = []
         self._env_cache: dict[bool, dict[str, str]] = {}
+        self.seed_cases: list[str] | None = None
+        self.seed_receipts: list[dict[str, Any]] = []
+        self.active_case_spec: Any = None
 
     # -- environment -------------------------------------------------------
 

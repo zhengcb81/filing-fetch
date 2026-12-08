@@ -10,6 +10,10 @@ from typing import Any
 from ff_deployment_files import expand_config_path, read_json_object
 from ff_errors import FilingFetchError
 from filing_fetch.domain.filing_request import validate_companion_provider
+from filing_fetch.domain.settings import (
+    TRANSCRIPT_TOOL_ENV,
+    env_transcript_tool,
+)
 from ff_owner_paths import config_owner_base
 from ff_runtime_feedback import owner_child_environment
 
@@ -20,8 +24,15 @@ class TranscriptToolSettings:
     def __init__(
         self, *, tool: Path | None, config_path: Path | None, fmp_api_key_file: Path | None,
     ) -> None:
-        configured = os.environ.get("EARNINGS_TRANSCRIPTS_TOOL")
-        self._explicit_tool = tool or (Path(configured) if configured else None)
+        self._explicit_tool: Path | None = tool
+        self._env_tool_raw: str | None = None
+        if tool is None:
+            raw = env_transcript_tool()
+            if raw is not None:
+                if TRANSCRIPT_TOOL_ENV in os.environ:
+                    self._env_tool_raw = raw
+                else:
+                    self._explicit_tool = Path(raw)
         self.config_path = config_path
         self.fmp_api_key_file = fmp_api_key_file
         self._launch_config_cache: tuple[Path, dict[str, Any]] | None = None
@@ -31,7 +42,13 @@ class TranscriptToolSettings:
         explicit = self._explicit_tool
         try:
             if explicit is not None:
-                path = explicit.resolve(strict=True)
+                raw_explicit = str(explicit)
+                if "${" in raw_explicit:
+                    path = self._launch_path(raw_explicit).resolve(strict=True)
+                else:
+                    path = explicit.expanduser().resolve(strict=True)
+            elif self._env_tool_raw is not None:
+                path = self._launch_path(self._env_tool_raw).resolve(strict=True)
             elif self.config_path is not None:
                 launch_config = self._selected_launch_config()
                 if "earnings_transcripts_tool" not in launch_config:

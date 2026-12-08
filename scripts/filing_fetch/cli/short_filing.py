@@ -34,6 +34,7 @@ from filing_fetch.domain.filing_protocol import (
     FILING_RESPONSE_SCHEMA_VERSION,
     FILING_V2_REQUEST_SCHEMA_VERSION,
 )
+from filing_fetch.domain.settings import DEFAULT_SETTINGS, FFSettings
 from filing_fetch.usecases.resolve import prepare_filing_execution
 
 _LOGGER = logging.getLogger("filing_fetch.cli.short_filing")
@@ -67,29 +68,8 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
     parser.add_argument(
         "--timeout-seconds",
         type=float,
-        default=900.0,
-        help="overall deadline for the entire request (default: 900)",
-    )
-    parser.add_argument(
-        "--no-pause-worker",
-        action="store_true",
-        help=(
-            "accepted for compatibility; inert since the company-wiki worker "
-            "pause-around was retired upstream (no worker-status probe, no "
-            "pause files, no resume)"
-        ),
-    )
-    parser.add_argument(
-        "--worker-graceful-timeout-seconds",
-        type=float,
-        default=5.0,
-        help="accepted for compatibility; inert (see --no-pause-worker)",
-    )
-    parser.add_argument(
-        "--worker-resume-wait-seconds",
-        type=float,
-        default=5.0,
-        help="accepted for compatibility; inert (see --no-pause-worker)",
+        default=None,
+        help=f"overall deadline for the entire request (default: {int(DEFAULT_SETTINGS.filing_timeout_seconds)})",
     )
     parser.add_argument(
         "--debug",
@@ -117,7 +97,16 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         sys.stdout.write("\n")
         return exit_code
 
-    if args.timeout_seconds <= 0 or not math.isfinite(args.timeout_seconds):
+    try:
+        settings = FFSettings.from_env(include_paths=False)
+    except ValueError as exc:
+        cli_failure("short-filing", "invalid_timeout", exc, jobs_dir=args.jobs_dir, no_dispatch=True, diagnostics=diagnostics)
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 2
+    timeout_seconds = (
+        settings.filing_timeout_seconds if args.timeout_seconds is None else args.timeout_seconds
+    )
+    if timeout_seconds <= 0 or not math.isfinite(timeout_seconds):
         cli_failure("short-filing", "invalid_timeout", jobs_dir=args.jobs_dir, no_dispatch=True, diagnostics=diagnostics)
         print("error: timeout-seconds must be positive and finite", file=sys.stderr)
         return 2
@@ -158,8 +147,9 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         execution = prepare_filing_execution(
             request,
             allow_download=None if v2_response else args.allow_download,
-            timeout_seconds=args.timeout_seconds,
+            timeout_seconds=timeout_seconds,
             source_ref_v2=args.source_ref_v2 or v2_response,
+            settings=settings,
         )
         allow_download = execution.allow_download
         if stats is None:
@@ -177,7 +167,7 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         if v2_response:
             output = complete_filing_v2(
                 request=request, handle=handle, config_path=args.config, deadline=execution.deadline,
-                stats=stats, request_context=resolved_context.get("context"),
+                stats=stats, request_context=resolved_context.get("context"), settings=settings,
             )
         elif isinstance(handle, dict) and handle.get("status") == "gap":
             # FC-802: a structured gap passes through unwrapped — it is NOT

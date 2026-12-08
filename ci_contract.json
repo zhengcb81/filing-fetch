@@ -11,7 +11,8 @@
     "tools"
   ],
   "mypy_targets": [
-    "scripts"
+    "scripts",
+    "tools"
   ],
   "pyproject": "pyproject.toml",
   "required_zero_rules": [

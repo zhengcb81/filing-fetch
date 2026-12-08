@@ -9,11 +9,17 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import json
+import os
 from pathlib import Path
 from typing import Any
 
 from ff_company_wiki_connection import WikiEndpoint, command_for, connection_cwd, connection_environment
-from ff_configuration import load_connection_root
+from ff_configuration import (
+    expand_config_path,
+    load_connection_root,
+    load_env_company_wiki_root,
+    validate_company_wiki_root,
+)
 from ff_process_transport import (
     ChildFailed,
     ChildStartFailed,
@@ -23,9 +29,8 @@ from ff_process_transport import (
     run_bounded_json as _run_bounded_json,
 )
 from ff_errors import FilingFetchError
-from ff_owner_paths import config_owner_base, configured_wiki_path
+from ff_owner_paths import OWNER_ROOT, config_owner_base, configured_wiki_path
 from ff_statement_usecase import (
-    DEFAULT_TIMEOUT_SECONDS,
     ERROR_STATUSES,
     INTENTS,
     KNOWLEDGE_MODES,
@@ -37,10 +42,17 @@ from ff_statement_usecase import (
     read_statements,
     validate_request,
 )
+from filing_fetch.domain.settings import (
+    COMPANY_WIKI_ROOT_ENV,
+    DEFAULT_SETTINGS,
+    FFSettings,
+    LEGACY_MAX_JSON_OUTPUT_BYTES_ENV,
+    MAX_STDOUT_BYTES_ENV,
+)
 
 CWP_MODULE = "company_wiki.source_catalog.financial_statements.cli"
 
-MAX_STDOUT_BYTES = 32 * 1024 * 1024
+MAX_STDOUT_BYTES = DEFAULT_SETTINGS.max_stdout_bytes
 
 
 def build_cwp_command(root: WikiEndpoint) -> list[str]:
@@ -64,27 +76,87 @@ def _valid_error_envelope(stdout: bytes) -> dict[str, Any] | None:
 
 def fetch_statements(
     *, config_path: Path | None, request: dict[str, Any],
-    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    timeout_seconds: float | None = None,
     before_dispatch: Callable[[], None] | None = None,
     on_child_exit: Callable[[int, bool], None] | None = None,
+    settings: FFSettings | None = None,
 ) -> dict[str, Any]:
     """Use the public CWP transport behind the statement service."""
-    return read_statements(request=request, port=_StatementsTransport(config_path),
-                           timeout_seconds=timeout_seconds, before_dispatch=before_dispatch,
-                           on_child_exit=on_child_exit)
+    effective_settings = (
+        FFSettings.from_env(include_paths=False) if settings is None else settings
+    )
+    effective_timeout = (
+        effective_settings.statements_timeout_seconds
+        if timeout_seconds is None
+        else timeout_seconds
+    )
+    has_env_stdout_cap = bool(
+        os.environ.get(MAX_STDOUT_BYTES_ENV, "").strip()
+        or os.environ.get(LEGACY_MAX_JSON_OUTPUT_BYTES_ENV, "").strip()
+    )
+    if settings is not None:
+        stdout_cap = settings.max_stdout_bytes
+    elif has_env_stdout_cap:
+        stdout_cap = effective_settings.max_stdout_bytes
+    else:
+        stdout_cap = MAX_STDOUT_BYTES
+    return read_statements(
+        request=request,
+        port=_StatementsTransport(
+            config_path,
+            stdout_cap_bytes=stdout_cap,
+            company_wiki_root=effective_settings.company_wiki_root,
+        ),
+        timeout_seconds=effective_timeout,
+        before_dispatch=before_dispatch,
+        on_child_exit=on_child_exit,
+    )
 
 
 class _StatementsTransport:
-    def __init__(self, config_path: Path | None) -> None:
+    def __init__(
+        self,
+        config_path: Path | None,
+        *,
+        stdout_cap_bytes: int | None = None,
+        company_wiki_root: Path | None = None,
+    ) -> None:
         self._config_path = config_path
+        self._stdout_cap_bytes = stdout_cap_bytes
+        self._company_wiki_root = company_wiki_root
 
     def retrieve(
         self, request: dict[str, Any], *, timeout_seconds: float,
         before_dispatch: Callable[[], None] | None,
         on_child_exit: Callable[[int, bool], None] | None,
     ) -> object:
-        config_path = configured_wiki_path(self._config_path)
-        root = load_connection_root(config_path, skill_root=config_owner_base(config_path))
+        root: WikiEndpoint
+        if self._config_path is None:
+            if self._company_wiki_root is not None:
+                raw_root = str(self._company_wiki_root)
+                expanded = (
+                    expand_config_path(
+                        raw_root,
+                        field=COMPANY_WIKI_ROOT_ENV,
+                        skill_root=OWNER_ROOT,
+                        absolute=True,
+                    )
+                    if "${" in raw_root
+                    else self._company_wiki_root
+                )
+                root = validate_company_wiki_root(expanded)
+            else:
+                override = load_env_company_wiki_root(skill_root=OWNER_ROOT)
+                if override is not None:
+                    root = override
+                else:
+                    config_path = configured_wiki_path(None)
+                    root = load_connection_root(
+                        config_path, skill_root=config_owner_base(config_path)
+                    )
+        else:
+            config_path = configured_wiki_path(self._config_path)
+            root = load_connection_root(config_path, skill_root=config_owner_base(config_path))
         command = build_cwp_command(root)
         environment = connection_environment(root)
         # Serialize before announcing dispatch. Invalid bytes cannot start a child.
@@ -98,7 +170,9 @@ class _StatementsTransport:
                 input_bytes=payload,
                 cwd=str(connection_cwd(root)),
                 env=environment,
-                stdout_cap_bytes=MAX_STDOUT_BYTES,
+                stdout_cap_bytes=(
+                    MAX_STDOUT_BYTES if self._stdout_cap_bytes is None else self._stdout_cap_bytes
+                ),
             )
         except ChildFailed as exc:
             # A named producer refusal may accompany a closed input pipe.

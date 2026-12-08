@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ff_job_contracts import FFJobError, build_cost_view, job_spend_intent, retry_eligible, validate_action
 import ff_job_recovery
+from filing_fetch.domain.settings import FFSettings
 from .job_state import (
     JobDiagnostics, JobState, NO_PROVIDER, commit_transition, empty_spend_evidence,
     record_action, record_event,
@@ -19,20 +20,26 @@ def act(
     sources: ff_job_recovery.RecoverySources,
     diagnostics: JobDiagnostics,
     expected_attempt: int | None = None,
+    settings: FFSettings | None = None,
 ) -> tuple[dict, bool]:
     """Apply one declared action; returns (record, replayed).
 
     ``replayed=True`` means this (action, idempotency_key) receipt was already
     applied and the current durable state is returned without re-applying.
     """
+    effective_settings = (
+        FFSettings.from_env(include_paths=False) if settings is None else settings
+    )
     validate_action(action)
     if action == "reconcile":
         return reconcile(store, owner_job_id, idempotency_key=idempotency_key,
                          sources=sources, diagnostics=diagnostics,
-                         expected_attempt=expected_attempt)
+                         expected_attempt=expected_attempt, settings=effective_settings)
     if expected_attempt is not None:
         raise FFJobError("expected attempt only applies to reconcile", code="request_error")
-    lock = store.acquire_lock(owner_job_id, timeout_seconds=5.0)
+    lock = store.acquire_lock(
+        owner_job_id, timeout_seconds=effective_settings.job_action_lock_timeout_seconds
+    )
     try:
         record = store.load(owner_job_id)
         if record is None:
@@ -105,6 +112,7 @@ def reconcile(
     sources: ff_job_recovery.RecoverySources,
     diagnostics: JobDiagnostics,
     expected_attempt: int | None = None,
+    settings: FFSettings | None = None,
 ) -> tuple[dict, bool]:
     """Re-check the owner's actual state for an unknown job (never re-sends).
 
@@ -112,6 +120,9 @@ def reconcile(
     statements data now exists in the durable company-wiki catalog; the answer
     lands as succeeded/failed with the prior spend evidence carried forward.
     """
+    effective_settings = (
+        FFSettings.from_env(include_paths=False) if settings is None else settings
+    )
     record, changed = store.load_checked(owner_job_id, fix=True)
     if changed:
         diagnostics.publish(record, started=False)
@@ -127,7 +138,9 @@ def reconcile(
             "reconcile is only offered on jobs whose status is unknown",
             code="request_error",
         )
-    lock = store.acquire_lock(owner_job_id, timeout_seconds=10.0)
+    lock = store.acquire_lock(
+        owner_job_id, timeout_seconds=effective_settings.job_reconcile_lock_timeout_seconds
+    )
     try:
         current = store.load(owner_job_id)
         if current is None:
