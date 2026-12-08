@@ -11,18 +11,30 @@ from dataclasses import dataclass
 import math
 import os
 from pathlib import Path
+import re
 
 COMPANY_WIKI_ROOT_ENV = "FF_COMPANY_WIKI_ROOT"
 TRANSCRIPT_TOOL_ENV = "FF_TRANSCRIPT_TOOL"
 LEGACY_TRANSCRIPT_TOOL_ENV = "EARNINGS_TRANSCRIPTS_TOOL"
 MAX_STDOUT_BYTES_ENV = "FF_MAX_STDOUT_BYTES"
 LEGACY_MAX_JSON_OUTPUT_BYTES_ENV = "FF_MAX_JSON_OUTPUT_BYTES"
+MAX_STDERR_BYTES_ENV = "FF_MAX_STDERR_BYTES"
+CLEANUP_GRACE_SECONDS_ENV = "FF_CLEANUP_GRACE_SECONDS"
+
+_ASCII_POS_INT_RE = re.compile(r"\A\+?[0-9]+\Z")
+_ASCII_FLOAT_RE = re.compile(
+    r"\A[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z"
+)
+_PATH_TOKEN_RE = re.compile(r"\$\{([^}]+)\}")
 
 
 def _require_positive_finite(name: str, value: object) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name} must be a positive finite number")
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{name} must be a positive finite number") from exc
     if not math.isfinite(number) or number <= 0:
         raise ValueError(f"{name} must be a positive finite number")
     return number
@@ -42,48 +54,104 @@ def _require_optional_path(name: str, value: object) -> Path | None:
     return value
 
 
-def _parse_float_env(source: Mapping[str, str], key: str, default: float) -> float:
-    raw = source.get(key)
-    if raw is None or not raw.strip():
+def _parse_float_env(source: Mapping[str, object], key: str, default: float) -> float:
+    if key not in source:
         return default
+    raw = source[key]
+    if not isinstance(raw, str):
+        raise ValueError(f"{key} must be a positive finite number")
+    stripped = raw.strip()
+    if not stripped:
+        return default
+    if not _ASCII_FLOAT_RE.fullmatch(stripped):
+        raise ValueError(f"{key} must be a positive finite number")
     try:
-        parsed = float(raw.strip())
-    except ValueError as exc:
+        parsed = float(stripped)
+    except (OverflowError, ValueError) as exc:
         raise ValueError(f"{key} must be a positive finite number") from exc
     return _require_positive_finite(key, parsed)
 
 
 def _parse_int_env(
-    source: Mapping[str, str], keys: tuple[str, ...], default: int
+    source: Mapping[str, object], keys: tuple[str, ...], default: int
 ) -> int:
     for key in keys:
-        raw = source.get(key)
-        if raw is None or not raw.strip():
+        if key not in source:
             continue
-        try:
-            parsed = int(raw.strip())
-        except ValueError as exc:
-            raise ValueError(f"{key} must be a positive integer") from exc
-        return _require_positive_int(key, parsed)
+        raw = source[key]
+        if not isinstance(raw, str):
+            raise ValueError(f"{key} must be a positive integer")
+        stripped = raw.strip()
+        if not stripped:
+            continue
+        if not _ASCII_POS_INT_RE.fullmatch(stripped):
+            raise ValueError(f"{key} must be a positive integer")
+        return _require_positive_int(key, int(stripped))
     return default
 
 
-def env_company_wiki_root(env: Mapping[str, str] | None = None) -> str | None:
+def _expand_env_path(
+    raw: object,
+    *,
+    field: str,
+    source: Mapping[str, object],
+    skill_root: Path | None = None,
+) -> Path:
+    if not isinstance(raw, str) or not raw.strip() or raw != raw.strip():
+        raise ValueError(f"{field} must be non-empty trimmed text")
+
+    def replace(match: re.Match[str]) -> str:
+        token = match.group(1)
+        if token == "SKILL_ROOT" and skill_root is not None:
+            return str(skill_root)
+        if token == "USER_PROFILE":
+            profile = source.get("USERPROFILE")
+            if isinstance(profile, str) and profile:
+                return profile
+            env_profile = os.environ.get("USERPROFILE")
+            if env_profile:
+                return env_profile
+            try:
+                return str(Path.home())
+            except RuntimeError as exc:
+                raise ValueError(f"no user profile available for {field}") from exc
+        raise ValueError(f"unsupported token in {field}: {token}")
+
+    expanded = _PATH_TOKEN_RE.sub(replace, raw)
+    if "${" in expanded:
+        raise ValueError(f"unsupported or incomplete token in {field}")
+    return Path(expanded).expanduser()
+
+
+def env_company_wiki_root(env: Mapping[str, object] | None = None) -> str | None:
     """Return the raw ``FF_COMPANY_WIKI_ROOT`` env value if present in *env*."""
-    source = os.environ if env is None else env
+    source: Mapping[str, object] = os.environ if env is None else env
     if COMPANY_WIKI_ROOT_ENV not in source:
         return None
-    return source[COMPANY_WIKI_ROOT_ENV]
+    value = source[COMPANY_WIKI_ROOT_ENV]
+    if not isinstance(value, str):
+        raise ValueError(f"{COMPANY_WIKI_ROOT_ENV} must be non-empty trimmed text")
+    return value
 
 
-def env_transcript_tool(env: Mapping[str, str] | None = None) -> str | None:
-    """Return the configured transcript tool env override (``FF_TRANSCRIPT_TOOL`` first)."""
-    source = os.environ if env is None else env
-    for key in (TRANSCRIPT_TOOL_ENV, LEGACY_TRANSCRIPT_TOOL_ENV):
-        if key in source:
-            value = source[key]
-            if value:
-                return value
+def env_transcript_tool(env: Mapping[str, object] | None = None) -> str | None:
+    """Return the raw transcript tool env override (``FF_TRANSCRIPT_TOOL`` first).
+
+    An explicit ``FF_TRANSCRIPT_TOOL`` entry (even empty or whitespace-only)
+    never falls through to ``EARNINGS_TRANSCRIPTS_TOOL``.
+    """
+    source: Mapping[str, object] = os.environ if env is None else env
+    if TRANSCRIPT_TOOL_ENV in source:
+        value = source[TRANSCRIPT_TOOL_ENV]
+        if not isinstance(value, str):
+            raise ValueError(f"{TRANSCRIPT_TOOL_ENV} must be non-empty trimmed text")
+        return value
+    if LEGACY_TRANSCRIPT_TOOL_ENV in source:
+        value = source[LEGACY_TRANSCRIPT_TOOL_ENV]
+        if not isinstance(value, str):
+            raise ValueError(f"{LEGACY_TRANSCRIPT_TOOL_ENV} must be non-empty trimmed text")
+        if value:
+            return value
     return None
 
 
@@ -121,18 +189,40 @@ class FFSettings:
         _require_optional_path("transcript_tool", self.transcript_tool)
 
     @classmethod
-    def from_env(cls, env: Mapping[str, str] | None = None) -> FFSettings:
+    def from_env(
+        cls,
+        env: Mapping[str, object] | None = None,
+        *,
+        include_paths: bool = True,
+        skill_root: Path | None = None,
+    ) -> FFSettings:
         """Build validated settings with optional operator environment overrides."""
-        source = os.environ if env is None else env
+        source: Mapping[str, object] = os.environ if env is None else env
         defaults = cls()
-        raw_wiki = env_company_wiki_root(source)
         wiki_root: Path | None = None
-        if raw_wiki is not None:
-            if not raw_wiki.strip() or raw_wiki != raw_wiki.strip():
-                raise ValueError(f"{COMPANY_WIKI_ROOT_ENV} must be non-empty trimmed text")
-            wiki_root = Path(raw_wiki).expanduser()
-        raw_tool = env_transcript_tool(source)
-        tool_path = Path(raw_tool).expanduser() if raw_tool else None
+        tool_path: Path | None = None
+        if include_paths:
+            raw_wiki = env_company_wiki_root(source)
+            if raw_wiki is not None:
+                wiki_root = _expand_env_path(
+                    raw_wiki,
+                    field=COMPANY_WIKI_ROOT_ENV,
+                    source=source,
+                    skill_root=skill_root,
+                )
+            raw_tool = env_transcript_tool(source)
+            if raw_tool is not None:
+                tool_field = (
+                    TRANSCRIPT_TOOL_ENV
+                    if TRANSCRIPT_TOOL_ENV in source
+                    else LEGACY_TRANSCRIPT_TOOL_ENV
+                )
+                tool_path = _expand_env_path(
+                    raw_tool,
+                    field=tool_field,
+                    source=source,
+                    skill_root=skill_root,
+                )
         return cls(
             filing_timeout_seconds=_parse_float_env(
                 source, "FF_FILING_TIMEOUT_SECONDS", defaults.filing_timeout_seconds
@@ -164,10 +254,10 @@ class FFSettings:
                 defaults.max_stdout_bytes,
             ),
             max_stderr_bytes=_parse_int_env(
-                source, ("FF_MAX_STDERR_BYTES",), defaults.max_stderr_bytes
+                source, (MAX_STDERR_BYTES_ENV,), defaults.max_stderr_bytes
             ),
             cleanup_grace_seconds=_parse_float_env(
-                source, "FF_CLEANUP_GRACE_SECONDS", defaults.cleanup_grace_seconds
+                source, CLEANUP_GRACE_SECONDS_ENV, defaults.cleanup_grace_seconds
             ),
             company_wiki_root=wiki_root,
             transcript_tool=tool_path,
@@ -177,11 +267,13 @@ class FFSettings:
 DEFAULT_SETTINGS = FFSettings()
 
 __all__ = [
+    "CLEANUP_GRACE_SECONDS_ENV",
     "COMPANY_WIKI_ROOT_ENV",
     "DEFAULT_SETTINGS",
     "FFSettings",
     "LEGACY_MAX_JSON_OUTPUT_BYTES_ENV",
     "LEGACY_TRANSCRIPT_TOOL_ENV",
+    "MAX_STDERR_BYTES_ENV",
     "MAX_STDOUT_BYTES_ENV",
     "TRANSCRIPT_TOOL_ENV",
     "env_company_wiki_root",

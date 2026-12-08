@@ -28,6 +28,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
+import stat as stat_mod
 import sys
 import time
 from typing import Any
@@ -159,12 +160,21 @@ def _runtime_snapshot() -> tuple[dict[str, str], list[dict[str, str]]]:
     return manifest(CANONICAL, include_config=False, errors=errors), errors
 
 
-def _is_link_or_reparse(path: Path) -> bool:
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
+def _lstat_link_or_reparse(path: Path) -> tuple[bool, os.stat_result | None]:
+    """Single-lstat check for symlink or Windows reparse point."""
     try:
-        stat = path.lstat()
+        info = os.lstat(path)
     except FileNotFoundError:
-        return False
-    return path.is_symlink() or bool(getattr(stat, "st_file_attributes", 0) & 0x400)
+        return False, None
+    reparse_flag = getattr(stat_mod, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    is_link = stat_mod.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & reparse_flag
+    )
+    return is_link, info
 
 
 def _scan_owned_subtree_orphans(
@@ -177,9 +187,14 @@ def _scan_owned_subtree_orphans(
     """
     orphans: list[str] = []
     errors: list[dict[str, str]] = []
-    if not root.exists():
+    try:
+        root_link, root_stat = _lstat_link_or_reparse(root)
+    except OSError as error:
+        errors.append({"path": ".", "reason": str(error), "stage": "orphan_scan"})
         return orphans, errors
-    if root.resolve() != root.absolute():
+    if root_stat is None:
+        return orphans, errors
+    if root_link or root.resolve() != root.absolute():
         errors.append(
             {"path": ".", "reason": "physical install root changed", "stage": "orphan_scan"}
         )
@@ -187,9 +202,12 @@ def _scan_owned_subtree_orphans(
     resolved_root = root.resolve()
     for directory in ROOT_DIRS:
         base = root / directory
-        if not base.exists() and not base.is_symlink():
+        try:
+            is_link, base_stat = _lstat_link_or_reparse(base)
+        except OSError as error:
+            errors.append({"path": directory, "reason": str(error), "stage": "orphan_scan"})
             continue
-        if _is_link_or_reparse(base):
+        if is_link:
             errors.append(
                 {
                     "path": directory,
@@ -198,7 +216,7 @@ def _scan_owned_subtree_orphans(
                 }
             )
             continue
-        if not base.is_dir():
+        if base_stat is None or not stat_mod.S_ISDIR(base_stat.st_mode):
             continue
         stack: list[Path] = [base]
         while stack:
@@ -214,7 +232,14 @@ def _scan_owned_subtree_orphans(
                 rel_posix = relative.as_posix()
                 if entry.name.startswith(_STAGING_PREFIX) or _excluded(relative):
                     continue
-                if _is_link_or_reparse(entry):
+                try:
+                    entry_is_link, entry_stat = _lstat_link_or_reparse(entry)
+                except OSError as error:
+                    errors.append(
+                        {"path": rel_posix, "reason": str(error), "stage": "orphan_scan"}
+                    )
+                    continue
+                if entry_is_link:
                     errors.append(
                         {
                             "path": rel_posix,
@@ -222,6 +247,8 @@ def _scan_owned_subtree_orphans(
                             "stage": "orphan_scan",
                         }
                     )
+                    continue
+                if entry_stat is None:
                     continue
                 try:
                     if not entry.resolve().is_relative_to(resolved_root):
@@ -236,9 +263,9 @@ def _scan_owned_subtree_orphans(
                 except OSError as error:
                     errors.append({"path": rel_posix, "reason": str(error), "stage": "orphan_scan"})
                     continue
-                if entry.is_dir():
+                if stat_mod.S_ISDIR(entry_stat.st_mode):
                     stack.append(entry)
-                elif entry.is_file() and rel_posix not in expected_manifest:
+                elif stat_mod.S_ISREG(entry_stat.st_mode) and rel_posix not in expected_manifest:
                     orphans.append(rel_posix)
     return sorted(orphans), errors
 
@@ -254,14 +281,16 @@ def detect_orphan_files(destination: Path, *, canonical: Path | None = None) -> 
     return orphans
 
 
-def _orphan_diagnostics(root: Path, expected: dict[str, str], *, enabled: bool) -> dict[str, Any]:
+def _orphan_diagnostics(
+    root: Path, expected_paths: set[str], *, enabled: bool
+) -> dict[str, Any]:
     if not enabled:
         return {
             "orphan_files": None,
             "orphan_check_errors": [],
             "orphan_scan": "NOT_EVALUATED",
         }
-    orphans, errors = _scan_owned_subtree_orphans(root, set(expected))
+    orphans, errors = _scan_owned_subtree_orphans(root, expected_paths)
     return {
         "orphan_files": orphans,
         "orphan_check_errors": errors,
@@ -294,7 +323,8 @@ def _runtime_diagnostics(
         "runtime_byte_complete": not drift and not errors,
         "runtime_execution_validation": "NOT_EVALUATED",
     }
-    result.update(_orphan_diagnostics(root, expected, enabled=check_orphans))
+    known_owned_paths = set(expected) | {error["path"] for error in source_errors}
+    result.update(_orphan_diagnostics(root, known_owned_paths, enabled=check_orphans))
     return result
 
 
@@ -398,6 +428,13 @@ def _stage_file(parent: Path) -> tuple[int, Path]:
     raise FileExistsError("install staging collision limit reached (8 attempts)")
 
 
+def _is_existing_directory(path: Path) -> bool:
+    try:
+        return stat_mod.S_ISDIR(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
 def _replace_with_retry(
     source: Path,
     target: Path,
@@ -405,14 +442,21 @@ def _replace_with_retry(
     max_attempts: int = _REPLACE_RETRY_ATTEMPTS,
     base_delay_seconds: float = _REPLACE_RETRY_DELAY_SECONDS,
 ) -> None:
-    """Retry atomic os.replace on transient WinError {5, 32, 33} sharing locks."""
+    """Retry atomic os.replace on transient Windows sharing locks (WinError 5/32/33)."""
+    if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or max_attempts < 1:
+        raise ValueError("max_attempts must be an integer >= 1")
     for attempt in range(1, max_attempts + 1):
         try:
             os.replace(source, target)
             return
         except OSError as error:
             winerror = getattr(error, "winerror", None)
-            if winerror not in TRANSIENT_REPLACE_WINERRORS or attempt >= max_attempts:
+            if (
+                not _is_windows()
+                or winerror not in TRANSIENT_REPLACE_WINERRORS
+                or (winerror == 5 and _is_existing_directory(target))
+                or attempt >= max_attempts
+            ):
                 raise
             time.sleep(min(base_delay_seconds * attempt, 0.25))
 
@@ -565,8 +609,16 @@ def main(argv: list[str] | None = None) -> int:
                     f"{value['status']} {row['physical_target']}: {len(row['written'])} written, {len(row['not_written'])} not written, {len(row['preserved_config'])} config preserved"
                 )
             else:
+                has_orphans = row["orphan_scan"] == "EVALUATED" and bool(row["orphan_files"])
+                label = "DIFF" if (row["needs_update"] or has_orphans) else "MATCH"
+                orphan_suffix = (
+                    f", {len(row['orphan_files'])} orphan(s)"
+                    if row["orphan_scan"] == "EVALUATED"
+                    else ""
+                )
                 print(
-                    f"{'DIFF' if row['needs_update'] else 'MATCH'} {row['physical_target']}: {len(row['needs_update'])} drift, {len(row['preserved_config'])} config preserved"
+                    f"{label} {row['physical_target']}: {len(row['needs_update'])} drift"
+                    f"{orphan_suffix}, {len(row['preserved_config'])} config preserved"
                 )
                 for relative in row["needs_update"][:20]:
                     print(f"  {relative}")

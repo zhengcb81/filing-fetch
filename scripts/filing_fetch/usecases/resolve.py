@@ -39,7 +39,7 @@ from filing_fetch.domain.requests import (
     legacy_download_bounds,
 )
 from filing_fetch.domain.resolutions import resolution_trace
-from filing_fetch.domain.settings import DEFAULT_SETTINGS, FFSettings
+from filing_fetch.domain.settings import FFSettings
 from filing_fetch.domain.stats import record_download_events
 from filing_fetch.usecases.catalog_port import CatalogPort
 
@@ -211,15 +211,18 @@ def prepare_filing_execution(
     request: dict[str, Any], *, allow_download: bool | None = None,
     timeout_seconds: float | None = None, source_ref_v2: bool = False,
     deadline: float | None = None, catalog_only: bool = False,
-    settings: FFSettings = DEFAULT_SETTINGS,
+    settings: FFSettings | None = None,
 ) -> FilingExecution:
     """Validate request intent and the shared deadline before composing the catalog."""
     if not isinstance(request, dict):
         raise TypeError("request must be a dict")
     if allow_download is not None and not isinstance(allow_download, bool):
         raise TypeError("allow_download must be boolean")
+    effective_settings = (
+        FFSettings.from_env(include_paths=False) if settings is None else settings
+    )
     effective_timeout = (
-        settings.filing_timeout_seconds if timeout_seconds is None else timeout_seconds
+        effective_settings.filing_timeout_seconds if timeout_seconds is None else timeout_seconds
     )
     if effective_timeout <= 0 or not math.isfinite(effective_timeout):
         raise ValueError("timeout_seconds must be positive and finite")

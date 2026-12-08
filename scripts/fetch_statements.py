@@ -25,7 +25,7 @@ from ff_statement_feedback import begin_statement_run, publish_statement_respons
 from ff_errors import FilingFetchError
 
 from ff_statement_usecase import STATEMENTS_RESPONSE_SCHEMA_VERSION
-from filing_fetch.domain.settings import DEFAULT_SETTINGS
+from filing_fetch.domain.settings import DEFAULT_SETTINGS, FFSettings
 
 
 @observed_cli("fetch-statements")
@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         help="read JSON request from file instead of stdin",
     )
     parser.add_argument(
-        "--timeout-seconds", type=float, default=DEFAULT_SETTINGS.statements_timeout_seconds,
+        "--timeout-seconds", type=float, default=None,
         help=f"overall deadline for the entire request (default: {int(DEFAULT_SETTINGS.statements_timeout_seconds)})",
     )
     parser.add_argument("--pretty", action="store_true", help="indent the output")
@@ -66,7 +66,18 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         raise
 
     run = begin_statement_run(jobs_dir=args.jobs_dir, diagnostics=diagnostics)
-    if args.timeout_seconds <= 0 or not math.isfinite(args.timeout_seconds):
+    try:
+        settings = FFSettings.from_env(include_paths=False)
+    except ValueError as exc:
+        publish_statement_response(run, "invalid_timeout", 2, error=exc)
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 2
+    timeout_seconds = (
+        settings.statements_timeout_seconds
+        if args.timeout_seconds is None
+        else args.timeout_seconds
+    )
+    if timeout_seconds <= 0 or not math.isfinite(timeout_seconds):
         publish_statement_response(run, "invalid_timeout", 2)
         print("error: timeout-seconds must be positive and finite", file=sys.stderr)
         return 2
@@ -102,9 +113,10 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         envelope = fetch_statements(
             config_path=args.config,
             request=request,
-            timeout_seconds=args.timeout_seconds,
+            timeout_seconds=timeout_seconds,
             before_dispatch=lambda: run.mark("dispatching", external_effect="possible", cost_state="unknown"),
             on_child_exit=run.child_exited,
+            settings=settings,
         )
     except FilingFetchError as exc:
         exit_code = 2 if exc.code != "fatal" else 1

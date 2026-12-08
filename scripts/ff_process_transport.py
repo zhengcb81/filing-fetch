@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -27,9 +28,23 @@ from ff_process_tree import (
     pid_is_alive as pid_is_alive,
 )
 from filing_fetch.domain.settings import (
+    CLEANUP_GRACE_SECONDS_ENV,
     DEFAULT_SETTINGS,
+    FFSettings,
     LEGACY_MAX_JSON_OUTPUT_BYTES_ENV,
+    MAX_STDERR_BYTES_ENV,
+    MAX_STDOUT_BYTES_ENV,
 )
+
+_ASCII_CAP_RE = re.compile(r"\A\+?[0-9]+\Z")
+
+
+class _Unset:
+    pass
+
+
+_UNSET = _Unset()
+
 
 def configured_cap(name: str, default: int) -> int:
     """Operator override for one transport byte ceiling.
@@ -41,19 +56,42 @@ def configured_cap(name: str, default: int) -> int:
     raw = os.environ.get(name)
     if raw is None:
         return default
-    try:
-        value = int(raw)
-    except ValueError:
+    stripped = raw.strip()
+    if not stripped or not _ASCII_CAP_RE.fullmatch(stripped):
         return default
+    value = int(stripped)
     return value if value > 0 else default
 
 
 MAX_JSON_OUTPUT_BYTES = configured_cap(
-    LEGACY_MAX_JSON_OUTPUT_BYTES_ENV, DEFAULT_SETTINGS.max_stdout_bytes
+    MAX_STDOUT_BYTES_ENV,
+    configured_cap(LEGACY_MAX_JSON_OUTPUT_BYTES_ENV, DEFAULT_SETTINGS.max_stdout_bytes),
 )
-_DEFAULT_STDOUT_CAP = MAX_JSON_OUTPUT_BYTES
 _DEFAULT_STDERR_CAP = DEFAULT_SETTINGS.max_stderr_bytes
 _CLEANUP_GRACE_SECONDS = DEFAULT_SETTINGS.cleanup_grace_seconds
+
+
+def _effective_stdout_cap() -> int:
+    return configured_cap(
+        MAX_STDOUT_BYTES_ENV,
+        configured_cap(LEGACY_MAX_JSON_OUTPUT_BYTES_ENV, MAX_JSON_OUTPUT_BYTES),
+    )
+
+
+def _effective_stderr_cap() -> int:
+    return configured_cap(MAX_STDERR_BYTES_ENV, _DEFAULT_STDERR_CAP)
+
+
+def _effective_cleanup_grace() -> float:
+    raw = os.environ.get(CLEANUP_GRACE_SECONDS_ENV)
+    if raw is None or not raw.strip():
+        return _CLEANUP_GRACE_SECONDS
+    try:
+        return FFSettings.from_env(
+            {CLEANUP_GRACE_SECONDS_ENV: raw}, include_paths=False
+        ).cleanup_grace_seconds
+    except ValueError:
+        return _CLEANUP_GRACE_SECONDS
 
 # Waiting bootstrap: no user code executes before job assignment succeeds.
 # os.read avoids prefetching request bytes. Keep this parent alive and propagate
@@ -175,7 +213,7 @@ def _spawn(command, input_bytes, cwd, env, discard_stdout=False):
     except BaseException as error:
         # Bootstrap cannot create user children yet. Even assignment failures are reaped.
         proc.kill()
-        proc.wait(timeout=_CLEANUP_GRACE_SECONDS)
+        proc.wait(timeout=_effective_cleanup_grace())
         _close_pipes(proc)
         raise TransportError("could not establish owned process tree") from error
     return proc, job
@@ -370,7 +408,7 @@ def _await_lifetime(proc, job, state: _IOState, deadline: float) -> None:
 
 
 def _cleanup(proc, job, state: _IOState) -> list[tuple[str, Exception]]:
-    deadline = time.monotonic() + _CLEANUP_GRACE_SECONDS
+    deadline = time.monotonic() + _effective_cleanup_grace()
     failures = finish_owned_process(proc, job, deadline=deadline, stop=lambda: _kill_tree(job, proc))
     try:
         if job is None and not wait_owned_group_stopped(proc.pid, deadline):
@@ -422,8 +460,8 @@ def run_bounded(
     input_bytes: bytes | None = None,
     cwd: str | None = None,
     env: dict[str, str] | None = None,
-    stdout_cap_bytes: int = _DEFAULT_STDOUT_CAP,
-    stderr_cap_bytes: int | None = _DEFAULT_STDERR_CAP,
+    stdout_cap_bytes: int | _Unset = _UNSET,
+    stderr_cap_bytes: int | None | _Unset = _UNSET,
     discard_stdout: bool = False,
 ) -> dict[str, object]:
     """Bound stdin, the stdout payload, diagnostics and exit by one absolute deadline.
@@ -439,14 +477,20 @@ def run_bounded(
     nonzero exit raises ChildFailed with the retained bytes. Cleanup has one
     separate 2.5s maximum, never a renewed request.
     """
-    _validate(timeout_seconds, stdout_cap_bytes, stderr_cap_bytes, command, input_bytes)
+    resolved_stdout_cap = (
+        _effective_stdout_cap() if isinstance(stdout_cap_bytes, _Unset) else stdout_cap_bytes
+    )
+    resolved_stderr_cap = (
+        _effective_stderr_cap() if isinstance(stderr_cap_bytes, _Unset) else stderr_cap_bytes
+    )
+    _validate(timeout_seconds, resolved_stdout_cap, resolved_stderr_cap, command, input_bytes)
     deadline = time.monotonic() + timeout_seconds
     proc, job = _spawn(command, input_bytes, cwd, env, discard_stdout)
     state = _IOState()
     try:
         if time.monotonic() >= deadline:
             raise ChildTimeout("deadline expired during spawn")
-        state.start(proc, input_bytes, stdout_cap_bytes, stderr_cap_bytes)
+        state.start(proc, input_bytes, resolved_stdout_cap, resolved_stderr_cap)
         _await_lifetime(proc, job, state, deadline)
     except BaseException as primary:
         _remember_cleanup(primary, _cleanup(proc, job, state))
@@ -471,8 +515,8 @@ def run_bounded_json(
     input_bytes: bytes | None = None,
     cwd: str | None = None,
     env: dict[str, str] | None = None,
-    stdout_cap_bytes: int = _DEFAULT_STDOUT_CAP,
-    stderr_cap_bytes: int | None = _DEFAULT_STDERR_CAP,
+    stdout_cap_bytes: int | _Unset = _UNSET,
+    stderr_cap_bytes: int | None | _Unset = _UNSET,
     allow_nonzero_exit: bool = False,
 ) -> tuple[bytes, bytes, int]:
     """Success stdout is strict UTF-8; stderr stays opaque bounded diagnostics.
