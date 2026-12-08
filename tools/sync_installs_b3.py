@@ -23,8 +23,10 @@ configuration or credentials.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import shutil
@@ -420,7 +422,7 @@ def _stage_file(parent: Path) -> tuple[int, Path]:
     """
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
     for _ in range(8):
-        name = parent / (_STAGING_PREFIX + uuid.uuid4().hex[:12])
+        name = parent / (_STAGING_PREFIX + uuid.uuid4().hex[:12] + ".tmp")
         try:
             return os.open(name, flags, 0o600), name
         except FileExistsError:
@@ -445,6 +447,15 @@ def _replace_with_retry(
     """Retry atomic os.replace on transient Windows sharing locks (WinError 5/32/33)."""
     if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or max_attempts < 1:
         raise ValueError("max_attempts must be an integer >= 1")
+    if isinstance(base_delay_seconds, bool) or not isinstance(base_delay_seconds, (int, float)):
+        raise ValueError("base_delay_seconds must be a finite number >= 0")
+    try:
+        base_delay = float(base_delay_seconds)
+    except OverflowError as exc:
+        raise ValueError("base_delay_seconds must be a finite number >= 0") from exc
+    if not math.isfinite(base_delay) or base_delay < 0:
+        raise ValueError("base_delay_seconds must be a finite number >= 0")
+    max_delay = 0.25
     for attempt in range(1, max_attempts + 1):
         try:
             os.replace(source, target)
@@ -458,7 +469,16 @@ def _replace_with_retry(
                 or attempt >= max_attempts
             ):
                 raise
-            time.sleep(min(base_delay_seconds * attempt, 0.25))
+            if base_delay == 0.0:
+                delay = 0.0
+            elif base_delay >= max_delay:
+                delay = max_delay
+            else:
+                try:
+                    delay = min(base_delay * attempt, max_delay)
+                except OverflowError:
+                    delay = max_delay
+            time.sleep(delay)
 
 
 def _apply(plan: dict[str, Any]) -> dict[str, Any]:
@@ -480,6 +500,7 @@ def _apply(plan: dict[str, Any]) -> dict[str, Any]:
             continue
         for relative in planned["needs_update"]:
             temporary = None
+            descriptor: int | None = None
             try:
                 source = _safe_path(CANONICAL, relative)
                 content = source.read_bytes()
@@ -489,7 +510,9 @@ def _apply(plan: dict[str, Any]) -> dict[str, Any]:
                 target = _safe_path(root, relative)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 descriptor, temporary = _stage_file(target.parent)
-                with os.fdopen(descriptor, "wb") as stream:
+                stream = os.fdopen(descriptor, "wb")
+                descriptor = None
+                with stream:
                     stream.write(content)
                     stream.flush()
                     os.fsync(stream.fileno())
@@ -507,6 +530,9 @@ def _apply(plan: dict[str, Any]) -> dict[str, Any]:
                 if isinstance(error, TargetConflict):
                     row["conflicts"].append(relative)
             finally:
+                if descriptor is not None:
+                    with contextlib.suppress(OSError):
+                        os.close(descriptor)
                 if temporary is not None:
                     try:
                         temporary.unlink(missing_ok=True)

@@ -390,13 +390,59 @@ def test_replace_retry_exhaustion_bounds_directory_posix_and_staging_cleanup(
     monkeypatch.setattr(installer, "_is_windows", lambda: True)
     dest = tmp_path / "skills"
 
-    # 1. Invalid max_attempts rejected immediately.
+    # 1. Invalid max_attempts and base_delay_seconds rejected BEFORE any os.replace or sleep.
     src_probe = tmp_path / "probe.src"
     dst_probe = tmp_path / "probe.dst"
     src_probe.write_bytes(b"x")
+    precheck_replaces = 0
+    precheck_sleeps: list[float] = []
+
+    def unexpected_replace(source: Path, target: Path) -> None:
+        nonlocal precheck_replaces
+        precheck_replaces += 1
+
+    monkeypatch.setattr(installer.os, "replace", unexpected_replace)
+    monkeypatch.setattr(installer.time, "sleep", lambda delay: precheck_sleeps.append(delay))
     for bad_attempts in (0, -1, True, False):
         with pytest.raises(ValueError, match="max_attempts"):
             installer._replace_with_retry(src_probe, dst_probe, max_attempts=bad_attempts)
+    for bad_delay in (
+        True,
+        False,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        -0.1,
+        10**400,
+        "0.1",
+    ):
+        with pytest.raises(ValueError, match="base_delay_seconds"):
+            installer._replace_with_retry(
+                src_probe, dst_probe, base_delay_seconds=cast(Any, bad_delay)
+            )
+    assert precheck_replaces == 0
+    assert precheck_sleeps == []
+
+    # Valid boundary delays: 0.0 sleeps 0.0; huge finite 1e308 caps cleanly at 0.25 without overflow.
+    for valid_delay, expected_sleep in ((0.0, 0.0), (1e308, 0.25)):
+        bound_attempts = 0
+        bound_sleeps: list[float] = []
+
+        def lock_once(source: Path, target: Path) -> None:
+            nonlocal bound_attempts
+            bound_attempts += 1
+            if bound_attempts == 1:
+                err = PermissionError(13, "transient winerror 32")
+                setattr(err, "winerror", 32)
+                raise err
+
+        monkeypatch.setattr(installer.os, "replace", lock_once)
+        monkeypatch.setattr(installer.time, "sleep", lambda d, _s=bound_sleeps: _s.append(d))
+        installer._replace_with_retry(
+            src_probe, dst_probe, max_attempts=2, base_delay_seconds=valid_delay
+        )
+        assert bound_attempts == 2
+        assert bound_sleeps == [expected_sleep]
 
     # 2. Retry exhaustion on persistent WinError 32 cleans up staging file.
     attempts = 0
@@ -489,6 +535,38 @@ def test_replace_retry_exhaustion_bounds_directory_posix_and_staging_cleanup(
     assert mid_write_fail["status"] == "failed"
     assert target_skill.read_bytes() == b"existing-untouched-content\n"
     assert not list((dest / installer.SKILL).rglob(".ff-install-*"))
+
+    # 7. _stage_file uses .tmp suffix and fdopen failure closes raw fd + removes temp file.
+    monkeypatch.undo()
+    monkeypatch.setattr(installer, "CANONICAL", canonical)
+    seen_staged: list[Path] = []
+    closed_fds: list[int] = []
+    real_stage = installer._stage_file
+    real_close = installer.os.close
+
+    def tracking_stage(parent: Path) -> tuple[int, Path]:
+        fd, temp_path = real_stage(parent)
+        seen_staged.append(temp_path)
+        return fd, temp_path
+
+    def tracking_close(fd: int) -> None:
+        closed_fds.append(fd)
+        real_close(fd)
+
+    def fail_fdopen(fd: int, mode: str) -> Any:
+        raise OSError("fdopen failed before taking ownership")
+
+    monkeypatch.setattr(installer, "_stage_file", tracking_stage)
+    monkeypatch.setattr(installer.os, "fdopen", fail_fdopen)
+    monkeypatch.setattr(installer.os, "close", tracking_close)
+    fdopen_fail = installer.sync(dest, files=["SKILL.md"])
+    assert fdopen_fail["status"] == "failed"
+    assert len(seen_staged) == 1
+    assert seen_staged[0].name.startswith(".ff-install-")
+    assert seen_staged[0].name.endswith(".tmp")
+    assert len(closed_fds) == 1
+    assert not seen_staged[0].exists()
+    assert target_skill.read_bytes() == b"existing-untouched-content\n"
 
 
 # ---------------------------------------------------------------------------
@@ -592,6 +670,9 @@ def test_ff_settings_defaults_validation_and_from_env(tmp_path: Path) -> None:
     ):
         with pytest.raises(ValueError):
             FFSettings.from_env(bad_env)
+
+    with pytest.raises(ValueError, match="FF_MAX_STDOUT_BYTES must be a positive integer"):
+        FFSettings.from_env({"FF_MAX_STDOUT_BYTES": "9" * 5000})
 
     with pytest.raises(ValueError):
         env_company_wiki_root({"FF_COMPANY_WIKI_ROOT": 123})
@@ -807,6 +888,29 @@ def test_ff_settings_env_vars_honored_dynamically_end_to_end(
     assert ff_process_transport._effective_stderr_cap() == 2048
     monkeypatch.setenv("FF_CLEANUP_GRACE_SECONDS", "1.25")
     assert ff_process_transport._effective_cleanup_grace() == pytest.approx(1.25)
+
+    # >4300-digit ASCII env cap falls back cleanly without crashing configured_cap or module import.
+    monkeypatch.setenv("FF_MAX_STDOUT_BYTES", "9" * 5000)
+    assert ff_process_transport.configured_cap("FF_MAX_STDOUT_BYTES", 4096) == 4096
+    import_env = dict(os.environ)
+    import_env["FF_MAX_STDOUT_BYTES"] = "9" * 5000
+    import_env["PYTHONPATH"] = str(REPO / "scripts")
+    import_env["PYTHONDONTWRITEBYTECODE"] = "1"
+    probe_import = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            "-c",
+            "import ff_process_transport; print(ff_process_transport.MAX_JSON_OUTPUT_BYTES)",
+        ],
+        env=import_env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert probe_import.returncode == 0, probe_import.stderr
+    assert int(probe_import.stdout.strip()) == 8192
 
     # Real run_bounded enforces dynamic FF_MAX_STDOUT_BYTES and FF_MAX_STDERR_BYTES.
     monkeypatch.setenv("FF_MAX_STDOUT_BYTES", "16")

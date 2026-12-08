@@ -86,7 +86,11 @@ def _parse_int_env(
             continue
         if not _ASCII_POS_INT_RE.fullmatch(stripped):
             raise ValueError(f"{key} must be a positive integer")
-        return _require_positive_int(key, int(stripped))
+        try:
+            parsed = int(stripped)
+        except ValueError as exc:
+            raise ValueError(f"{key} must be a positive integer") from exc
+        return _require_positive_int(key, parsed)
     return default
 
 

@@ -59,7 +59,10 @@ def configured_cap(name: str, default: int) -> int:
     stripped = raw.strip()
     if not stripped or not _ASCII_CAP_RE.fullmatch(stripped):
         return default
-    value = int(stripped)
+    try:
+        value = int(stripped)
+    except ValueError:
+        return default
     return value if value > 0 else default
 
 
