@@ -298,8 +298,8 @@ def test_e2e_reuse_does_not_call_busy_catalog_write_operations(tmp_path):
 
 
 @pytest.mark.parametrize(("state", "extra"), [
-    ("paused", None), ("paused", ["--no-pause-worker"]), ("enabled", None),
-], ids=["paused", "legacy-flag", "enabled"])
+    ("paused", None), ("enabled", None),
+], ids=["paused", "enabled"])
 def test_e2e_legacy_worker_state_does_not_gate_bounded_request(tmp_path, state, extra):
     wiki = IsolatedWiki(tmp_path)
     wiki.set_worker_state(state)

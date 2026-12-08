@@ -192,7 +192,7 @@ def launch_ff_run(ctx: Context, *, case_id: str, run_label: str, request: dict[s
                 cmd, stdin=subprocess.PIPE if windows else stdin_file,
                 stdout=out_file, stderr=err_file, env=env, cwd=str(ctx.scratch),
                 start_new_session=not windows,
-                creationflags=subprocess.CREATE_NO_WINDOW if windows else 0,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if windows else 0,
             )
             if windows:
                 launch_stage = "process_ownership"
@@ -379,7 +379,10 @@ def import_receipt_digest(path: Path) -> str | None:
         result = json.loads(path.read_bytes())
         if not isinstance(result, dict) or result.get("status") != "fetched":
             return None
-        digest = hashlib.sha256(base64.b64decode(result.get("provider_payload_base64"), validate=True)).hexdigest()
+        encoded = result.get("provider_payload_base64")
+        if not isinstance(encoded, (str, bytes)):
+            return None
+        digest = hashlib.sha256(base64.b64decode(encoded, validate=True)).hexdigest()
     except (OSError, TypeError, ValueError):
         return None
     return digest if digest == result.get("provider_payload_sha256") else None

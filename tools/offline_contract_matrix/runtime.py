@@ -12,6 +12,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
@@ -114,8 +115,8 @@ class OwnedAttempt:
             raise ValueError("scratch and retained output parents must differ")
         owned_existed, out_existed = owned_parent.exists(), out_parent.exists()
         before_owned, before_out = _children_metadata(owned_parent), _children_metadata(out_parent)
-        created_owned_dirs = []
-        created_out_dirs = []
+        created_owned_dirs: list[Path] = []
+        created_out_dirs: list[Path] = []
         def mkdir_chain(parent, record):
             missing = []
             while not parent.exists():
@@ -250,7 +251,10 @@ def _short_path(path: Path) -> Path:
     try:
         import ctypes
         from ctypes import wintypes
-        fn = ctypes.windll.kernel32.GetShortPathNameW
+        windll = getattr(ctypes, "windll", None)
+        if windll is None:
+            return path
+        fn = windll.kernel32.GetShortPathNameW
         fn.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
         fn.restype = wintypes.DWORD
         buf = ctypes.create_unicode_buffer(1024)
@@ -311,7 +315,10 @@ def run_process(command: list[str], *, env: dict[str, str], cwd: Path,
         # CompletedProcess contract, including un-decoded stdout/stderr bytes.
         return subprocess.CompletedProcess(command, exc.returncode, exc.stdout, exc.stderr)
     return subprocess.CompletedProcess(
-        command, result["returncode"], result["stdout"], result["stderr"],
+        command,
+        cast(int, result["returncode"]),
+        cast(bytes, result["stdout"]),
+        cast(bytes, result["stderr"]),
     )
 
 

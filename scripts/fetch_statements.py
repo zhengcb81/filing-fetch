@@ -25,6 +25,7 @@ from ff_statement_feedback import begin_statement_run, publish_statement_respons
 from ff_errors import FilingFetchError
 
 from ff_statement_usecase import STATEMENTS_RESPONSE_SCHEMA_VERSION
+from filing_fetch.domain.settings import DEFAULT_SETTINGS
 
 
 @observed_cli("fetch-statements")
@@ -45,8 +46,8 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         help="read JSON request from file instead of stdin",
     )
     parser.add_argument(
-        "--timeout-seconds", type=float, default=300.0,
-        help="overall deadline for the entire request (default: 300)",
+        "--timeout-seconds", type=float, default=DEFAULT_SETTINGS.statements_timeout_seconds,
+        help=f"overall deadline for the entire request (default: {int(DEFAULT_SETTINGS.statements_timeout_seconds)})",
     )
     parser.add_argument("--pretty", action="store_true", help="indent the output")
     parser.add_argument("--jobs-dir", type=Path, default=DEFAULT_JOBS_DIR,

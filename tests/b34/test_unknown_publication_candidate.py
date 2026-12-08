@@ -35,7 +35,7 @@ def test_unknown_publication_reaches_later_verified_open_without_claiming_ready(
     ])) as transport, patch.object(Path, "read_bytes", side_effect=AssertionError("opened bytes")):
         result = fetch_filing.resolve_filing(
             request=request, company_wiki_root=_wiki(tmp_path),
-            source_ref_v2=True, stats=stats, pause_worker=False,
+            source_ref_v2=True, stats=stats,
         )
     assert len(transport.call_args_list) == stats["calls"] == 2
     assert stats["downloads"] == 0

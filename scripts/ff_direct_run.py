@@ -52,9 +52,13 @@ class Surface:
         return self.schema if fingerprint == self.schema else "sha256-" + fingerprint
 
 
-STATEMENTS = Surface("ff-statement-run/1/", "statements", "execution-outcome", (
-    "fetch_statements.py", "ff_financial_statements.py", "ff_statement_usecase.py", "ff_statement_feedback.py",
-))
+STATEMENTS = Surface(
+    "ff-statement-run/1/",
+    "statements",
+    "execution-outcome",
+    ("fetch_statements.py", "ff_financial_statements.py", "ff_statement_usecase.py", "ff_statement_feedback.py"),
+    packages=("filing_fetch",),
+)
 SHORT = Surface(
     "ff-short/1/", "short-filing", "request-outcome",
     (

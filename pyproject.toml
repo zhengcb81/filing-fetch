@@ -128,11 +128,19 @@ skip_covered = false
 fail_under = 90
 
 [tool.mypy]
-# Type checking models the portable source surface; both CI hosts execute runtime tests.
-# The whole installed source tree is checked, so every published console script
-# (and every flat `scripts/*.py` module it imports) is covered, not just the
-# filing_fetch package.
+# Type checking models the portable source and tools surface; both CI hosts execute runtime tests.
+# The whole installed source tree and repository tools (excluding the frozen vendored gate spec)
+# are checked so every published console script and repository tool is covered.
 platform = "linux"
-mypy_path = "scripts"
-files = ["scripts"]
+mypy_path = ["scripts", "tools/offline_contract_matrix"]
+explicit_package_bases = true
+files = ["scripts", "tools"]
+exclude = ["^tools[/\\\\]anti_trick_gate_spec[/\\\\]"]
 warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+# tools/cli_bootstrap.py is type-checked as tools.cli_bootstrap; direct-script
+# invocations also try the sibling name `cli_bootstrap` before falling back to
+# `tools.cli_bootstrap`.
+module = "cli_bootstrap"
+ignore_missing_imports = true

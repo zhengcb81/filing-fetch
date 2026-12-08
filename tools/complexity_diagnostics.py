@@ -15,6 +15,7 @@ import argparse
 import ast
 import json
 from pathlib import Path
+from typing import Any
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 HISTORICAL_REFERENCES = {"fetch_filing.py": 34, "filing_contracts.py": 39}
@@ -50,7 +51,7 @@ def measure(inputs: list[Path]) -> dict:
             try:
                 score = max_function_score(path.read_text(encoding="utf-8"))
             except (OSError, UnicodeError, SyntaxError) as exc:
-                error = {"path": str(path), "error": type(exc).__name__}
+                error: dict[str, Any] = {"path": str(path), "error": type(exc).__name__}
                 if isinstance(exc, SyntaxError):
                     error.update(line=exc.lineno, offset=exc.offset)
                 errors.append(error)

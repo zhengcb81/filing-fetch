@@ -55,10 +55,11 @@ class Outcome:
 
 def filing_reused(first: Mapping[str, Any], second: Mapping[str, Any], kind: str) -> bool:
     ref1, ref2 = source_ref(first.get("source_ref")), source_ref(second.get("source_ref"))
+    first_downloads = count(first.get("download_events"))
     return bool(ref1 and ref1 == ref2 and first.get("document_kind") == kind
         and second.get("document_kind") == kind
         and first.get("resolution_outcome") in {"downloaded_new", "reused_after_discovery"}
         and second.get("resolution_outcome") == "reused_existing"
-        and count(first.get("download_events")) is not None
-        and count(first.get("download_events")) >= 1
+        and first_downloads is not None
+        and first_downloads >= 1
         and count(second.get("download_events")) == 0)

@@ -22,9 +22,13 @@ from ff_company_wiki_connection import (
     acquisition_arguments,
     command_for,
 )
-from ff_configuration import load_connection_root, validate_company_wiki_root as validate_company_wiki_root
+from ff_configuration import (
+    load_connection_root,
+    load_env_company_wiki_root,
+    validate_company_wiki_root as validate_company_wiki_root,
+)
 from filing_fetch import clock
-from ff_owner_paths import config_owner_base, configured_wiki_path
+from ff_owner_paths import OWNER_ROOT, config_owner_base, configured_wiki_path
 from filing_fetch.adapters import transport
 from filing_fetch.adapters.legacy_resolution import handle_from_resolution
 from filing_fetch.usecases.catalog_port import CatalogPort as CatalogPort
@@ -36,6 +40,10 @@ def load_company_wiki_root(*, config_path: Path | None = None) -> WikiEndpoint:
     """Load the persistent connection using the shared bounded config parser."""
     if config_path is not None and not isinstance(config_path, Path):
         raise TypeError("config_path must be pathlib.Path or None")
+    if config_path is None:
+        override = load_env_company_wiki_root(skill_root=OWNER_ROOT)
+        if override is not None:
+            return override
     selected = configured_wiki_path(config_path)
     return load_connection_root(selected, skill_root=config_owner_base(selected))
 

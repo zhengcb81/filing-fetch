@@ -11,12 +11,14 @@ from __future__ import annotations
 import argparse
 import ast
 import importlib
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PY_DIRS = ("scripts", "tests", "tools", "e2e")
+REVENUE_ROOT_ENV = "FF_REVENUE_FORECAST_ROOT"
 
 
 def _ci_tests():
@@ -128,25 +130,42 @@ def _no_bom_check() -> int:
     return 0
 
 
-def _config_doctor_gate() -> int:
+def _resolve_revenue_root(explicit: Path | None = None) -> tuple[Path | None, str | None]:
+    """Resolve an explicit revenue-forecast root from CLI or env, never sibling guessing."""
+    if explicit is not None:
+        return explicit.expanduser(), "--revenue-root"
+    configured = os.environ.get(REVENUE_ROOT_ENV)
+    if configured is not None and configured.strip():
+        return Path(configured.strip()).expanduser(), REVENUE_ROOT_ENV
+    return None, None
+
+
+def _config_doctor_gate(revenue_root: Path | None = None) -> int:
     """CI FC-1202.  CI materializes ${USER_PROFILE}/Projects/filing-fetch and
-    requires revenue's config; locally the sibling revenue checkout stands in
-    for it.  A missing sibling is reported loudly instead of pretending the
-    check ran."""
-    sibling = PROJECT_ROOT.parent / "revenue-forecast"
-    if not sibling.is_dir():
+    requires revenue's config; locally pass ``--revenue-root`` or set
+    ``FF_REVENUE_FORECAST_ROOT`` instead of guessing a sibling checkout.
+    Unconfigured local runs skip loudly; an explicit missing path fails."""
+    target, source = _resolve_revenue_root(revenue_root)
+    if target is None:
         print("\n=== config doctor (FC-1202) ===")
         print(
-            f"SKIP: no revenue sibling at {sibling} — cannot mirror CI's "
-            f"three-repo check locally (CI clones the manifest pin)."
+            f"SKIP: {REVENUE_ROOT_ENV} / --revenue-root not configured — cannot "
+            f"mirror CI's three-repo check locally (CI clones the manifest pin)."
         )
         return 0
+    if not target.is_dir():
+        print("\n=== config doctor (FC-1202) ===")
+        print(
+            f"FAILED: configured revenue root from {source} does not exist or "
+            f"is not a directory: {target}"
+        )
+        return 1
     return _run(
         [
             sys.executable,
             str(PROJECT_ROOT / "tools" / "config_doctor.py"),
             "--revenue-root",
-            str(sibling),
+            str(target),
             "--require-revenue-config",
         ],
         "config doctor (FC-1202 three-repo contract)",
@@ -157,10 +176,10 @@ def _install_check() -> int:
     """Report install drift READ-ONLY (FF-S3).
 
     Installing touches the shared ``~/.agents`` / ``~/.claude`` /
-    ``~/.codex`` skill roots, so it is an explicit action performed by the
-    owner - never a side effect of pushing.  This step surfaces the drift and
-    returns success regardless, so the gate can neither write global state nor
-    block a push on it.
+    ``~/.codex`` / ``~/.gemini/config/skills`` skill roots, so it is an
+    explicit action performed by the owner - never a side effect of pushing.
+    This step surfaces the drift and returns success regardless, so the gate
+    can neither write global state nor block a push on it.
     """
     tool = PROJECT_ROOT / "tools" / "sync_installs_b3.py"
     rc = _run(
@@ -184,6 +203,12 @@ def main(argv: list[str] | None = None) -> int:
                           help="run the full discovered offline CI behavior suite")
     parser.add_argument("--skip-mypy", action="store_true")
     parser.add_argument("--skip-install-sync", action="store_true")
+    parser.add_argument(
+        "--revenue-root",
+        type=Path,
+        default=None,
+        help=f"explicit revenue-forecast checkout for FC-1202 doctor (or set {REVENUE_ROOT_ENV})",
+    )
     args = parser.parse_args(argv)
     _safe_console()
     if args.push_checks:
@@ -232,8 +257,9 @@ def main(argv: list[str] | None = None) -> int:
                     "mypy",
                     "--warn-unused-ignores",
                     "scripts",
+                    "tools",
                 ],
-                "mypy whole installed source tree (scripts/)",
+                "mypy whole installed source and tools tree (scripts/, tools/)",
             )
         )
     for cmd, label in gates:
@@ -262,7 +288,11 @@ def main(argv: list[str] | None = None) -> int:
     if rc != 0:
         return rc
 
-    rc = _config_doctor_gate()
+    rc = (
+        _config_doctor_gate()
+        if args.revenue_root is None
+        else _config_doctor_gate(args.revenue_root)
+    )
     if rc != 0:
         return rc
 

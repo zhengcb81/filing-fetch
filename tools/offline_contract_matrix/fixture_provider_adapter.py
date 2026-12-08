@@ -25,6 +25,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 # Reuse the valid-original builders from the sibling fixture_builder.
 from fixture_builder import (  # noqa: E402
@@ -172,7 +173,7 @@ def _fetch(argv: list[str], payload: dict) -> dict:
 
 def main(argv: list[str]) -> int:
     action = argv[0] if argv else ""
-    payload = {}
+    payload: dict[str, Any] = {}
     if action == "discover":
         payload = {}
         try:

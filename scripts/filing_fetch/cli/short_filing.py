@@ -34,6 +34,7 @@ from filing_fetch.domain.filing_protocol import (
     FILING_RESPONSE_SCHEMA_VERSION,
     FILING_V2_REQUEST_SCHEMA_VERSION,
 )
+from filing_fetch.domain.settings import DEFAULT_SETTINGS
 from filing_fetch.usecases.resolve import prepare_filing_execution
 
 _LOGGER = logging.getLogger("filing_fetch.cli.short_filing")
@@ -67,29 +68,8 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
     parser.add_argument(
         "--timeout-seconds",
         type=float,
-        default=900.0,
-        help="overall deadline for the entire request (default: 900)",
-    )
-    parser.add_argument(
-        "--no-pause-worker",
-        action="store_true",
-        help=(
-            "accepted for compatibility; inert since the company-wiki worker "
-            "pause-around was retired upstream (no worker-status probe, no "
-            "pause files, no resume)"
-        ),
-    )
-    parser.add_argument(
-        "--worker-graceful-timeout-seconds",
-        type=float,
-        default=5.0,
-        help="accepted for compatibility; inert (see --no-pause-worker)",
-    )
-    parser.add_argument(
-        "--worker-resume-wait-seconds",
-        type=float,
-        default=5.0,
-        help="accepted for compatibility; inert (see --no-pause-worker)",
+        default=DEFAULT_SETTINGS.filing_timeout_seconds,
+        help=f"overall deadline for the entire request (default: {int(DEFAULT_SETTINGS.filing_timeout_seconds)})",
     )
     parser.add_argument(
         "--debug",

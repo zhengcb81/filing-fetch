@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from argparse import ArgumentTypeError
 from hashlib import sha256
+from typing import Any
 
 import pytest
 
@@ -33,7 +34,8 @@ def pytest_collection_modifyitems(config, items) -> None:
     if config.getoption("collectonly"):
         raise pytest.UsageError("the canonical FF inventory cannot be sharded")
     index, count = shard
-    included, excluded = [], []
+    included: list[Any] = []
+    excluded: list[Any] = []
     for item in items:
         bucket = included if shard_for(item.nodeid, count) == index else excluded
         bucket.append(item)

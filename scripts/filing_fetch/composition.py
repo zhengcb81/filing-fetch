@@ -12,6 +12,7 @@ from transcript_tool_transport import EarningsTranscriptsTransport
 from filing_fetch.host import DEFAULT_COMPANY_WIKI_CONFIG
 from filing_fetch.adapters import catalog
 from filing_fetch.adapters.catalog import WikiCatalogAdapter
+from filing_fetch.domain.settings import DEFAULT_SETTINGS, FFSettings
 from filing_fetch.domain.stats import normalize_stats
 from filing_fetch.usecases.complete import complete_with_transcript
 from filing_fetch.usecases.resolve import (
@@ -60,20 +61,14 @@ def resolve_filing(
     company_wiki_root: WikiEndpoint | None = None,
     config_path: Path | None = None,
     allow_download: bool | None = None,
-    timeout_seconds: float = 900.0,
-    # P5-FF compat no-ops: the old worker pause-around orchestration was
-    # retired upstream; these kwargs stay accepted because revenue-forecast
-    # reps and older callers still pass them. They no longer probe, pause,
-    # resume, or write any pause state.
-    pause_worker: bool = True,
-    worker_graceful_timeout_seconds: float = 5.0,
-    worker_resume_wait_seconds: float = 5.0,
+    timeout_seconds: float | None = None,
     stats: dict[str, int] | None = None,
     source_ref_v2: bool = False,
     deadline: float | None = None,
     request_context: RequestContext | None = None,
     context_out: dict[str, RequestContext] | None = None,
     catalog_only: bool = False,
+    settings: FFSettings = DEFAULT_SETTINGS,
 ) -> dict[str, Any]:
     """Identify an optional company query, then resolve or explicitly ensure a filing.
 
@@ -90,11 +85,6 @@ def resolve_filing(
     The deadline every subprocess shares is :func:`filing_operation_deadline`, the
     smallest of the remaining global deadline, the configured
     ``timeout_seconds`` and the request's own ``acquisition_limits``.
-
-    ``pause_worker`` / ``worker_graceful_timeout_seconds`` /
-    ``worker_resume_wait_seconds`` are accepted as inert compatibility
-    arguments since the CWP worker route was retired; they no longer spawn
-    worker-status/pause/resume subprocesses nor write pause files.
 
     ``stats`` (optional, mutated in place): ZR-205 reconciliation counters.
     ``stats["calls"]`` counts every real company-wiki subprocess invocation
@@ -118,12 +108,19 @@ def resolve_filing(
         raise ValueError("company_wiki_root cannot be combined with config_path")
     if request_context is not None and (company_wiki_root is not None or config_path is not None):
         raise ValueError("request_context cannot be combined with company_wiki_root/config_path")
+    effective_wiki_root: WikiEndpoint | None = company_wiki_root
+    if effective_wiki_root is None and config_path is None and request_context is None:
+        effective_wiki_root = settings.company_wiki_root
+    effective_timeout = (
+        settings.filing_timeout_seconds if timeout_seconds is None else timeout_seconds
+    )
     execution = prepare_filing_execution(
-        request, allow_download=allow_download, timeout_seconds=timeout_seconds,
+        request, allow_download=allow_download, timeout_seconds=effective_timeout,
         source_ref_v2=source_ref_v2, deadline=deadline, catalog_only=catalog_only,
+        settings=settings,
     )
     return resolve_prepared_filing(
-        request=request, execution=execution, stats=stats, company_wiki_root=company_wiki_root,
+        request=request, execution=execution, stats=stats, company_wiki_root=effective_wiki_root,
         config_path=config_path, request_context=request_context, context_out=context_out,
     )
 

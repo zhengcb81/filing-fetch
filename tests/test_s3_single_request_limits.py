@@ -135,7 +135,6 @@ def _run_cli(
         sys.executable,
         str(SKILL_ROOT / "scripts" / "fetch_filing.py"),
         "--config", str(config),
-        "--no-pause-worker",
         "--timeout-seconds", str(global_timeout),
     ]
     if extra_args:
@@ -165,7 +164,6 @@ def _run_library(
     for name, value in overrides.items():
         monkeypatch.setenv(name, value)
     kwargs.setdefault("source_ref_v2", True)
-    kwargs.setdefault("pause_worker", False)
     return fetch_filing.resolve_filing(
         request=request, company_wiki_root=WikiConnection(wiki_root, {
             "catalog": (sys.executable, overrides["S3_FAKE_TOOL"]),
@@ -284,7 +282,6 @@ def test_conflicting_explicit_allow_download_is_a_named_request_error(
             company_wiki_root=_wiki_root(tmp_path),
             allow_download=False,
             source_ref_v2=True,
-            pause_worker=False,
         )
     assert error.value.code == "request_error"
 

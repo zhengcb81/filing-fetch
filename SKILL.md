@@ -128,9 +128,6 @@ request's `filing_intent` is the intent.
 - `--timeout-seconds` — overall deadline for the request (default 900).
 - `--source-ref-v2` — return a pathless source reference for a later
   company-wiki read (implied by schema `2.0`).
-- `--no-pause-worker` — accepted for compatibility; inert (the worker
-  pause-around was retired). `--worker-graceful-timeout-seconds` and
-  `--worker-resume-wait-seconds` are inert as well.
 - `--debug` — include the per-candidate exclusion trace in a `not_found`.
 
 ```bash
@@ -422,7 +419,9 @@ all installed copies to match before code can be pushed.
   zero `worker-status`/`worker-pause`/`worker-resume` calls. company-wiki
   retired those routes (`73de6be`) and its `ensure --allow-download` never
   consults worker state. A paused background worker neither blocks nor fails
-  a download, with or without `--no-pause-worker`.
+  a download. The legacy `--no-pause-worker`, `--worker-graceful-timeout-seconds`,
+  and `--worker-resume-wait-seconds` CLI flags and corresponding Python kwargs
+  have been removed and are rejected as unknown arguments.
 - `worker_paused` can still surface as an upstream-reported taxonomy code from
   an older company-wiki; it is passed through honestly (retryable) and never
   auto-retried.

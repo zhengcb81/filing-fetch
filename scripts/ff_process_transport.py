@@ -26,6 +26,10 @@ from ff_process_tree import (
     wait_owned_group_stopped,
     pid_is_alive as pid_is_alive,
 )
+from filing_fetch.domain.settings import (
+    DEFAULT_SETTINGS,
+    LEGACY_MAX_JSON_OUTPUT_BYTES_ENV,
+)
 
 def configured_cap(name: str, default: int) -> int:
     """Operator override for one transport byte ceiling.
@@ -44,10 +48,12 @@ def configured_cap(name: str, default: int) -> int:
     return value if value > 0 else default
 
 
-MAX_JSON_OUTPUT_BYTES = configured_cap("FF_MAX_JSON_OUTPUT_BYTES", 32 * 1024 * 1024)
+MAX_JSON_OUTPUT_BYTES = configured_cap(
+    LEGACY_MAX_JSON_OUTPUT_BYTES_ENV, DEFAULT_SETTINGS.max_stdout_bytes
+)
 _DEFAULT_STDOUT_CAP = MAX_JSON_OUTPUT_BYTES
-_DEFAULT_STDERR_CAP = 64 * 1024
-_CLEANUP_GRACE_SECONDS = 2.5
+_DEFAULT_STDERR_CAP = DEFAULT_SETTINGS.max_stderr_bytes
+_CLEANUP_GRACE_SECONDS = DEFAULT_SETTINGS.cleanup_grace_seconds
 
 # Waiting bootstrap: no user code executes before job assignment succeeds.
 # os.read avoids prefetching request bytes. Keep this parent alive and propagate

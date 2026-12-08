@@ -561,7 +561,7 @@ def test_latest_as_of_uses_pathless_provider_ensure_without_download(tmp_path: P
     ):
         handle = fetch_filing.resolve_filing(
             request=_latest_request(), company_wiki_root=_wiki(tmp_path),
-            source_ref_v2=True, stats=stats, pause_worker=False,
+            source_ref_v2=True, stats=stats,
         )
     commands = [call.args[0] for call in run.call_args_list]
     assert len(commands) == stats["calls"] == 2
@@ -601,7 +601,7 @@ def test_latest_as_of_pathless_provider_gap_stays_structured_without_download(
     ) as run:
         result = fetch_filing.resolve_filing(
             request=_latest_request(), company_wiki_root=_wiki(tmp_path),
-            source_ref_v2=True, pause_worker=False,
+            source_ref_v2=True,
         )
     ensure_command = run.call_args_list[1].args[0]
     assert "ensure" in ensure_command
@@ -622,7 +622,7 @@ def test_v2_explicit_bounded_intent_reaches_cwp_ensure(
     ) as run:
         result = fetch_filing.resolve_filing(
             request=_v2_request(), company_wiki_root=_wiki(tmp_path),
-            allow_download=True, source_ref_v2=True, pause_worker=False,
+            allow_download=True, source_ref_v2=True,
         )
     command = run.call_args_list[1].args[0]
     assert "ensure" in command
@@ -643,7 +643,7 @@ def test_archived_grant_cannot_block_local_reuse(tmp_path, version, archived):
     with patch("filing_fetch.adapters.transport._run_bounded_json",
                side_effect=bounded_side_effect([_completed(_identity()), _completed(_query())])) as run:
         result = fetch_filing.resolve_filing(request=request, company_wiki_root=_wiki(tmp_path),
-                                             source_ref_v2=True, pause_worker=False)
+                                             source_ref_v2=True)
     assert result["source_ref"] == _ref() and result["download_events"] == 0
     assert len(run.call_args_list) == 2
     query = json.loads(run.call_args_list[1].kwargs["input_bytes"])
@@ -658,7 +658,7 @@ def test_modern_acquisition_only_uses_current_intent_and_its_actual_limits(tmp_p
     with patch("filing_fetch.adapters.transport._run_bounded_json",
                side_effect=bounded_side_effect([_completed(_identity()), _completed(_operation_v2())])) as run:
         result = fetch_filing.resolve_filing(request=request, company_wiki_root=_wiki(tmp_path),
-                                             source_ref_v2=True, pause_worker=False)
+                                             source_ref_v2=True)
     command = run.call_args_list[1].args[0]
     assert result["source_ref"] == _ref()
     assert command[command.index("--max-download-bytes")+1] == "5000000"

@@ -18,6 +18,7 @@ from ff_job_contracts import (
     job_spend_intent,
 )
 from ff_operation_usage import original_operation_usage
+from filing_fetch.domain.settings import DEFAULT_SETTINGS, FFSettings
 from .job_state import (
     JobDiagnostics, JobExecutor, JobState, NO_PROVIDER, RunCoordinates,
     commit_transition, empty_spend_evidence, record_event, timestamp_after,
@@ -34,6 +35,7 @@ def run_job(
     engine: JobExecutor,
     diagnostics: JobDiagnostics,
     timeout_seconds: float,
+    settings: FFSettings = DEFAULT_SETTINGS,
 ) -> tuple[dict, bool]:
     """Execute one queued job. Returns (record, executed).
 
@@ -41,7 +43,7 @@ def run_job(
     already terminal and the durable record is returned untouched. The lock
     is held for the whole engine call so concurrent runs serialize.
     """
-    lock = store.acquire_lock(owner_job_id, timeout_seconds=10.0)
+    lock = store.acquire_lock(owner_job_id, timeout_seconds=settings.job_run_lock_timeout_seconds)
     try:
         record = store.load(owner_job_id)
         if record is None:

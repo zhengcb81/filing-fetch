@@ -7,6 +7,7 @@ from sys import float_info
 from typing import Any, Protocol
 
 from ff_errors import FilingFetchError
+from filing_fetch.domain.settings import DEFAULT_SETTINGS
 
 
 STATEMENTS_REQUEST_SCHEMA_VERSION = "financial-statements-request/1"
@@ -19,7 +20,7 @@ KNOWLEDGE_MODES = ("current_snapshot", "point_in_time")
 RESPONSE_STATUSES = ("complete", "partial", "not_found", "unavailable")
 ERROR_STATUSES = ("request_error", "config_error", "fatal")
 
-DEFAULT_TIMEOUT_SECONDS = 300.0
+DEFAULT_TIMEOUT_SECONDS = DEFAULT_SETTINGS.statements_timeout_seconds
 
 
 class StatementsPort(Protocol):

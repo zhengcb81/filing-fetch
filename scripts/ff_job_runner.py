@@ -10,6 +10,7 @@ from ff_job_observation import JobObservations
 from ff_job_store import JobStore
 from ff_runtime_feedback import ATTEMPT_ENV, FEEDBACK_SOURCE_FILES, RUN_ENV, implementation_version
 from ff_runtime_log import safe_identity
+from filing_fetch.domain.settings import DEFAULT_SETTINGS, FFSettings
 from filing_fetch.usecases import job_actions, job_execution
 from filing_fetch.usecases.job_state import RunCoordinates
 
@@ -33,9 +34,17 @@ _RUNNER_VERSION = implementation_version(
 
 
 def run_job(
-    store: JobStore, owner_job_id: str, *, config_path: Path | None, timeout_seconds: float,
+    store: JobStore,
+    owner_job_id: str,
+    *,
+    config_path: Path | None,
+    timeout_seconds: float | None = None,
+    settings: FFSettings = DEFAULT_SETTINGS,
 ) -> tuple[dict, bool]:
     """Keep all durable state on the selected owner's existing store."""
+    effective_timeout = (
+        settings.filing_timeout_seconds if timeout_seconds is None else timeout_seconds
+    )
     run_id, attempt_id = os.environ.get(RUN_ENV), os.environ.get(ATTEMPT_ENV)
     coordinates = RunCoordinates(
         owner_pid=os.getpid(), code_version=_RUNNER_VERSION,
@@ -44,7 +53,8 @@ def run_job(
     )
     return job_execution.run_job(
         store, owner_job_id, engine=ff_job_engines.ConfiguredJobExecutor(config_path),
-        diagnostics=JobObservations(store), coordinates=coordinates, timeout_seconds=timeout_seconds,
+        diagnostics=JobObservations(store), coordinates=coordinates,
+        timeout_seconds=effective_timeout, settings=settings,
     )
 
 
@@ -55,13 +65,18 @@ def act(
     action: str,
     idempotency_key: str,
     config_path: Path | None = None,
-    timeout_seconds: float = 300.0,
+    timeout_seconds: float | None = None,
     expected_attempt: int | None = None,
+    settings: FFSettings = DEFAULT_SETTINGS,
 ) -> tuple[dict, bool]:
+    effective_timeout = (
+        settings.job_action_timeout_seconds if timeout_seconds is None else timeout_seconds
+    )
     return job_actions.act(
         store, owner_job_id, action=action, idempotency_key=idempotency_key,
-        sources=ff_job_engines.OwnerRecoverySources(config_path, timeout_seconds),
+        sources=ff_job_engines.OwnerRecoverySources(config_path, effective_timeout),
         diagnostics=JobObservations(store), expected_attempt=expected_attempt,
+        settings=settings,
     )
 
 
@@ -71,13 +86,18 @@ def reconcile(
     *,
     idempotency_key: str,
     config_path: Path | None,
-    timeout_seconds: float,
+    timeout_seconds: float | None = None,
     expected_attempt: int | None = None,
+    settings: FFSettings = DEFAULT_SETTINGS,
 ) -> tuple[dict, bool]:
+    effective_timeout = (
+        settings.job_action_timeout_seconds if timeout_seconds is None else timeout_seconds
+    )
     return job_actions.reconcile(
         store, owner_job_id, idempotency_key=idempotency_key,
-        sources=ff_job_engines.OwnerRecoverySources(config_path, timeout_seconds),
+        sources=ff_job_engines.OwnerRecoverySources(config_path, effective_timeout),
         diagnostics=JobObservations(store), expected_attempt=expected_attempt,
+        settings=settings,
     )
 
 
