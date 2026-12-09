@@ -161,9 +161,12 @@ def test_d1_download_records_immutable_sha256_and_replay_adds_zero_downloads(
         second_process = run_fetch_filing(
             wiki,
             v2_request(
-                company_query=ENTITY, market=MARKET, fiscal_year=2025,
-                intent="reuse_only",
+                company_query=ENTITY,
+                market=MARKET,
+                fiscal_year=2025,
+                intent="fetch_if_missing",
             ),
+            allow_download=True,
         )
         second = stdout_is_one_json_object(second_process)
         assert second_process.returncode == 0, (second, second_process.stderr)

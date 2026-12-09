@@ -296,8 +296,46 @@ def test_d3_killed_job_tree_recovers_unknown_and_reconciles_without_redispatch(
         # original attempt, and neither projection rewrote it.
         assert record_path.read_bytes() == preserved_bytes
 
-        # Reconcile is a read-only owner query: strictly zero provider requests.
+        # Cross-platform late-writer & stale-attempt isolation: a late runner
+        # against the interrupted attempt and a reconcile carrying a stale
+        # expected-attempt must both be rejected with zero provider traffic.
         provider_before = provider.state.count()
+        late_run = run_ff_job(
+            wiki,
+            ["run", "--owner-job-id", owner_job_id, "--config", str(config)],
+            jobs_dir=jobs_dir,
+        )
+        late_run_view = json.loads(late_run.stdout)
+        assert late_run.returncode == 2, late_run_view
+        assert late_run_view["status"] == "request_error"
+        assert record_path.read_bytes() == preserved_bytes
+        assert provider.state.count() == provider_before
+
+        stale_attempt = int(stored["attempts"]) - 1
+        stale_reconcile = run_ff_job(
+            wiki,
+            [
+                "act",
+                "--owner-job-id",
+                owner_job_id,
+                "--action",
+                "reconcile",
+                "--idempotency-key",
+                "d3-reconcile-stale",
+                "--expected-attempt",
+                str(stale_attempt),
+                "--config",
+                str(config),
+            ],
+            jobs_dir=jobs_dir,
+        )
+        stale_view = json.loads(stale_reconcile.stdout)
+        assert stale_reconcile.returncode == 2, stale_view
+        assert stale_view["status"] == "request_error"
+        assert "attempt" in stale_view["error"]["message"].lower()
+        assert provider.state.count() == provider_before
+
+        # Reconcile is a read-only owner query: strictly zero provider requests.
         files_before = sorted(
             path.relative_to(wiki.root).as_posix()
             for path in (wiki.root / "companies").rglob("*")
@@ -313,6 +351,8 @@ def test_d3_killed_job_tree_recovers_unknown_and_reconciles_without_redispatch(
                 "reconcile",
                 "--idempotency-key",
                 "d3-reconcile-1",
+                "--expected-attempt",
+                str(stored["attempts"]),
                 "--config",
                 str(config),
             ],
@@ -438,11 +478,44 @@ def test_d3_killed_scheduled_tick_recovers_without_duplicate_dispatch(
         assert current["state"] == "discovering"
         assert view["last_run"] is None
 
-        requests_before = provider.state.count()
-        second = run_scheduled_refresh(wiki, ["tick"], jobs_dir=jobs_dir, config=config)
+        second = run_scheduled_refresh(
+            wiki,
+            ["--refresh-config", str(deployment), "tick"],
+            jobs_dir=jobs_dir,
+            config=config,
+        )
         after = json.loads(second.stdout)
         assert second.returncode == 0, after
-        # The interrupted slot still owns the run: no new external request.
-        assert provider.state.count() == requests_before
-        assert after["current_run"] is not None
-        assert after["current_run"]["run_id"] == current["run_id"]
+        assert "schedule_deployment_missing" not in after.get("reason_codes", [])
+        # Cold recovery resumes the interrupted run_id to completion without
+        # minting a duplicate run.
+        assert after["current_run"] is None, after
+        assert after["last_run"] is not None, after
+        assert after["last_run"]["run_id"] == current["run_id"]
+        assert after["last_run"]["state"] == "completed"
+
+        history = run_scheduled_refresh(
+            wiki,
+            ["--refresh-config", str(deployment), "runs"],
+            jobs_dir=jobs_dir,
+            config=config,
+        )
+        runs_view = json.loads(history.stdout)
+        assert history.returncode == 0, runs_view
+        assert [item["run_id"] for item in runs_view["items"]] == [current["run_id"]]
+
+        # A subsequent tick in the same consumed slot adds zero provider requests
+        # and does not mint a duplicate run.
+        requests_after_recovery = provider.state.count()
+        third = run_scheduled_refresh(
+            wiki,
+            ["--refresh-config", str(deployment), "tick"],
+            jobs_dir=jobs_dir,
+            config=config,
+        )
+        third_view = json.loads(third.stdout)
+        assert third.returncode == 0, third_view
+        assert "schedule_deployment_missing" not in third_view.get("reason_codes", [])
+        assert provider.state.count() == requests_after_recovery
+        assert third_view["current_run"] is None
+        assert third_view["last_run"]["run_id"] == current["run_id"]

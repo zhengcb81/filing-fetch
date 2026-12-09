@@ -16,6 +16,7 @@ import subprocess
 import sys
 import threading
 from typing import Any, Mapping
+from urllib.parse import parse_qs, urlsplit
 
 from e2e_support.isolated_wiki import IsolatedWiki
 from e2e_support.cwp_runtime import isolated_environment
@@ -398,8 +399,17 @@ class LoopbackAcquisition:
                 if outer.state.hold_roster:
                     outer.state.roster_started.set()
                     outer.state.release_roster.wait(120)
+                query = parse_qs(urlsplit(self.path).query)
+                universe_id = (query.get("universe_id") or ["d3-universe"])[0]
                 payload = json.dumps(
-                    {"schema_version": "cwp-universe-roster/1", "members": [], "snapshot_id": "snap"}
+                    {
+                        "ok": True,
+                        "data": {
+                            "universe": {"universe_id": universe_id},
+                            "members": [],
+                            "member_count": 0,
+                        },
+                    }
                 ).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
