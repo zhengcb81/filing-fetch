@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import sys
 
 import pytest
@@ -157,11 +158,21 @@ def test_d5_real_acquisition_survives_both_log_roots_and_job_log_being_blocked(
             assert payload["status"] == "source_candidate"
             assert payload["downloads"] == 1
             assert len(original_files(wiki)) == 1
-            # The failed diagnostics stay a readable warning on stderr only.
+            # The failed diagnostics stay one readable, structured warning line.
             assert result.stderr.strip()
-            assert "warning" in result.stderr.lower()
-            with pytest.raises(json.JSONDecodeError):
-                json.loads(result.stderr)
+            warnings = [
+                line
+                for line in result.stderr.splitlines()
+                if line.startswith("warning: filing-fetch ")
+            ]
+            assert warnings, result.stderr
+            component = warnings[0]
+            assert re.search(r" unavailable( .*)? \([A-Za-z_]\w*\)$", component), component
+            assert any(
+                name in component
+                for name in ("runtime log", "feedback publication", "feedback detail")
+            ), component
+            assert "Traceback" not in result.stderr
         finally:
             for blocker in blockers:
                 remove_readonly_dir_blocker(blocker)

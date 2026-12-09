@@ -15,7 +15,6 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import sysconfig
 import venv
 
 import pytest
@@ -241,15 +240,48 @@ def test_d7_installed_wheel_walks_the_isolated_main_chain(
         provider.state.fetch_payload = content
         wiki.scan()
 
-        # The company-wiki runtime is a separate deployment.  Supplying it (and
-        # its own dependencies) on the child path keeps the installed wheel
-        # itself import-independent: nothing from this repository is on it.
+        # The company-wiki deployment is named by the product's own connection
+        # command seam, so the installed wheel runs with an empty PYTHONPATH and
+        # from an empty working directory: nothing from this repository is on
+        # the import path of the installed entry point.
+        empty = tmp_path / "empty"
+        empty.mkdir()
         environment = cli_environment(wiki)
-        host = [sysconfig.get_paths()[key] for key in ("purelib", "platlib")]
-        environment["PYTHONPATH"] = os.pathsep.join(
-            [str(cwp_checkout() / "src"), *dict.fromkeys(host)]
+        environment["PYTHONPATH"] = ""
+        cwp_src = cwp_checkout() / "src"
+        catalog = wiki.config_path
+        module = ["-B", "-X", "utf8", "-m"]
+
+        def command(entry: str) -> list[str]:
+            return [
+                sys.executable,
+                *module,
+                "company_wiki.source_catalog." + entry,
+                "--config",
+                str(catalog),
+            ]
+
+        config = tmp_path / "installed_connection.json"
+        config.write_text(
+            json.dumps(
+                {
+                    "schema_version": "1.0",
+                    "connection": {
+                        "cwd": str(cwp_src),
+                        "commands": {
+                            "catalog": command("cli"),
+                            "query": command("source_query_cli"),
+                            "open": command("source_reader_cli"),
+                            "local_prepare": command("local_prepare_cli"),
+                        },
+                        "acquisition_config": str(
+                            wiki.root / "config" / "source_acquisition.yaml"
+                        ),
+                    },
+                }
+            ),
+            encoding="utf-8",
         )
-        config = wiki.root / "company_wiki.json"
         jobs = tmp_path / "jobs"
         executable = str(bin_dir(installed_venv) / "filing-fetch")
         request = json.dumps(
@@ -270,7 +302,7 @@ def test_d7_installed_wheel_walks_the_isolated_main_chain(
                 argv.append("--allow-download")
             return subprocess.run(
                 argv,
-                cwd=wiki.root,
+                cwd=empty,
                 env=environment,
                 input=request,
                 capture_output=True,

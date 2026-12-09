@@ -271,7 +271,9 @@ def test_d3_killed_job_tree_recovers_unknown_and_reconciles_without_redispatch(
                 process.communicate(timeout=30)
 
         # The durable record keeps the original run bytes; the projection is unknown.
-        stored = json.loads(job_record_path(jobs_dir, owner_job_id).read_text(encoding="utf-8"))
+        record_path = job_record_path(jobs_dir, owner_job_id)
+        preserved_bytes = record_path.read_bytes()
+        stored = json.loads(preserved_bytes.decode("utf-8"))
         assert stored["status"] == "running"
         assert stored["owner_pid"] == root_pid
 
@@ -290,6 +292,9 @@ def test_d3_killed_job_tree_recovers_unknown_and_reconciles_without_redispatch(
         )
         actions = json.loads(actions_process.stdout)
         assert actions["actions"] == ["reconcile"], actions
+        # Both projections are read-only: a late writer cannot have changed the
+        # original attempt, and neither projection rewrote it.
+        assert record_path.read_bytes() == preserved_bytes
 
         # Reconcile is a read-only owner query: strictly zero provider requests.
         provider_before = provider.state.count()

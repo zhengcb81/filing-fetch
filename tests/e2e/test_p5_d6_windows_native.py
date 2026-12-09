@@ -244,6 +244,35 @@ def test_d6_shared_read_lock_and_two_os_processes_rotate_without_loss(
     assert r04["archive_files"] >= 2
 
 
+def raw_directory_open_error(path: Path) -> int:
+    """Win32 ``CreateFileW`` on a directory without backup semantics -> WinError 5."""
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    ]
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    invalid = ctypes.c_void_p(-1).value
+    handle = kernel.CreateFileW(
+        str(path),
+        0x80000000,  # GENERIC_READ
+        0x00000007,  # FILE_SHARE_READ | WRITE | DELETE
+        None,
+        3,  # OPEN_EXISTING
+        0x00000080,  # FILE_ATTRIBUTE_NORMAL (no FILE_FLAG_BACKUP_SEMANTICS)
+        None,
+    )
+    if handle and handle != invalid:
+        kernel.CloseHandle(handle)
+        return 0
+    return int(ctypes.get_last_error())
+
+
 def test_d6_atomic_replace_stays_native_and_leaves_no_staging_residue(
     tmp_path: Path,
 ) -> None:
@@ -260,7 +289,7 @@ def test_d6_atomic_replace_stays_native_and_leaves_no_staging_residue(
         "signal = Path(sys.argv[2])\n"
         "with target.open('rb'):\n"
         "    signal.write_text('holding')\n"
-        "    time.sleep(0.25)\n",
+        "    time.sleep(0.35)\n",
         encoding="utf-8",
     )
     signal = tmp_path / "holding.signal"
@@ -275,6 +304,15 @@ def test_d6_atomic_replace_stays_native_and_leaves_no_staging_residue(
         while not signal.exists() and time.monotonic() < deadline:
             time.sleep(0.01)
         assert signal.exists(), "the reader never opened the receipt"
+        # A direct native replace under the same hold must be refused with the
+        # real sharing/access violation; the product's write then survives it.
+        if os.name == "nt":
+            with pytest.raises(OSError) as refused:
+                os.replace(target, tmp_path / "probe-move.json")
+            assert getattr(refused.value, "winerror", None) in {5, 32}, refused.value
+        else:
+            os.replace(target, tmp_path / "probe-move.json")
+            os.replace(tmp_path / "probe-move.json", target)
         atomic_write_json(target, {"generation": 1})
     finally:
         holder.communicate(timeout=60)
@@ -297,6 +335,10 @@ def test_d6_atomic_replace_stays_native_and_leaves_no_staging_residue(
 def test_d6_receipt_identity_rejects_a_directory_and_a_link(tmp_path: Path) -> None:
     directory = tmp_path / "receipt-dir"
     directory.mkdir()
+    if os.name == "nt":
+        # The native refusal for a direct handle on a directory is WinError 5.
+        assert raw_directory_open_error(directory) == 5
+    # The owner refuses from lstat before any handle is opened.
     with pytest.raises(ValueError):
         read_regular_bytes(directory)
 
@@ -304,6 +346,9 @@ def test_d6_receipt_identity_rejects_a_directory_and_a_link(tmp_path: Path) -> N
     target.mkdir()
     link = tmp_path / "receipt-link"
     make_directory_link(link, target)
+    # lstat observes the link itself, so the linked directory is never followed.
+    if os.name == "nt":
+        assert getattr(link.lstat(), "st_file_attributes", 0) & 0x400
     with pytest.raises(ValueError):
         read_regular_bytes(link)
 
