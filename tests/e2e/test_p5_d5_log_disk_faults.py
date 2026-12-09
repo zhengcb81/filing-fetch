@@ -133,8 +133,24 @@ def test_d5_real_acquisition_survives_both_log_roots_and_job_log_being_blocked(
         blockers = [
             create_readonly_dir_blocker(jobs_dir / "logs"),
         ]
-        try:
-            result = run_dual_readonly_fault(
+
+        def structured_warning(stderr: str) -> None:
+            # The failed diagnostics stay one readable, structured warning line.
+            assert stderr.strip()
+            warnings = [
+                line for line in stderr.splitlines() if line.startswith("warning: filing-fetch ")
+            ]
+            assert warnings, stderr
+            component = warnings[0]
+            assert re.search(r" unavailable( .*)? \([A-Za-z_]\w*\)$", component), component
+            assert any(
+                name in component
+                for name in ("runtime log", "feedback publication", "feedback detail")
+            ), component
+            assert "Traceback" not in stderr
+
+        def acquire(request_path: Path):
+            return run_dual_readonly_fault(
                 [
                     sys.executable,
                     "-B",
@@ -142,7 +158,7 @@ def test_d5_real_acquisition_survives_both_log_roots_and_job_log_being_blocked(
                     "--config",
                     str(config),
                     "--request-file",
-                    str(request_file),
+                    str(request_path),
                     "--jobs-dir",
                     str(jobs_dir),
                     "--allow-download",
@@ -153,26 +169,38 @@ def test_d5_real_acquisition_survives_both_log_roots_and_job_log_being_blocked(
                 fallback_env_var="FILING_FETCH_OWNER_ROOT",
                 timeout_s=180,
             )
+
+        try:
+            result = acquire(request_file)
             assert result.returncode == 0, (result.stdout, result.stderr)
             payload = json.loads(result.stdout)
             assert payload["status"] == "source_candidate"
             assert payload["downloads"] == 1
             assert len(original_files(wiki)) == 1
-            # The failed diagnostics stay one readable, structured warning line.
-            assert result.stderr.strip()
-            warnings = [
-                line
-                for line in result.stderr.splitlines()
-                if line.startswith("warning: filing-fetch ")
+            structured_warning(result.stderr)
+
+            # A business failure keeps its own exit code under the same faults.
+            provider.state.candidates = [
+                candidate(
+                    security_id=SECURITY_ID,
+                    entity=ENTITY,
+                    market="CN",
+                    fiscal_year=2026,
+                )
             ]
-            assert warnings, result.stderr
-            component = warnings[0]
-            assert re.search(r" unavailable( .*)? \([A-Za-z_]\w*\)$", component), component
-            assert any(
-                name in component
-                for name in ("runtime log", "feedback publication", "feedback detail")
-            ), component
-            assert "Traceback" not in result.stderr
+            provider.state.unavailable = True
+            failed_request = tmp_path / "request-2026.json"
+            failed_request.write_text(
+                json.dumps(v2_request(company_query=ENTITY, market="CN", fiscal_year=2026)),
+                encoding="utf-8",
+            )
+            failed = acquire(failed_request)
+            assert failed.returncode == 2, (failed.stdout, failed.stderr)
+            refused = json.loads(failed.stdout)
+            assert refused["status"] != "source_candidate", refused
+            assert refused["downloads"] == 0
+            assert len(original_files(wiki)) == 1
+            structured_warning(failed.stderr)
         finally:
             for blocker in blockers:
                 remove_readonly_dir_blocker(blocker)
