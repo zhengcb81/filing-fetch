@@ -1,4 +1,4 @@
-"""Thin client for A-share historical financial statements through company-wiki.
+"""Thin client for historical financial statements (CN/US/HK) through company-wiki.
 
 The single bounded subprocess implementation from ``ff_process_transport`` and
 the single config resolution from ``ff_configuration`` are reused. This module
@@ -39,6 +39,7 @@ from ff_statement_usecase import (
     STATEMENTS_REQUEST_SCHEMA_VERSION,
     STATEMENTS_RESPONSE_SCHEMA_VERSION,
     STATEMENT_TYPES,
+    SUPPORTED_MARKETS,
     read_statements,
     validate_request,
 )
@@ -219,6 +220,7 @@ __all__ = [
     "STATEMENT_TYPES",
     "STATEMENTS_REQUEST_SCHEMA_VERSION",
     "STATEMENTS_RESPONSE_SCHEMA_VERSION",
+    "SUPPORTED_MARKETS",
     "build_cwp_command",
     "fetch_statements",
     "validate_request",

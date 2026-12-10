@@ -19,6 +19,8 @@ INTENTS = ("reuse_only", "fetch_if_missing", "refresh")
 KNOWLEDGE_MODES = ("current_snapshot", "point_in_time")
 RESPONSE_STATUSES = ("complete", "partial", "not_found", "unavailable")
 ERROR_STATUSES = ("request_error", "config_error", "fatal")
+#: markets the public read entry accepts; mirrors the CWP contracts owner.
+SUPPORTED_MARKETS = ("CN", "US", "HK")
 
 DEFAULT_TIMEOUT_SECONDS = DEFAULT_SETTINGS.statements_timeout_seconds
 
@@ -77,8 +79,11 @@ def validate_request(payload: Any) -> dict[str, Any]:
             "company_query must be trimmed non-empty text", code="request_error"
         )
     market = payload.get("market", "CN")
-    if market != "CN":
-        raise FilingFetchError("only market=CN is supported", code="request_error")
+    if market not in SUPPORTED_MARKETS:
+        raise FilingFetchError(
+            f"market must be one of {list(SUPPORTED_MARKETS)}: {market!r}",
+            code="request_error",
+        )
     for name, known in (("statements", STATEMENT_TYPES), ("report_types", REPORT_TYPES)):
         values = payload.get(name, list(known))
         if not isinstance(values, list) or not values:
