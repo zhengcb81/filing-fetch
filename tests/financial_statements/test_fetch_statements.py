@@ -15,6 +15,7 @@ SKILL_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 
 import ff_financial_statements  # noqa: E402
+import ff_statement_usecase  # noqa: E402
 from filing_contracts import FilingFetchError  # noqa: E402
 
 ENVELOPE = {
@@ -319,4 +320,85 @@ class TestReviewFixRegressions:
             envelope = ff_financial_statements.fetch_statements(
                 config_path=config, request=request, timeout_seconds=60
             )
+        assert envelope["status"] == "complete"
+
+
+class TestMarketAcceptance:
+    """market=CN/US/HK ride the same wire contract; unknown markets stay refused."""
+
+    def test_supported_markets_constant_is_reexported(self):
+        assert ff_statement_usecase.SUPPORTED_MARKETS == ("CN", "US", "HK")
+        assert ff_financial_statements.SUPPORTED_MARKETS == ("CN", "US", "HK")
+        assert "SUPPORTED_MARKETS" in ff_financial_statements.__all__
+
+    def test_validate_request_accepts_cn(self):
+        ff_financial_statements.validate_request(dict(REQUEST, market="CN"))
+        without_market = {k: v for k, v in REQUEST.items() if k != "market"}
+        ff_financial_statements.validate_request(without_market)
+
+    def test_validate_request_accepts_us(self):
+        ff_financial_statements.validate_request(
+            dict(REQUEST, market="US", company_query="MSFT")
+        )
+
+    @pytest.mark.parametrize("ticker", ["00700", "09988"])
+    def test_validate_request_accepts_hk(self, ticker):
+        ff_financial_statements.validate_request(
+            dict(REQUEST, market="HK", company_query=ticker)
+        )
+
+    @pytest.mark.parametrize("market", ["JP", "XX", "", "cn", "hk", "us", None])
+    def test_validate_request_still_refuses_unknown_markets(self, market):
+        with pytest.raises(FilingFetchError) as excinfo:
+            ff_financial_statements.validate_request(dict(REQUEST, market=market))
+        assert excinfo.value.code == "request_error"
+        message = str(excinfo.value)
+        for supported in ("CN", "US", "HK"):
+            assert supported in message
+
+    def test_us_request_is_forwarded_to_the_cwp_child(self, tmp_path):
+        config = _wiki_root(tmp_path)
+        seen: dict = {}
+
+        def transport(command, *, timeout_seconds, input_bytes, **kwargs):
+            seen["request"] = json.loads(input_bytes.decode("utf-8"))
+            return (
+                json.dumps(ENVELOPE, ensure_ascii=False).encode("utf-8"),
+                b"",
+                0,
+            )
+
+        request = dict(REQUEST, market="US", company_query="MSFT")
+        with patch.object(
+            ff_financial_statements, "_run_bounded_json", side_effect=transport
+        ):
+            envelope = ff_financial_statements.fetch_statements(
+                config_path=config, request=request, timeout_seconds=60
+            )
+        assert seen["request"]["market"] == "US"
+        assert seen["request"]["company_query"] == "MSFT"
+        assert envelope["status"] == "complete"
+
+    @pytest.mark.parametrize("ticker", ["00700", "09988"])
+    def test_hk_request_is_forwarded_to_the_cwp_child(self, tmp_path, ticker):
+        config = _wiki_root(tmp_path)
+        seen: dict = {}
+
+        def transport(command, *, timeout_seconds, input_bytes, **kwargs):
+            seen["request"] = json.loads(input_bytes.decode("utf-8"))
+            return (
+                json.dumps(ENVELOPE, ensure_ascii=False).encode("utf-8"),
+                b"",
+                0,
+            )
+
+        request = dict(REQUEST, market="HK", company_query=ticker)
+        with patch.object(
+            ff_financial_statements, "_run_bounded_json", side_effect=transport
+        ):
+            envelope = ff_financial_statements.fetch_statements(
+                config_path=config, request=request, timeout_seconds=60
+            )
+        assert seen["request"]["market"] == "HK"
+        assert seen["request"]["company_query"] == ticker
         assert envelope["status"] == "complete"

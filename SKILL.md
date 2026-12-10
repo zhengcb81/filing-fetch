@@ -29,7 +29,7 @@ are described in [Scheduled document refresh](docs/scheduled-refresh.md).
 | The task needs | Entry point |
 |---|---|
 | The **original filing document** (PDF/HTML annual, quarterly, regulatory filing, transcripts) or its narrative | `scripts/fetch_filing.py` (this file's main command) |
-| **Historical financial statement VALUES** for an A-share company (income statement / balance sheet / cash flow rows across periods) | `scripts/fetch_statements.py` (see the section below) |
+| **Historical financial statement VALUES** for a company (`CN`/`US`/`HK` — income statement / balance sheet / cash flow rows across periods) | `scripts/fetch_statements.py` (see the section below) |
 
 A company task that needs both calls each entry point once, independently —
 `fetch_statements` never downloads PDFs and `fetch_filing` never fetches
@@ -269,12 +269,36 @@ Error: `{schema_version:"1.1", status:"<code>", error:"…", error_code:"<code>"
 
 ## Historical financial statements (fetch_statements)
 
-Fetch or reuse **A-share historical statement values** (income statement /
-balance sheet / cash flow, `market=CN` only) through company-wiki's Sina public
-provider. Zero cost, no API key, no LLM. Company identity is resolved once
-inside company-wiki; the first request commits each provider page as an
-immutable third-party dataset original and publishes normalized versions, so a
-second identical request is served locally with **zero HTTP**.
+Fetch or reuse **historical statement values** (income statement / balance
+sheet / cash flow) through company-wiki's statement providers. Markets:
+`CN` (Sina public provider, A-share), `US` (SEC EDGAR XBRL companyfacts —
+10-K/20-F annual-report facts) and `HK` (East Money HK F10 — SEHK-listed
+issuers' consolidated statements). Zero cost, no API key, no LLM. Company
+identity is resolved once inside company-wiki; the first request commits each
+provider page as an immutable third-party dataset original and publishes
+normalized versions, so a second identical request is served locally with
+**zero HTTP**.
+
+The US read face (`market=US`): one ordered slot row per statement concept
+(`provider_field` = the XBRL tag the issuer actually used, e.g.
+`RevenueFromContractWithCustomerExcludingAssessedTax` or, for IFRS filers,
+`Revenue`), taxonomy `us-gaap` or `ifrs-full`, only annual-report facts
+(`form` ∈ {10-K, 20-F}, `fp=FY`; amendments excluded); per period the
+latest-filed entry wins so `source_ref` names the formal report carrying the
+value. `period_kind` is `annual` for every US version (issuer fiscal calendars
+vary — e.g. 06-30, 01-31, 02-28, 12-31). Depositary listings (ADR/ADS) bind to
+the same issuer's 20-F through the same identity snapshot (ticker→CIK).
+
+The HK read face (`market=HK`): rows carry the provider's standardized item
+code and Chinese label (`provider_field` = e.g. `004001999` 营运收入,
+`004027002` 每股基本盈利); committed originals are self-describing pages that
+embed the provider response plus the report metadata (report type, currency,
+accounting standard, fiscal-year end). `period_kind` comes from the provider's
+own REPORT_TYPE (年报/中报/一季报/三季报), so issuer fiscal calendars are
+preserved (e.g. 09988 annuals end 03-31 and stay `annual`); `period_start` is
+recorded for income/cash-flow durations. Statement currency is the issuer's
+presentation currency mapped to ISO 4217 (e.g. 人民币→CNY); per-share fields
+carry unit evidence (`CNY/share`).
 
 ```bash
 echo '{

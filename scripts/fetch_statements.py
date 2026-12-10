@@ -1,11 +1,15 @@
 #!/usr/bin/env python
-"""Fetch A-share historical financial statements (income/balance/cash flow).
+"""Fetch historical financial statements (income/balance/cash flow).
 
 Thin filing-fetch CLI over the company-wiki financial statements service:
 the request travels on stdin (or --request-file) and one validated
 ``financial-statements-response/1`` JSON is written to stdout. Business
 statuses (complete/partial/not_found/unavailable) exit 0; request/config
 errors exit 2 with an error envelope; unexpected failures exit 1.
+
+Markets: ``CN`` (Sina public provider), ``US`` (SEC EDGAR XBRL companyfacts)
+and ``HK`` (East Money HK F10, SEHK-listed issuers, zero cost) — see SKILL.md
+for the per-market read face.
 """
 
 from __future__ import annotations
@@ -33,8 +37,9 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
     parser = OwnerArgumentParser(
         prog="fetch-statements",
         description=(
-            "Fetch or reuse A-share historical financial statements through "
-            "company-wiki (Sina public provider, zero cost)."
+            "Fetch or reuse historical financial statements through "
+            "company-wiki (CN: Sina public provider; US: SEC EDGAR XBRL "
+            "companyfacts; HK: East Money HK F10; zero cost)."
         ),
     )
     parser.add_argument(
