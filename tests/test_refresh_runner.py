@@ -112,10 +112,11 @@ def test_restart_reuses_frozen_roster_native_job_and_read_request(tmp_path):
     assert {job["kind"] for job in owners.jobs.values()} == {"filing.acquire", "transcript.acquire"}
     assert len(owners.discovery_calls) == 1 and len(owners.jobs) == 2
     assert owners.read_calls[0] == owners.read_calls[1]
-    assert owners.status_calls == [owners.read_calls[0]["run_id"]]
-    assert len({request["run_id"] for request in owners.read_calls}) == 3
+    assert len(owners.read_calls[0]["sources"]) == 3
+    assert owners.status_calls == []
+    assert len({request["run_id"] for request in owners.read_calls}) == 1
     run_tick(store, owners, Deployment(), now=TIME)
-    assert len(owners.jobs) == 2 and len(owners.read_calls) == 4
+    assert len(owners.jobs) == 2 and len(owners.read_calls) == 2
 
 
 def test_partial_discovery_does_not_advance_coverage_watermark(tmp_path):
@@ -295,7 +296,7 @@ def test_enabled_transcripts_are_read_from_backlog_without_a_guess_at_the_annual
     owners = ReadingOwners()
     run_tick(store, owners, Deployment(), now=TIME)
     assert not owners.jobs
-    assert [request["sources"] for request in owners.read_calls] == [[SOURCE], [call]]
+    assert [request["sources"] for request in owners.read_calls] == [[SOURCE, call]]
     assert store.load()["last_run"]["counts"]["reused"] == 2
 
 
@@ -326,14 +327,15 @@ def test_reading_limits_and_cumulative_owner_usage_follow_the_frozen_run(tmp_pat
     assert store.load()["last_run"]["usage"]["reading_runs"][original["run_id"]] == usage
 
 
-def test_slow_local_document_cannot_consume_the_other_documents_time(tmp_path, monkeypatch):
+def test_local_reading_uses_full_remaining_timeout_and_batches_up_to_eight(tmp_path, monkeypatch):
     store = RefreshStore(tmp_path)
     store.configure(_settings(transcripts_enabled=False), None)
     clock = SimpleNamespace(now=0.0)
     monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=lambda: clock.now))
-    siblings = [{**SOURCE, "document_id": name} for name in ("fast-transcript", "fast-filing")]
+    siblings = [{**SOURCE, "document_id": f"doc-{idx}"} for idx in range(9)]
+    observed_timeouts = []
 
-    class MixedFormats(Owners):
+    class BatchedLocal(Owners):
         def discover(self, request, *, timeout):
             page = super().discover(request, timeout=timeout)
             page["candidates"] = page["candidates"][:1]
@@ -343,64 +345,69 @@ def test_slow_local_document_cannot_consume_the_other_documents_time(tmp_path, m
             return {"sources": siblings, "next_cursor": None, "coverage": "complete"}
 
         def read(self, request, *, timeout):
-            if SOURCE in request["sources"]:
-                self.read_calls.append(request)
-                assert timeout < 48
-                clock.now += timeout
-                raise OwnerUnavailable("incremental_read_unavailable")
-            clock.now += 1
+            observed_timeouts.append(timeout)
+            clock.now += 5
             return super().read(request, timeout=timeout)
 
-    owners = MixedFormats()
-    run_tick(store, owners, Deployment(tick_seconds=48, reading={"timeout_seconds": 48}), now=TIME)
-    assert [request["sources"] for request in owners.read_calls] == [[SOURCE], *[[ref] for ref in siblings]]
-    assert owners.status_calls == [owners.read_calls[0]["run_id"]]
-    assert store.load()["last_run"]["counts"]["read"] == 2
-    assert store.load()["last_run"]["counts"]["pending"] == 1
+    owners = BatchedLocal()
+    run_tick(
+        store,
+        owners,
+        Deployment(tick_seconds=60, reading_documents=10, reading={"timeout_seconds": 120}),
+        now=TIME,
+    )
+    assert [len(request["sources"]) for request in owners.read_calls] == [8, 2]
+    assert observed_timeouts == [60.0, 55.0]
+    assert owners.status_calls == []
+    done = store.load()["last_run"]
+    assert done["state"] == "completed" and done["counts"]["read"] == 10
 
 
 @pytest.mark.parametrize("interruption", [OwnerUnavailable("incremental_read_unavailable"), LostOwnerReceipt()])
-def test_local_result_is_read_back_by_id_without_rerunning_after_lost_reply(tmp_path, interruption):
+def test_local_reading_skips_multi_rpc_status_and_cost_unknown_recovery(tmp_path, interruption):
     store = RefreshStore(tmp_path)
     store.configure(_settings(transcripts_enabled=False, backlog_enabled=False), None)
-    receipts = {}
+    resume_calls = []
 
-    class DurableLocal(Owners):
+    class FreeLocal(Owners):
         def read(self, request, *, timeout):
             payload = super().read(request, timeout=timeout)
-            key = request["run_id"]
-            receipts[key] = {**payload, "usage": {"model_requests": 0, "cost_state": "settled", "cost_usd": "0"}}
             if len(self.read_calls) == 1:
                 raise interruption
-            return receipts[key]
+            return {**payload, "usage": {"model_requests": 0, "cost_state": "settled", "cost_usd": "0"}}
 
         def read_status(self, run_id, *, timeout):
             self.status_calls.append(run_id)
-            assert timeout > 0
-            return receipts[run_id]
+            raise AssertionError("free local reading must not call read_status")
 
-    owners = DurableLocal()
+    owners = FreeLocal()
     if isinstance(interruption, LostOwnerReceipt):
         with pytest.raises(LostOwnerReceipt):
-            run_tick(store, owners, Deployment(), now=TIME)
-        assert store.load()["current"]["active_action"]["reference"] == owners.read_calls[0]["run_id"]
-    run_tick(store, owners, Deployment(), now=TIME)
-    first = owners.read_calls[0]
-    assert first["sources"] == [SOURCE]
-    assert len(owners.read_calls) == 2  # second source, never a second read of SOURCE
-    assert owners.status_calls == [first["run_id"]]
+            run_tick(store, owners, Deployment(), now=TIME, resume_read=lambda *a, **kw: resume_calls.append(a))
+        run_tick(store, owners, Deployment(), now=TIME, resume_read=lambda *a, **kw: resume_calls.append(a))
+    else:
+        run_tick(store, owners, Deployment(), now=TIME, resume_read=lambda *a, **kw: resume_calls.append(a))
+        first = store.load()["last_run"]
+        assert first["state"] == "partial" and first["counts"]["pending"] == 2
+        assert first["usage"]["owner_cost_unknown"] == 0
+        run_tick(store, owners, Deployment(), now=TIME + timedelta(days=1),
+                 resume_read=lambda *a, **kw: resume_calls.append(a))
+    assert len(owners.read_calls) == 2
+    assert len(owners.read_calls[0]["sources"]) == 2
+    assert owners.status_calls == []
+    assert resume_calls == []
     done = store.load()["last_run"]
     assert done["state"] == "completed" and done["counts"]["read"] == 2
-    assert done["usage"]["reading_runs"][first["run_id"]] == receipts[first["run_id"]]["usage"]
+    assert done["usage"]["owner_cost_unknown"] == 0
 
 
-def test_existing_local_batch_reconciles_then_splits_only_undone_sources(tmp_path):
+def test_persisted_multi_source_local_batch_executes_directly_without_status_splitting(tmp_path):
     store = RefreshStore(tmp_path)
     settings = _settings(transcripts_enabled=False, backlog_enabled=False)
     store.configure(settings, None)
     run = store.begin(due_slot(settings["cadence"], TIME), store.load()["revision"], TIME)
     second = {**SOURCE, "document_id": "pending-second-document"}
-    listing = (IDENTITY["entity_id"], IDENTITY["listing_id"])
+    listing = [IDENTITY["entity_id"], IDENTITY["listing_id"]]
     frozen = {"request": {"run_id": "sr-read-legacy", "reading_level": "local", "sources": [SOURCE, second],
                           "limits": {"timeout_seconds": 120, "max_sources": 2}},
               "listing_scopes": [listing], "scope": work_scope(settings)}
@@ -411,22 +418,14 @@ def test_existing_local_batch_reconciles_then_splits_only_undone_sources(tmp_pat
     })
     store.checkpoint(run)
 
-    class ExistingBatch(Owners):
-        def read_status(self, run_id, *, timeout):
-            self.status_calls.append(run_id)
-            return {"items": [
-                {"source_ref": SOURCE, "state": "read", "result_ref": "prior-artifact"},
-                {"source_ref": second, "state": "deferred"},
-            ], "usage": {"model_requests": 0, "cost_state": "settled"}}
-
-    owners = ExistingBatch()
-    run_tick(store, owners, Deployment(reading_documents=1), now=TIME)
-    assert owners.status_calls == ["sr-read-legacy"]
-    singleton, = owners.read_calls
-    assert singleton["sources"] == [second] and singleton["run_id"] != "sr-read-legacy"
+    owners = Owners()
+    run_tick(store, owners, Deployment(reading_documents=2), now=TIME)
+    assert owners.status_calls == []
+    batch_call, = owners.read_calls
+    assert batch_call["run_id"] == "sr-read-legacy"
+    assert batch_call["sources"] == [SOURCE, second]
     done = store.load()["last_run"]
     assert done["state"] == "completed" and done["counts"]["read"] == 2
-    assert done["usage"]["reading_runs"]["sr-read-legacy"]["model_requests"] == 0
 
 
 @pytest.mark.parametrize(("outcome", "persisted_alias"), [
@@ -549,31 +548,21 @@ assert not blocked.intersection(sys.modules)
     assert done.returncode == 0, done.stderr
 
 
-def test_native_slot_diagnostic_hashes_owner_code_from_empty_cwd(tmp_path, monkeypatch):
-    import hashlib
+def test_native_slot_diagnostic_uses_static_version_without_reading_source_tree(tmp_path, monkeypatch):
     from pathlib import Path
+    import re
 
     import ff_refresh_store
     from ff_runtime_feedback import implementation_version
 
     source = Path(ff_refresh_store.__file__)
-    names = (
-        "ff_scheduled_refresh.py", "ff_refresh_contracts.py", "ff_refresh_deployment.py",
-        "ff_refresh_feedback.py", "ff_refresh_owners.py", "ff_refresh_policy.py",
-        "ff_refresh_runner.py", "ff_runtime_feedback.py", "ff_feedback_context.py", "ff_feedback_cli.py",
-        "ff_feedback_delivery.py", "ff_feedback_diagnostic.py", "ff_feedback_packets.py", "ff_company_wiki_connection.py",
-        "filing_fetch/domain/refresh_sources.py", "filing_fetch/usecases/refresh_ports.py",
-        "filing_fetch/usecases/refresh_progress.py", "filing_fetch/usecases/refresh_reading.py",
-        "filing_fetch/usecases/scheduled_refresh.py",
-    )
-    expected = hashlib.sha256(source.read_bytes())
-    for name in names:
-        part = source.parent / name
-        expected.update(part.name.encode("utf-8") + b"\0" + hashlib.sha256(part.read_bytes()).digest())
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(Path, "read_bytes", lambda self: (_ for _ in ()).throw(AssertionError("unexpected disk read")))
+    monkeypatch.setattr(Path, "rglob", lambda self, pattern: (_ for _ in ()).throw(AssertionError("unexpected tree walk")))
 
-    assert implementation_version(str(source), "ff-scheduled-refresh/1", related=names) == expected.hexdigest()
-    assert ff_refresh_store._RUNNER_VERSION == expected.hexdigest()
+    computed = implementation_version(str(source), "ff-scheduled-refresh/1", related=("ff_scheduled_refresh.py",))
+    assert re.fullmatch(r"[0-9a-f]{64}", computed)
+    assert ff_refresh_store._RUNNER_VERSION == computed
 
 
 def test_scheduled_core_has_no_store_transport_or_feedback_import(tmp_path):
@@ -915,3 +904,179 @@ def test_independent_refresh_ledgers_do_not_share_new_read_identity(tmp_path):
     (left_slot, left), (right_slot, right) = origins
     assert left_slot == right_slot and left["sources"] == right["sources"]
     assert left["run_id"] != right["run_id"]
+
+
+def test_out_of_window_published_candidates_are_skipped_without_poisoning_watermarks(tmp_path):
+    store = RefreshStore(tmp_path)
+    store.configure(
+        _settings(
+            document_kinds=["annual_report", "quarterly_report"],
+            reading_level="off",
+            transcripts_enabled=False,
+            backlog_enabled=False,
+        ),
+        None,
+    )
+
+    class OutOfWindowOwners(Owners):
+        def discover(self, request, *, timeout):
+            self.discovery_calls.append(request)
+            return {
+                "candidates": [
+                    {
+                        "provider": "sec",
+                        "provider_document_id": "too-old-annual",
+                        "source_market": "US",
+                        "document_kind": "annual_report",
+                        "published_at": "2024-03-15",
+                        "source_ref": {**SOURCE, "document_id": "old-doc"},
+                    },
+                    {
+                        "provider": "sec",
+                        "provider_document_id": "future-quarterly",
+                        "source_market": "US",
+                        "document_kind": "quarterly_report",
+                        "published_at": "2027-01-10",
+                        "source_ref": {**SOURCE, "document_id": "future-doc"},
+                    },
+                    {
+                        "provider": "sec",
+                        "provider_document_id": "in-window-annual",
+                        "source_market": "US",
+                        "document_kind": "annual_report",
+                        "published_at": "2026-11-20",
+                        "source_ref": SOURCE,
+                    },
+                ],
+                "coverage": "complete",
+                "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 100},
+                "reason_codes": [],
+            }
+
+    owners = OutOfWindowOwners()
+    run_tick(store, owners, Deployment(), now=TIME)
+    state = store.load()
+    done = state["last_run"]
+    assert done["state"] == "completed"
+    assert done["counts"]["candidates"] == 1
+    assert done["counts"]["reused"] == 1
+    assert "discovery_publication_unverified" not in done["reason_codes"]
+    assert "discovery_partial" not in done["reason_codes"]
+    assert len(state["watermarks"]) == 2
+    assert set(state["watermarks"].values()) == {"2026-11-23"}
+
+
+def test_per_kind_watermark_advances_for_succeeded_kinds_when_another_kind_fails(tmp_path):
+    from ff_refresh_contracts import stable_key
+
+    store = RefreshStore(tmp_path)
+    store.configure(
+        _settings(
+            document_kinds=["annual_report", "quarterly_report"],
+            reading_level="off",
+            transcripts_enabled=False,
+            backlog_enabled=False,
+        ),
+        None,
+    )
+
+    class MixedKindOwners(Owners):
+        def discover(self, request, *, timeout):
+            self.discovery_calls.append(request)
+            return {
+                "candidates": [
+                    {
+                        "provider": "sec",
+                        "provider_document_id": "good-annual",
+                        "source_market": "US",
+                        "document_kind": "annual_report",
+                        "published_at": "2026-11-20",
+                        "source_ref": SOURCE,
+                    },
+                    {
+                        "provider": "sec",
+                        "provider_document_id": "missing-date-quarterly",
+                        "source_market": "US",
+                        "document_kind": "quarterly_report",
+                        "published_at": None,
+                    },
+                ],
+                "coverage": "complete",
+                "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 80},
+                "reason_codes": [],
+            }
+
+    run_tick(store, MixedKindOwners(), Deployment(), now=TIME)
+    state = store.load()
+    done = state["last_run"]
+    annual_key = stable_key([IDENTITY["entity_id"], IDENTITY["listing_id"], IDENTITY["market"], "annual_report"])
+    quarterly_key = stable_key([IDENTITY["entity_id"], IDENTITY["listing_id"], IDENTITY["market"], "quarterly_report"])
+    assert state["watermarks"] == {annual_key: "2026-11-23"}
+    assert quarterly_key not in state["watermarks"]
+    assert done["state"] == "partial"
+    assert "discovery_publication_unverified" in done["reason_codes"]
+    assert "discovery_partial" in done["reason_codes"]
+
+
+def test_out_of_scope_suspended_work_is_dropped_and_not_carried_eternally(tmp_path):
+    store = RefreshStore(tmp_path)
+    store.configure(_settings(reading_level="off", transcripts_enabled=False, backlog_enabled=False), None)
+    new_roster = {"mode": "universe", "universe_id": "new-scope"}
+    second = {**IDENTITY, "entity_id": "issuer-2", "listing_id": "listing-2", "ticker": "CTWO"}
+
+    class ScopeOwners(Owners):
+        def roster(self, scope, cursor, snapshot, *, timeout):
+            if scope == new_roster:
+                return {"snapshot_id": "snap-new", "items": [second], "next_cursor": None, "reason_codes": []}
+            return {"snapshot_id": "snap-old", "items": [IDENTITY], "next_cursor": None, "reason_codes": []}
+
+        def discover(self, request, *, timeout):
+            entity = request["identity"]["entity_id"]
+            if entity == "issuer-2":
+                return {
+                    "candidates": [],
+                    "coverage": "complete",
+                    "next_cursor": None,
+                    "usage": {"http_requests": 1, "response_bytes": 10},
+                    "reason_codes": [],
+                }
+            return {
+                "candidates": [
+                    {
+                        "provider": "sec",
+                        "provider_document_id": "old-pending",
+                        "source_market": "US",
+                        "document_kind": "annual_report",
+                        "published_at": request["as_of_date"],
+                    },
+                ],
+                "coverage": "complete",
+                "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 20},
+                "reason_codes": [],
+            }
+
+        def acquire(self, key, kind, request, *, timeout, run_id):
+            raise OwnerUnavailable("provider_down")
+
+    owners = ScopeOwners()
+    run_tick(store, owners, Deployment(), now=TIME)
+    assert len(store.load()["pending"]) == 1
+
+    store.configure(
+        _settings(roster=new_roster, reading_level="off", transcripts_enabled=False, backlog_enabled=False),
+        None,
+    )
+    run_tick(store, owners, Deployment(), now=TIME + timedelta(days=1))
+    transition = store.load()
+    assert "pending_outside_current_scope" in transition["last_run"]["reason_codes"]
+    assert transition["last_run"]["state"] == "completed"
+    assert transition["pending"] == {}
+
+    run_tick(store, owners, Deployment(), now=TIME + timedelta(days=2))
+    steady = store.load()
+    assert steady["pending"] == {}
+    assert steady["last_run"]["state"] == "completed"
+    assert "pending_outside_current_scope" not in steady["last_run"]["reason_codes"]

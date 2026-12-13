@@ -67,33 +67,42 @@ class ScheduledReading:
         request = active["request"]
         keys = {source_reference_key(source) for source in request["sources"]}
         local = request["reading_level"] == "local"
-        legacy_local_batch = local and len(keys) > 1
         same_scope = self._same_read_range(active)
         if not same_scope:
             self.__progress.record("reading_scope_changed")
         group = [work for work in eligible if work.get("reading_batch") == active
                  and source_reference_key(work["source_ref"]) in keys]
+        if local and not same_scope:
+            for work in group:
+                work["reading_batch"] = None
+            run["reading_batch"] = None
+            self.__progress.save()
+            return True
         interrupted = (run.get("active_action") or {}).get("reference") == request["run_id"]
         prior_attempt = any(work.get("read_attempt") for work in group)
-        # A restored paid request may have started, including old persisted
-        # batches that predate the durable admission field.
+        # Paid summary recovery keeps read_status / resume_read / cost-unknown
+        # guards; free local reading skips multi-RPC recovery and re-runs directly.
         paid_recovery = not local and (
             active.get("dispatch_admitted") is not False or interrupted or prior_attempt
         )
         if paid_recovery:
             self.__progress.mark_read_cost_unknown(request["run_id"])
-        share = min(self.__reads_left, len({source_reference_key(work["source_ref"]) for work in eligible})) if local else 1
         try:
             items = self._read_owner_receipt(
-                active, keys, share=share, status_only=legacy_local_batch or not same_scope,
-                check_status=interrupted or prior_attempt or paid_recovery, paid_recovery=paid_recovery,
+                active, keys, local=local, status_only=not local and not same_scope,
+                check_status=not local and (interrupted or prior_attempt or paid_recovery),
+                paid_recovery=paid_recovery,
             )
         except OwnerUnavailable as exc:
             self.__progress.record(exc.reason, error=exc)
             if self.__progress.remaining_seconds() <= 0:
-                # A later tick must read back the same admitted owner run.
-                # Discarding it here could delay recovery until the next slot.
-                self.__progress.checkpoint()
+                if not local:
+                    # A later tick must read back the same admitted paid owner run.
+                    # Discarding it here could delay recovery until the next slot.
+                    self.__progress.checkpoint()
+                else:
+                    run["reading_batch"] = None
+                    self.__progress.save()
                 return False
             items = {}
         # Discovery and backlog can hold different work rows for one exact
@@ -106,10 +115,6 @@ class ScheduledReading:
             key = source_reference_key(work["source_ref"])
             item = items.get(key, {})
             status = self._read_state(item)
-            if status is None and legacy_local_batch and run["settings"]["reading_level"] == "local":
-                work["reading_batch"] = None
-                work.pop("read_attempt", None)
-                continue
             work["read_attempt"] = run["run_id"]
             if status is not None:
                 work.update(read_state=status, result_ref=item.get("result_ref"))
@@ -125,13 +130,11 @@ class ScheduledReading:
         self.__progress.save()
         return True
 
-    def _read_owner_receipt(self, batch, keys, *, share, status_only, check_status, paid_recovery):
+    def _read_owner_receipt(self, batch, keys, *, local, status_only, check_status, paid_recovery):
         request = batch["request"]
 
         def timeout() -> float:
-            # Divide the remaining tick among waiting local sources. A slow
-            # source cannot spend the time needed to admit its siblings.
-            return min(self.__limits["timeout_seconds"], self.__progress.timeout(self.__tick_seconds) / share)
+            return self.__progress.timeout(self.__limits["timeout_seconds"])
 
         def items_of(response: dict) -> dict:
             self.__progress.observe_usage("reading_runs", request["run_id"], response.get("usage"))
@@ -178,6 +181,8 @@ class ScheduledReading:
             self.__progress.record(exc.reason, error=exc)
             return recovered
         except OwnerUnavailable as exc:
+            if local:
+                raise
             if paid_recovery:
                 self.__reads_left = max(0, self.__reads_left - len(keys))
             self.__progress.record(exc.reason, error=exc)
@@ -210,9 +215,13 @@ class ScheduledReading:
         pending = [work for work in eligible if work.get("reading_batch") is None]
         unique = {source_reference_key(work["source_ref"]): work["source_ref"] for work in pending}
         level = self.__progress.run["settings"]["reading_level"]
-        max_sources = 1 if level == "local" else min(
-            self.__reads_left, self.__limits.get("max_sources", self.__reads_left),
-        )
+        if level == "local":
+            local_cap = min(8, self.__limits.get("max_sources", 8))
+            max_sources = min(self.__reads_left, local_cap)
+        else:
+            max_sources = min(
+                self.__reads_left, self.__limits.get("max_sources", self.__reads_left),
+            )
         sources = list(unique.values())[:max_sources]
         keys = {source_reference_key(ref) for ref in sources}
         return {

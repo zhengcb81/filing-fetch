@@ -22,6 +22,7 @@ from ctypes import wintypes
 # on every host that lacks them.
 _KILLPG: Callable[[int, int], None] | None = getattr(os, "killpg", None)
 _SIGKILL: int = int(getattr(signal, "SIGKILL", 0))
+CREATE_SUSPENDED: int = 0x00000004
 
 
 class _BasicLimits(ctypes.Structure):
@@ -227,3 +228,16 @@ def assign_windows_job(proc: subprocess.Popen) -> WindowsJob:
     # Popen already owns the process handle created with the required rights.
     # Do not reopen by PID or request extra PROCESS_ALL_ACCESS privileges.
     return WindowsJob(int(proc._handle))  # type: ignore[attr-defined] # Windows Popen handle
+
+
+def resume_windows_process(proc: subprocess.Popen) -> None:
+    """Resume a process spawned with CREATE_SUSPENDED after Job attachment."""
+    if sys.platform != "win32":
+        raise OSError("Windows process resume unavailable on this platform")
+    ntdll = ctypes.WinDLL("ntdll", use_last_error=False)
+    ntdll.NtResumeProcess.argtypes = [wintypes.HANDLE]
+    ntdll.NtResumeProcess.restype = ctypes.c_long
+    handle = int(getattr(proc, "_handle"))
+    status = ntdll.NtResumeProcess(handle)
+    if status != 0:
+        raise OSError(f"NtResumeProcess failed with status 0x{status & 0xFFFFFFFF:08x}")

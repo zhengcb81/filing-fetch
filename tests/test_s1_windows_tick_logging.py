@@ -228,3 +228,45 @@ def test_tick_ignores_unconsumed_stdout(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher, "ENTRY", child)
     assert launcher.run(["run", "--python", sys.executable, "--jobs-dir", str(jobs_dir)]) == 0
     assert not (jobs_dir / "logs").exists()
+
+
+def test_watchdog_timeout_defaults_to_1800_and_tracks_refresh_config_tick_seconds(tmp_path, monkeypatch):
+    assert launcher.DEFAULT_TICK_TIMEOUT_SECONDS == 1800
+
+    refresh_cfg = tmp_path / "scheduled_refresh.json"
+    refresh_cfg.write_text(
+        json.dumps({"schema_version": "ff-scheduled-refresh-deployment/1", "limits": {"tick_seconds": 2400}}),
+        encoding="utf-8",
+    )
+    assert launcher._resolve_tick_timeout_seconds(refresh_cfg, None) == 2580
+    assert launcher._resolve_tick_timeout_seconds(refresh_cfg, 45.0) == 45.0
+
+    small_cfg = tmp_path / "small_refresh.json"
+    small_cfg.write_text(
+        json.dumps({"schema_version": "ff-scheduled-refresh-deployment/1", "limits": {"tick_seconds": 240}}),
+        encoding="utf-8",
+    )
+    assert launcher._resolve_tick_timeout_seconds(small_cfg, None) == 1800
+    assert launcher._resolve_tick_timeout_seconds(tmp_path / "missing.json", None) == 1800
+
+    captured = []
+
+    def fake_run_bounded(command, *, timeout_seconds, cwd, env, discard_stdout):
+        captured.append(timeout_seconds)
+        return {"returncode": 0, "stdout": b"", "stderr": b""}
+
+    monkeypatch.setattr(launcher.os, "name", "nt")
+    monkeypatch.setattr(launcher, "run_bounded", fake_run_bounded)
+    jobs_dir = tmp_path / "jobs"
+    config = tmp_path / "company_wiki.json"
+
+    assert launcher.run([
+        "run", "--python", sys.executable, "--config", str(config),
+        "--refresh-config", str(refresh_cfg), "--jobs-dir", str(jobs_dir),
+    ]) == 0
+    assert launcher.run([
+        "run", "--python", sys.executable, "--config", str(config),
+        "--refresh-config", str(refresh_cfg), "--jobs-dir", str(jobs_dir),
+        "--tick-timeout-seconds", "90",
+    ]) == 0
+    assert captured == [2580, 90.0]

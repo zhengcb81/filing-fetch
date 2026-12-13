@@ -358,3 +358,29 @@ def test_native_cleanup_failure_preserves_completed_child_outcome(monkeypatch, r
     else:
         assert observed.value is private_cleanup
     assert observed.value.__notes__ == ["process cleanup job_close: OSError"]
+
+
+def test_windows_spawn_launches_command_directly_with_create_suspended(monkeypatch):
+    captured = {}
+
+    class FakeProc:
+        pid = 4321
+        stdin = None
+        stdout = None
+        stderr = None
+
+    def fake_popen(argv, **kwargs):
+        captured["argv"] = argv
+        captured["kwargs"] = kwargs
+        return FakeProc()
+
+    monkeypatch.setattr(fpt.os, "name", "nt")
+    monkeypatch.setattr(fpt.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
+    monkeypatch.setattr(fpt.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(fpt, "_assign_windows_job", lambda proc: "fake-job")
+
+    command = ["target-exe", "--arg", "value"]
+    proc, job = fpt._spawn(command, b"{}", None, None)
+    assert isinstance(proc, FakeProc) and job == "fake-job"
+    assert captured["argv"] == command
+    assert captured["kwargs"]["creationflags"] == (0x08000000 | fpt.CREATE_SUSPENDED)

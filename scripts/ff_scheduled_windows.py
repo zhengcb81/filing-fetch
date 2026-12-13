@@ -30,7 +30,8 @@ _LOGGER = logging.getLogger("filing_fetch.scheduled_windows")
 ENTRY = Path(__file__).with_name("ff_scheduled_refresh.py")
 NAMESPACE = "http://schemas.microsoft.com/windows/2004/02/mit/task"
 DESCRIPTION = "Filing-fetch scheduled document refresh"
-DEFAULT_TICK_TIMEOUT_SECONDS = 600
+DEFAULT_TICK_TIMEOUT_SECONDS = 1800
+_WATCHDOG_GRACE_SECONDS = 180
 TICK_TIMEOUT_EXIT = 124
 _NS = {"t": NAMESPACE}
 xml.register_namespace("", NAMESPACE)
@@ -146,6 +147,35 @@ def _action_args(args: argparse.Namespace) -> list[str]:
             "--jobs-dir", str(args.jobs_dir)]
 
 
+def _configured_tick_seconds(refresh_config: Path | None) -> float | None:
+    if refresh_config is None or not refresh_config.is_file():
+        return None
+    try:
+        payload = json.loads(refresh_config.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError) as exc:
+        _LOGGER.debug(
+            "could not read refresh config for watchdog timeout: %s",
+            redact_text(type(exc).__name__),
+        )
+        return None
+    if not isinstance(payload, dict):
+        return None
+    limits = payload.get("limits")
+    raw = limits.get("tick_seconds") if isinstance(limits, dict) else None
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool) and math.isfinite(raw) and raw > 0:
+        return float(raw)
+    return None
+
+
+def _resolve_tick_timeout_seconds(refresh_config: Path | None, explicit: float | None) -> int | float:
+    if explicit is not None:
+        return explicit
+    tick_seconds = _configured_tick_seconds(refresh_config)
+    if tick_seconds is not None:
+        return max(DEFAULT_TICK_TIMEOUT_SECONDS, int(tick_seconds) + _WATCHDOG_GRACE_SECONDS)
+    return DEFAULT_TICK_TIMEOUT_SECONDS
+
+
 def _normalized(args: argparse.Namespace) -> argparse.Namespace:
     args.owner_root = args.owner_root or OWNER_ROOT
     if args.owner_root is not None:
@@ -154,7 +184,10 @@ def _normalized(args: argparse.Namespace) -> argparse.Namespace:
     if args.config is not None:
         args.config = args.config.resolve()
         args.refresh_config = (args.refresh_config or args.config.with_name("scheduled_refresh.json")).resolve()
+    elif args.refresh_config is not None:
+        args.refresh_config = args.refresh_config.resolve()
     args.jobs_dir = args.jobs_dir.resolve()
+    args.tick_timeout_seconds = _resolve_tick_timeout_seconds(args.refresh_config, args.tick_timeout_seconds)
     return args
 
 
@@ -176,8 +209,11 @@ def run(argv=None, *, diagnostics) -> int:
     parser.add_argument("--task-name")
     parser.add_argument("--owner-root", type=Path, help=argparse.SUPPRESS)
     parser.add_argument(
-        "--tick-timeout-seconds", type=_positive_seconds, default=DEFAULT_TICK_TIMEOUT_SECONDS,
-        help="Windows watchdog deadline for the complete tick process (default: %(default)s)",
+        "--tick-timeout-seconds", type=_positive_seconds, default=None,
+        help=(
+            "Windows watchdog deadline for the complete tick process "
+            f"(default: {DEFAULT_TICK_TIMEOUT_SECONDS}, or tick_seconds + {_WATCHDOG_GRACE_SECONDS} when larger)"
+        ),
     )
     args = parser.parse_args(argv)
     if args.action != "remove":

@@ -149,8 +149,11 @@ class _Refresh:
             run["discovery_index"] += 1
             self.progress.save()
             return True
-        scope_keys = [stable_key([*member_scope(member), member["market"], kind]) for kind in kinds]
-        since = self._since(scope_keys)
+        scope_keys_by_kind = {
+            kind: stable_key([*member_scope(member), member["market"], kind])
+            for kind in kinds
+        }
+        since = self._since(list(scope_keys_by_kind.values()))
         cursor = run["discovery_cursor"]
         request = {
             "schema_version": "cwp-incremental-discovery-request/1",
@@ -174,19 +177,38 @@ class _Refresh:
                 run["usage"][counter] += usage[field]
             else:
                 run["usage"]["metadata_usage_incomplete"] = True
-        candidates_proven = True
+        failed_kinds = set(run.get("discovery_failed_kinds") or ())
+        kind_coverage = page.get("kind_coverage")
+        if isinstance(kind_coverage, dict) and kind_coverage:
+            for kind in kinds:
+                if kind_coverage.get(kind) != "complete":
+                    failed_kinds.add(kind)
+        elif page["coverage"] != "complete":
+            failed_kinds.update(kinds)
         for candidate in page["candidates"]:
-            candidates_proven &= self._add_candidate(member, kinds, since, candidate)
+            ok, failed_kind = self._add_candidate(member, kinds, since, candidate)
+            if not ok:
+                if failed_kind is not None:
+                    failed_kinds.add(failed_kind)
+                else:
+                    failed_kinds.update(kinds)
+        run["discovery_failed_kinds"] = sorted(failed_kinds)
         # A continuation is independent of coverage. A later complete page
         # cannot erase an explicitly incomplete earlier page from this scope.
-        run["discovery_complete"] &= candidates_proven and page["coverage"] == "complete"
+        run["discovery_complete"] &= not failed_kinds and page["coverage"] == "complete"
         next_cursor = page.get("next_cursor")
         self.progress.record(*self.progress.owner_reasons(page))
         watermark = None
         if next_cursor is None or next_cursor in run["discovery_cursors"]:
-            if run["discovery_complete"] and next_cursor is None and page["coverage"] == "complete":
-                watermark = dict.fromkeys(scope_keys, run["as_of_date"])
-            else:
+            if next_cursor is None:
+                succeeded_keys = [
+                    scope_keys_by_kind[kind]
+                    for kind in kinds
+                    if kind not in failed_kinds
+                ]
+                if succeeded_keys:
+                    watermark = dict.fromkeys(succeeded_keys, run["as_of_date"])
+            if not (run["discovery_complete"] and next_cursor is None and page["coverage"] == "complete"):
                 self.progress.record("discovery_partial", partial=True)
             self._next_member()
         else:
@@ -210,17 +232,18 @@ class _Refresh:
         self.run["discovery_cursor"] = None
         self.run["discovery_complete"] = True
         self.run["discovery_cursors"] = []
+        self.run["discovery_failed_kinds"] = []
 
-    def _add_candidate(self, identity: dict, kinds: list[str], since: str, candidate: dict) -> bool:
+    def _add_candidate(self, identity: dict, kinds: list[str], since: str, candidate: dict) -> tuple[bool, str | None]:
         if not isinstance(candidate, dict):
             self.progress.record("discovery_candidate_scope_unverified")
-            return False
+            return False, None
         bound_scope = candidate.get("identity")
         if bound_scope is not None and (not isinstance(bound_scope, dict) or any(
             bound_scope.get(field) != identity[field] for field in ("entity_id", "listing_id")
         )):
             self.progress.record("discovery_candidate_scope_unverified")
-            return False
+            return False, None
         accession, provider, kind = (candidate.get(field) for field in (
             "provider_document_id", "provider", "document_kind",
         ))
@@ -228,11 +251,13 @@ class _Refresh:
                 or not provider or candidate.get("source_market") != identity["market"]
                 or kind not in kinds):
             self.progress.record("discovery_candidate_scope_unverified")
-            return False
+            return False, None
         published = _published_date(candidate)
-        if published is None or not since <= published <= self.run["as_of_date"]:
+        if published is None:
             self.progress.record("discovery_publication_unverified")
-            return False
+            return False, kind
+        if not since <= published <= self.run["as_of_date"]:
+            return True, None
         year, quarter = _period(candidate)
         ref = source_reference(candidate.get("source_ref"))
         scope = [*member_scope(identity), identity["market"]]
@@ -250,7 +275,7 @@ class _Refresh:
                 "intent": "fetch_if_missing", "acquisition_limits": self.options.acquisition,
             }
             self._queue(key, "transcript.acquire", request, None, member_scope(identity), [])
-        return True
+        return True, None
 
     def _filing_request(self, identity: dict, candidate: dict, year: int | None,
                         quarter: int | None) -> dict:
@@ -388,8 +413,8 @@ class _Refresh:
         run["state"] = "superseded"
         remaining = {key: work for key, work in run["work"].items() if work["acquire_state"] == "pending"
                      or work["acquire_state"] == "ready" and work.get("read_state") not in READ_FINISHED}
-        run["counts"]["pending"] = len(remaining) + len(run["suspended"])
-        self.progress.finish({**run["suspended"], **remaining})
+        run["counts"]["pending"] = len(remaining)
+        self.progress.finish(remaining)
 
     def _finish(self) -> bool:
         run = self.run
@@ -399,7 +424,7 @@ class _Refresh:
         }
         run["counts"]["pending"] = len(pending)
         run["state"] = "partial" if pending or run["partial"] else "completed"
-        self.progress.finish({**run["suspended"], **pending})
+        self.progress.finish(pending)
         return False
 
 

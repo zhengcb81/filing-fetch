@@ -8,29 +8,14 @@ from pathlib import Path
 import ff_job_engines
 from ff_job_observation import JobObservations
 from ff_job_store import JobStore
-from ff_runtime_feedback import ATTEMPT_ENV, FEEDBACK_SOURCE_FILES, RUN_ENV, implementation_version
+from ff_runtime_feedback import ATTEMPT_ENV, RUN_ENV, implementation_version
 from ff_runtime_log import safe_identity
 from filing_fetch.domain.settings import FFSettings
 from filing_fetch.usecases import job_actions, job_execution
 from filing_fetch.usecases.job_state import RunCoordinates
 
 
-_RUNNER_VERSION = implementation_version(
-    __file__, "ff-job/1",
-    related=(
-        ff_job_engines.__file__, *FEEDBACK_SOURCE_FILES, "ff_job_recovery.py", "ff_job_contracts.py",
-        "ff_job_errors.py", "ff_job_spend_contract.py",
-        "ff_job_observation.py", "ff_job_store.py", "ff_configuration.py",
-        "ff_transcript_entrypoint.py", "transcript_companion.py", "transcript_tool_transport.py",
-        "transcript_view_transport.py",
-        "ff_et_process.py", "ff_et_configuration.py", "ff_deployment_files.py",
-        "transcript_reuse_selection.py",
-        "ff_catalog_retry.py", "ff_provider_cause.py", "ff_request_diagnostic_contract.py",
-        "ff_source_failure.py", "ff_operation_usage.py",
-        "ff_financial_statements.py", "ff_statement_usecase.py", "ff_statement_feedback.py",
-    ),
-    packages=("filing_fetch",),
-)
+_RUNNER_VERSION = implementation_version(__file__, "ff-job/1")
 
 
 def run_job(

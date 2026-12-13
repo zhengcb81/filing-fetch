@@ -689,18 +689,16 @@ def test_killed_job_cold_reads_observed_process_loss(tmp_path, recovery):
     assert case.count() == 1
 
 
-def test_job_version_tracks_source_owner_in_an_installed_package(tmp_path):
+def test_job_version_uses_fast_static_hex_token_without_walking_packages(tmp_path, monkeypatch):
+    import re
     from ff_runtime_feedback import implementation_version
 
     entry = tmp_path / "ff_job_runner.py"
-    entry.write_text("entry", encoding="utf-8")
-    owner = tmp_path / "filing_fetch" / "usecases"
-    owner.mkdir(parents=True)
-    completion = owner / "complete.py"
-    completion.write_text("original completion", encoding="utf-8")
-    before = implementation_version(str(entry), "ff-job/1", packages=("filing_fetch",))
-    assert before != "ff-job/1"
+    monkeypatch.setattr(Path, "read_bytes", lambda self: (_ for _ in ()).throw(AssertionError("unexpected disk read")))
+    monkeypatch.setattr(Path, "rglob", lambda self, pattern: (_ for _ in ()).throw(AssertionError("unexpected tree walk")))
 
-    completion.write_text("refined completion", encoding="utf-8")
-    after = implementation_version(str(entry), "ff-job/1", packages=("filing_fetch",))
-    assert after not in (before, "ff-job/1")
+    token = implementation_version(str(entry), "ff-job/1", packages=("filing_fetch",))
+    other = implementation_version(str(entry), "ff-scheduled-refresh/1", packages=("filing_fetch",))
+    assert re.fullmatch(r"[0-9a-f]{64}", token)
+    assert token != "ff-job/1"
+    assert token != other

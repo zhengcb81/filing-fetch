@@ -20,10 +20,12 @@ import time
 from typing import BinaryIO, NamedTuple, cast
 
 from ff_process_tree import (
+    CREATE_SUSPENDED,
     WindowsJob,
     assign_windows_job,
     finish_owned_process,
     kill_owned_group,
+    resume_windows_process,
     wait_owned_group_stopped,
     pid_is_alive as pid_is_alive,
 )
@@ -193,10 +195,10 @@ def _close_pipes(proc: subprocess.Popen) -> None:
 
 def _spawn(command, input_bytes, cwd, env, discard_stdout=False):
     windows = os.name == "nt"
-    argv = held_windows_command(command) if windows else command
+    flags = (subprocess.CREATE_NO_WINDOW | CREATE_SUSPENDED) if windows else 0
     try:
         proc = subprocess.Popen(
-            argv,
+            command,
             stdin=subprocess.PIPE if windows or input_bytes is not None else subprocess.DEVNULL,
             stdout=subprocess.DEVNULL if discard_stdout else subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -205,7 +207,7 @@ def _spawn(command, input_bytes, cwd, env, discard_stdout=False):
             shell=False,
             bufsize=0,
             start_new_session=not windows,
-            creationflags=subprocess.CREATE_NO_WINDOW if windows else 0,
+            creationflags=flags,
         )
     except OSError as error:
         # Only this pre-Popen boundary proves no target/provider could run.
@@ -214,7 +216,7 @@ def _spawn(command, input_bytes, cwd, env, discard_stdout=False):
     try:
         job = _assign_windows_job(proc) if windows else None
     except BaseException as error:
-        # Bootstrap cannot create user children yet. Even assignment failures are reaped.
+        # Suspended child cannot run user code or spawn descendants yet. Even assignment failures are reaped.
         proc.kill()
         proc.wait(timeout=_effective_cleanup_grace())
         _close_pipes(proc)
@@ -345,11 +347,21 @@ class _IOState:
                 self.finish(kind)
             else:
                 self.launch(self.read, (stream, kind, cap), f"{kind}-reader")
+        if os.name == "nt":
+            try:
+                resume_windows_process(proc)
+            except OSError as error:
+                raise TransportError("could not resume owned process") from error
         if proc.stdin is None:
             self.finish("stdin")
+        elif payload is None:
+            try:
+                proc.stdin.close()
+            except OSError as error:
+                self.write_error = error
+            self.finish("stdin")
         else:
-            data = (b"\0" if os.name == "nt" else b"") + (payload or b"")
-            self.launch(self.write, (proc.stdin, data), "stdin-writer")
+            self.launch(self.write, (proc.stdin, payload), "stdin-writer")
 
     def launch(self, target, args, kind: str) -> None:
         thread = threading.Thread(target=target, args=args, name=f"ff-process-{kind}", daemon=False)

@@ -1,7 +1,6 @@
 """The durable execution policy only needs its declared state and effect ports."""
 
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 from textwrap import dedent
@@ -139,10 +138,10 @@ def test_durable_job_preserves_original_outcome_when_delivery_fails(tmp_path):
     assert completed.returncode == 0, completed.stderr
 
 
-def test_durable_runner_fingerprint_binds_all_statement_effect_and_receipt_sources(tmp_path):
+def test_durable_runner_uses_stable_64_hex_static_version_without_tree_hash(tmp_path):
+    import re
+
     scripts = Path(__file__).resolve().parents[1] / "scripts"
-    installed = tmp_path / "install"
-    shutil.copytree(scripts, installed, ignore=shutil.ignore_patterns("__pycache__"))
     program = (
         "import sys; sys.path.insert(0, sys.argv[1]); "
         "import ff_job_runner; print(ff_job_runner._RUNNER_VERSION)"
@@ -150,21 +149,14 @@ def test_durable_runner_fingerprint_binds_all_statement_effect_and_receipt_sourc
 
     def fingerprint():
         result = subprocess.run(
-            [sys.executable, "-I", "-S", "-B", "-c", program, str(installed)],
+            [sys.executable, "-I", "-S", "-B", "-c", program, str(scripts)],
             cwd=tmp_path, capture_output=True, text=True, timeout=20,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         assert result.returncode == 0, result.stderr
         return result.stdout.strip()
 
-    original = fingerprint()
-    assert len(original) == 64
-    for name in ("ff_financial_statements.py", "ff_statement_usecase.py", "ff_statement_feedback.py",
-                 "ff_feedback_cli.py", "ff_feedback_delivery.py", "ff_feedback_diagnostic.py", "ff_feedback_context.py"):
-        source = installed / name
-        before = source.read_bytes()
-        source.write_bytes(before + b"\n# Different installed statement owner source\n")
-        try:
-            assert fingerprint() != original, name
-        finally:
-            source.write_bytes(before)
+    first = fingerprint()
+    second = fingerprint()
+    assert first == second
+    assert re.fullmatch(r"[0-9a-f]{64}", first)

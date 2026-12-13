@@ -62,6 +62,9 @@ class CliDiagnostics:
             self.described_error = id(error)
 
 
+STATIC_IMPLEMENTATION_VERSION = "filing-fetch/1.2.0"
+
+
 def source_package_hashes(root: Path, packages: tuple[str, ...]):
     """Hash a package's installed source with stable relative path identity."""
     for package in packages:
@@ -73,27 +76,24 @@ def source_package_hashes(root: Path, packages: tuple[str, ...]):
 def implementation_version(
     source: str, fallback: str, *, related: tuple[str, ...] = (), packages: tuple[str, ...] = (),
 ) -> str:
-    try:
-        owner_source = Path(source)
-        digest = hashlib.sha256(owner_source.read_bytes())
-        for filename in related:
-            part = owner_source.parent / filename
-            digest.update(part.name.encode("utf-8") + b"\0" + hashlib.sha256(part.read_bytes()).digest())
-        for package_hash in source_package_hashes(owner_source.parent, packages):
-            digest.update(package_hash)
-        return digest.hexdigest()
-    except OSError:
-        return fallback
+    """Return a deterministic 64-char hex version token without walking source files."""
+    _ = (related, packages)
+    source_name = Path(source).name if source else ""
+    token = f"{STATIC_IMPLEMENTATION_VERSION}:{fallback}:{source_name}"
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 def observed_cli(surface, *, local_only=False, version: Callable[[], str] | None = None):
     """Bind one process entry, including owner-side validation after argument parsing."""
     def decorate(function):
-        code_version = (version() if version is not None
-                        else implementation_version(function.__code__.co_filename, "ff-cli/1"))
+        static_version = (
+            None if version is not None
+            else implementation_version(function.__code__.co_filename, "ff-cli/1")
+        )
 
         @wraps(function)
         def run(argv=None):
+            code_version = version() if version is not None else (static_version or "ff-cli/1")
             invocation = CliDiagnostics(surface, tuple(sys.argv[1:] if argv is None else argv), code_version)
             try:
                 return function(argv, diagnostics=invocation)

@@ -117,10 +117,10 @@ def test_two_real_cli_ticks_share_one_scope_and_read_each_source_once(tmp_path):
     assert after["last_run"]["usage"]["metadata_requests"] == 3
     assert len(run("runs")["items"]) == 1
     calls = [json.loads(line) for line in (cwp / "calls.jsonl").read_text().splitlines()]
-    assert [row["operation"] for row in calls] == ["discover"] * 3 + ["read"] * 3
+    assert [row["operation"] for row in calls] == ["discover"] * 3 + ["read"]
     reads = [row["request"] for row in calls if row["operation"] == "read"]
-    assert len({request["run_id"] for request in reads}) == 3
-    assert {request["sources"][0]["document_id"] for request in reads if len(request["sources"]) == 1} == {
+    assert len(reads) == 1
+    assert {ref["document_id"] for ref in reads[0]["sources"]} == {
         "public-source-CN", "public-source-HK", "public-source-US",
     }
     assert not (store / "jobs").exists()
