@@ -384,3 +384,22 @@ def test_windows_spawn_launches_command_directly_with_create_suspended(monkeypat
     assert isinstance(proc, FakeProc) and job == "fake-job"
     assert captured["argv"] == command
     assert captured["kwargs"]["creationflags"] == (0x08000000 | fpt.CREATE_SUSPENDED)
+
+
+def test_resume_windows_process_wraps_missing_handle_or_api_as_oserror(monkeypatch):
+    from types import SimpleNamespace
+    import ff_process_tree as tree
+
+    monkeypatch.setattr(tree.sys, "platform", "win32")
+    monkeypatch.setattr(tree.ctypes, "WinDLL", lambda *a, **kw: SimpleNamespace(), raising=False)
+    with pytest.raises(OSError, match="resume handle or API unavailable"):
+        tree.resume_windows_process(SimpleNamespace())
+
+    class FakeNtdll:
+        class NtResumeProcess:
+            argtypes = None
+            restype = None
+
+    monkeypatch.setattr(tree.ctypes, "WinDLL", lambda *a, **kw: FakeNtdll(), raising=False)
+    with pytest.raises(OSError, match="resume handle or API unavailable"):
+        tree.resume_windows_process(SimpleNamespace(_handle=None))

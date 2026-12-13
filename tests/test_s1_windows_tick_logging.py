@@ -270,3 +270,41 @@ def test_watchdog_timeout_defaults_to_1800_and_tracks_refresh_config_tick_second
         "--tick-timeout-seconds", "90",
     ]) == 0
     assert captured == [2580, 90.0]
+
+    # is_file() OSError must be handled cleanly inside _configured_tick_seconds.
+    class UnreadablePath:
+        def is_file(self):
+            raise OSError("permission denied")
+
+    assert launcher._configured_tick_seconds(UnreadablePath()) is None
+
+    # Task XML omits --tick-timeout-seconds when not explicitly overridden so live
+    # tick_seconds edits take effect without reinstalling, and keeps explicit overrides.
+    monkeypatch.setattr(launcher, "_identity", lambda: ("user", "S-1-5-21-123"))
+    fake_pythonw = tmp_path / "pythonw.exe"
+    fake_pythonw.write_bytes(b"")
+    monkeypatch.setattr(launcher.shutil, "which", lambda name: str(fake_pythonw))
+
+    from xml.etree import ElementTree as xml_et
+
+    default_args = launcher._normalized(
+        launcher.argparse.Namespace(
+            action="preview", config=config, refresh_config=refresh_cfg,
+            jobs_dir=jobs_dir, python=Path(sys.executable), task_name=None,
+            owner_root=None, tick_timeout_seconds=None,
+        )
+    )
+    default_xml = xml_et.fromstring(launcher._task_xml(None, default_args, "S-1-5-21-123", "TestTask"))
+    default_exec_args = launcher._find(default_xml, "t:Actions/t:Exec/t:Arguments")
+    assert default_exec_args is not None and "--tick-timeout-seconds" not in default_exec_args
+
+    explicit_args = launcher._normalized(
+        launcher.argparse.Namespace(
+            action="preview", config=config, refresh_config=refresh_cfg,
+            jobs_dir=jobs_dir, python=Path(sys.executable), task_name=None,
+            owner_root=None, tick_timeout_seconds=90.0,
+        )
+    )
+    explicit_xml = xml_et.fromstring(launcher._task_xml(None, explicit_args, "S-1-5-21-123", "TestTask"))
+    explicit_exec_args = launcher._find(explicit_xml, "t:Actions/t:Exec/t:Arguments")
+    assert explicit_exec_args is not None and "--tick-timeout-seconds 90.0" in explicit_exec_args

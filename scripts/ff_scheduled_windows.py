@@ -148,9 +148,11 @@ def _action_args(args: argparse.Namespace) -> list[str]:
 
 
 def _configured_tick_seconds(refresh_config: Path | None) -> float | None:
-    if refresh_config is None or not refresh_config.is_file():
+    if refresh_config is None:
         return None
     try:
+        if not refresh_config.is_file():
+            return None
         payload = json.loads(refresh_config.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, ValueError) as exc:
         _LOGGER.debug(
@@ -187,6 +189,7 @@ def _normalized(args: argparse.Namespace) -> argparse.Namespace:
     elif args.refresh_config is not None:
         args.refresh_config = args.refresh_config.resolve()
     args.jobs_dir = args.jobs_dir.resolve()
+    args.explicit_tick_timeout_seconds = args.tick_timeout_seconds
     args.tick_timeout_seconds = _resolve_tick_timeout_seconds(args.refresh_config, args.tick_timeout_seconds)
     return args
 
@@ -241,8 +244,10 @@ def _task_xml(parser, args, sid, task_name):
         launcher = Path(candidate)
     arguments = [
         "-B", str(Path(__file__).resolve()), "run", "--python", str(args.python),
-        "--tick-timeout-seconds", str(args.tick_timeout_seconds), *_action_args(args),
     ]
+    if getattr(args, "explicit_tick_timeout_seconds", None) is not None:
+        arguments.extend(("--tick-timeout-seconds", str(args.tick_timeout_seconds)))
+    arguments.extend(_action_args(args))
     if args.owner_root is not None:
         arguments.extend(("--owner-root", str(args.owner_root)))
     return task_definition(

@@ -234,10 +234,14 @@ def resume_windows_process(proc: subprocess.Popen) -> None:
     """Resume a process spawned with CREATE_SUSPENDED after Job attachment."""
     if sys.platform != "win32":
         raise OSError("Windows process resume unavailable on this platform")
-    ntdll = ctypes.WinDLL("ntdll", use_last_error=False)
-    ntdll.NtResumeProcess.argtypes = [wintypes.HANDLE]
-    ntdll.NtResumeProcess.restype = ctypes.c_long
-    handle = int(getattr(proc, "_handle"))
-    status = ntdll.NtResumeProcess(handle)
+    try:
+        ntdll = ctypes.WinDLL("ntdll", use_last_error=False)
+        resume = ntdll.NtResumeProcess
+        resume.argtypes = [wintypes.HANDLE]
+        resume.restype = ctypes.c_long
+        handle = int(getattr(proc, "_handle"))
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise OSError("Windows process resume handle or API unavailable") from exc
+    status = resume(handle)
     if status != 0:
         raise OSError(f"NtResumeProcess failed with status 0x{status & 0xFFFFFFFF:08x}")

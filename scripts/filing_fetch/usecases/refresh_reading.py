@@ -28,7 +28,6 @@ class ScheduledReading:
         self.__resume_read = resume_read
         self.__reads_left = max_documents
         self.__limits = limits
-        self.__tick_seconds = tick_seconds
 
     def run_stage(self) -> bool:
         run = self.__progress.run

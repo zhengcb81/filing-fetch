@@ -45,6 +45,18 @@ def _published_date(candidate: dict) -> str | None:
     return None
 
 
+def _is_unresolved_paid_work(work: dict) -> bool:
+    if not isinstance(work, dict) or work.get("read_state") in READ_FINISHED:
+        return False
+    batch = work.get("reading_batch")
+    if not isinstance(batch, dict):
+        return False
+    request = batch.get("request")
+    if not isinstance(request, dict) or request.get("reading_level") == "local":
+        return False
+    return batch.get("dispatch_admitted") is not False or bool(work.get("read_attempt"))
+
+
 class _Refresh:
     def __init__(
         self, store: RefreshState, ports: RefreshOwners, options: Deployment,
@@ -96,13 +108,18 @@ class _Refresh:
                                      timeout=self.progress.timeout(self.options.discovery["timeout_seconds"]))
         except OwnerUnavailable as exc:
             if exc.reason == "roster_snapshot_changed":
-                run.update(roster_snapshot_id=None, roster_cursor=None, members=[])
+                run.update(roster_snapshot_id=None, roster_cursor=None, roster_complete=True, members=[])
             raise
         next_cursor = page.get("next_cursor")
         if (snapshot is not None and snapshot != page["snapshot_id"]
                 or next_cursor is not None and next_cursor == cursor):
-            run.update(roster_snapshot_id=None, roster_cursor=None, members=[])
+            run.update(roster_snapshot_id=None, roster_cursor=None, roster_complete=True, members=[])
             raise OwnerUnavailable("roster_snapshot_changed")
+        reasons = self.progress.owner_reasons(page)
+        if "roster_complete" not in run:
+            run["roster_complete"] = snapshot is None and cursor is None
+        if reasons:
+            run["roster_complete"] = False
         before = {member_scope(member) for member in run["members"]}
         for member in page["items"]:
             if member_scope(member) not in before:
@@ -120,7 +137,6 @@ class _Refresh:
                     run["suspended"][key] = work
             if run["suspended"]:
                 self.progress.record("pending_outside_current_scope")
-        reasons = self.progress.owner_reasons(page)
         self.progress.record(*reasons, partial=bool(reasons))
         self.progress.save()
         return True
@@ -178,11 +194,20 @@ class _Refresh:
             else:
                 run["usage"]["metadata_usage_incomplete"] = True
         failed_kinds = set(run.get("discovery_failed_kinds") or ())
+        if "discovery_failed_kinds" not in run and not run.get("discovery_complete", True):
+            failed_kinds.update(kinds)
         kind_coverage = page.get("kind_coverage")
-        if isinstance(kind_coverage, dict) and kind_coverage:
-            for kind in kinds:
-                if kind_coverage.get(kind) != "complete":
-                    failed_kinds.add(kind)
+        if page["coverage"] == "unavailable":
+            failed_kinds.update(kinds)
+        elif isinstance(kind_coverage, dict) and kind_coverage:
+            if page["coverage"] != "complete" and all(
+                kind_coverage.get(kind) == "complete" for kind in kinds
+            ):
+                failed_kinds.update(kinds)
+            else:
+                for kind in kinds:
+                    if kind_coverage.get(kind) != "complete":
+                        failed_kinds.add(kind)
         elif page["coverage"] != "complete":
             failed_kinds.update(kinds)
         for candidate in page["candidates"]:
@@ -407,14 +432,31 @@ class _Refresh:
         self.progress.save()
         return True
 
+    def _retained_suspended(self) -> dict:
+        run = self.run
+        suspended = run["suspended"]
+        if not suspended:
+            return {}
+        if not (
+            run.get("roster_complete") is True
+            and run.get("roster_snapshot_id") is not None
+            and run.get("roster_cursor") is None
+        ):
+            return dict(suspended)
+        return {
+            key: work for key, work in suspended.items()
+            if _is_unresolved_paid_work(work)
+        }
+
     def _supersede(self) -> None:
         run = self.run
         self.progress.record("settings_scope_changed")
         run["state"] = "superseded"
         remaining = {key: work for key, work in run["work"].items() if work["acquire_state"] == "pending"
                      or work["acquire_state"] == "ready" and work.get("read_state") not in READ_FINISHED}
-        run["counts"]["pending"] = len(remaining)
-        self.progress.finish(remaining)
+        retained = self._retained_suspended()
+        run["counts"]["pending"] = len(remaining) + len(retained)
+        self.progress.finish({**retained, **remaining})
 
     def _finish(self) -> bool:
         run = self.run
@@ -422,9 +464,10 @@ class _Refresh:
             key: work for key, work in run["work"].items()
             if work["acquire_state"] == "pending" or work.get("read_state") == "deferred"
         }
+        retained = self._retained_suspended()
         run["counts"]["pending"] = len(pending)
         run["state"] = "partial" if pending or run["partial"] else "completed"
-        self.progress.finish(pending)
+        self.progress.finish({**retained, **pending})
         return False
 
 

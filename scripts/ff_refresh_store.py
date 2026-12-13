@@ -127,7 +127,7 @@ class RefreshStore:
                 "as_of_date": now.astimezone(ZoneInfo(state["settings"]["cadence"]["time_zone"])).date().isoformat(),
                 "started_at": utc_text(now), "updated_at": utc_text(now),
                 "settings": state["settings"].copy(), "state": "discovering",
-                "roster_snapshot_id": None, "roster_cursor": None, "members": [],
+                "roster_snapshot_id": None, "roster_cursor": None, "roster_complete": True, "members": [],
                 "work": state["pending"].copy(), "suspended": {},
                 "discovery_index": 0, "discovery_cursor": None,
                 "discovery_complete": True, "discovery_cursors": [],

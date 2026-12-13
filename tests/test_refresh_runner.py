@@ -1080,3 +1080,254 @@ def test_out_of_scope_suspended_work_is_dropped_and_not_carried_eternally(tmp_pa
     assert steady["pending"] == {}
     assert steady["last_run"]["state"] == "completed"
     assert "pending_outside_current_scope" not in steady["last_run"]["reason_codes"]
+
+
+@pytest.mark.parametrize("status_recovers", [True, False])
+def test_suspended_paid_summary_batch_survives_temporary_removal_without_double_spend(
+    tmp_path, status_recovers,
+):
+    store = RefreshStore(tmp_path)
+    store.configure(
+        _settings(reading_level="summary", transcripts_enabled=False, backlog_enabled=False),
+        None,
+    )
+    second = {**IDENTITY, "entity_id": "issuer-2", "listing_id": "listing-2", "ticker": "CTWO"}
+    settled = {"cost_state": "known", "cost_usd": "0.002", "model_requests": 1, "tokens": 120}
+
+    class PaidRosterToggle(Owners):
+        members = [IDENTITY]
+        status_available = False
+        paid_dispatches = 0
+        resumed_requests = []
+
+        def roster(self, scope, cursor, snapshot, *, timeout):
+            return {
+                "snapshot_id": "snap-" + ",".join(m["entity_id"] for m in self.members),
+                "items": list(self.members),
+                "next_cursor": None,
+                "reason_codes": [],
+            }
+
+        def discover(self, request, *, timeout):
+            entity = request["identity"]["entity_id"]
+            if entity != IDENTITY["entity_id"]:
+                return {
+                    "candidates": [], "coverage": "complete", "next_cursor": None,
+                    "usage": {"http_requests": 1, "response_bytes": 10}, "reason_codes": [],
+                }
+            return {
+                "candidates": [{
+                    "provider": "sec", "provider_document_id": "paid-doc-1",
+                    "source_market": "US", "document_kind": "annual_report",
+                    "published_at": request["as_of_date"], "source_ref": SOURCE,
+                }],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 25}, "reason_codes": [],
+            }
+
+        def read(self, request, *, timeout):
+            self.read_calls.append(request)
+            self.paid_dispatches += 1
+            self.receipt = {
+                "items": [{
+                    "source_ref": ref, "state": "summarized", "reused": False,
+                    "result_ref": "paid-artifact", "reason_codes": [],
+                } for ref in request["sources"]],
+                "usage": settled,
+                "reason_codes": [],
+            }
+            raise OwnerUnavailable("original_read_reply_lost")
+
+        def read_status(self, run_id, *, timeout):
+            self.status_calls.append(run_id)
+            if not self.status_available:
+                raise OwnerUnavailable("reading_status_unavailable")
+            return self.receipt
+
+        def resume_read(self, request, *, timeout):
+            self.resumed_requests.append(request)
+            return self.receipt
+
+    owners = PaidRosterToggle()
+    # Day 0: paid summary dispatched for issuer-1, reply lost -> pending with original run_id.
+    run_tick(store, owners, Deployment(), now=TIME, resume_read=owners.resume_read)
+    original, = owners.read_calls
+    assert owners.paid_dispatches == 1
+    assert len(store.load()["pending"]) == 1
+
+    # Day 1: issuer-1 temporarily leaves a complete roster -> suspended paid item MUST stay in pending.
+    owners.members = [second]
+    run_tick(store, owners, Deployment(), now=TIME + timedelta(days=1), resume_read=owners.resume_read)
+    after_removal = store.load()
+    assert len(after_removal["pending"]) == 1
+    retained, = after_removal["pending"].values()
+    assert retained["reading_batch"]["request"]["run_id"] == original["run_id"]
+    assert owners.paid_dispatches == 1
+
+    # Day 2: issuer-1 returns -> must recover via read_status/resume_read using original run_id, zero double-spend.
+    owners.members = [IDENTITY]
+    owners.status_available = status_recovers
+    run_tick(store, owners, Deployment(), now=TIME + timedelta(days=2), resume_read=owners.resume_read)
+    assert owners.paid_dispatches == 1
+    assert owners.read_calls == [original]
+    assert owners.status_calls == [original["run_id"], original["run_id"]]
+    assert owners.resumed_requests == ([] if status_recovers else [original])
+    done = store.load()
+    assert done["pending"] == {}
+    assert done["last_run"]["counts"]["summarized"] == 1
+    assert done["last_run"]["usage"]["owner_cost_unknown"] == 0
+
+
+def test_partial_roster_preserves_suspended_pending_filings_until_roster_recovers(tmp_path):
+    store = RefreshStore(tmp_path)
+    store.configure(_settings(reading_level="off", transcripts_enabled=False, backlog_enabled=False), None)
+
+    class FlakyRosterOwners(Owners):
+        roster_degraded = False
+        fail_acquire = True
+
+        def roster(self, scope, cursor, snapshot, *, timeout):
+            if self.roster_degraded:
+                return {
+                    "snapshot_id": "snap-degraded",
+                    "items": [],
+                    "next_cursor": None,
+                    "reason_codes": ["roster_identity_unavailable"],
+                }
+            return {
+                "snapshot_id": "snap-full",
+                "items": [IDENTITY],
+                "next_cursor": None,
+                "reason_codes": [],
+            }
+
+        def discover(self, request, *, timeout):
+            self.discovery_calls.append(request)
+            return {
+                "candidates": [{
+                    "provider": "sec", "provider_document_id": "pending-filing-1",
+                    "source_market": "US", "document_kind": "annual_report",
+                    "published_at": request["as_of_date"],
+                }],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 20}, "reason_codes": [],
+            }
+
+        def acquire(self, key, kind, request, *, timeout, run_id):
+            if self.fail_acquire:
+                raise OwnerUnavailable("provider_down")
+            return super().acquire(key, kind, request, timeout=timeout, run_id=run_id)
+
+    owners = FlakyRosterOwners()
+    run_tick(store, owners, Deployment(), now=TIME)
+    assert len(store.load()["pending"]) == 1
+
+    # Transient listing failure omits issuer-1 from roster with non-empty reason_codes.
+    owners.roster_degraded = True
+    run_tick(store, owners, Deployment(), now=TIME + timedelta(days=1))
+    degraded = store.load()
+    assert degraded["last_run"]["state"] == "partial"
+    assert "roster_identity_unavailable" in degraded["last_run"]["reason_codes"]
+    assert len(degraded["pending"]) == 1
+
+    # Roster recovers on next tick -> preserved pending filing is acquired cleanly.
+    owners.roster_degraded = False
+    owners.fail_acquire = False
+    run_tick(store, owners, Deployment(), now=TIME + timedelta(days=2))
+    recovered = store.load()
+    assert recovered["pending"] == {}
+    assert recovered["last_run"]["state"] == "completed"
+    assert recovered["last_run"]["counts"]["downloaded"] == 1
+
+
+def test_resumed_pre_d2_mid_pagination_partial_discovery_fails_closed_on_watermarks(tmp_path):
+    store = RefreshStore(tmp_path)
+    settings = _settings(
+        document_kinds=["annual_report", "quarterly_report"],
+        reading_level="off",
+        transcripts_enabled=False,
+        backlog_enabled=False,
+    )
+    store.configure(settings, None)
+    run = store.begin(due_slot(settings["cadence"], TIME), store.load()["revision"], TIME)
+    # Simulate an upgraded pre-D2 run already mid-pagination after a partial page 1.
+    run.pop("discovery_failed_kinds", None)
+    run.update(
+        roster_snapshot_id="snap-pre-d2",
+        roster_cursor=None,
+        members=[IDENTITY],
+        discovery_index=0,
+        discovery_cursor="page-two",
+        discovery_cursors=["page-two"],
+        discovery_complete=False,
+    )
+    store.checkpoint(run)
+
+    class CompleteTailPage(Owners):
+        def discover(self, request, *, timeout):
+            assert request["cursor"] == "page-two"
+            return {
+                "candidates": [{
+                    "provider": "sec", "provider_document_id": "tail-annual",
+                    "source_market": "US", "document_kind": "annual_report",
+                    "published_at": request["as_of_date"], "source_ref": SOURCE,
+                }],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 20}, "reason_codes": [],
+            }
+
+    run_tick(store, CompleteTailPage(), Deployment(), now=TIME)
+    state = store.load()
+    assert state["watermarks"] == {}
+    assert state["last_run"]["state"] == "partial"
+    assert "discovery_partial" in state["last_run"]["reason_codes"]
+
+
+@pytest.mark.parametrize(
+    ("coverage", "kind_coverage", "expect_annual_watermark"),
+    [
+        ("unavailable", {"annual_report": "complete", "quarterly_report": "unavailable"}, False),
+        ("partial", {"annual_report": "complete", "quarterly_report": "complete"}, False),
+        ("partial", {"annual_report": "complete", "quarterly_report": "partial"}, True),
+    ],
+)
+def test_discovery_coverage_and_kind_coverage_contradictions_fail_closed(
+    tmp_path, coverage, kind_coverage, expect_annual_watermark,
+):
+    from ff_refresh_contracts import stable_key
+
+    store = RefreshStore(tmp_path)
+    store.configure(
+        _settings(
+            document_kinds=["annual_report", "quarterly_report"],
+            reading_level="off",
+            transcripts_enabled=False,
+            backlog_enabled=False,
+        ),
+        None,
+    )
+
+    class CoverageOwners(Owners):
+        def discover(self, request, *, timeout):
+            return {
+                "candidates": [{
+                    "provider": "sec", "provider_document_id": "annual-1",
+                    "source_market": "US", "document_kind": "annual_report",
+                    "published_at": request["as_of_date"], "source_ref": SOURCE,
+                }],
+                "coverage": coverage,
+                "kind_coverage": kind_coverage,
+                "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 20},
+                "reason_codes": [],
+            }
+
+    run_tick(store, CoverageOwners(), Deployment(), now=TIME)
+    state = store.load()
+    annual_key = stable_key([IDENTITY["entity_id"], IDENTITY["listing_id"], IDENTITY["market"], "annual_report"])
+    if expect_annual_watermark:
+        assert state["watermarks"] == {annual_key: "2026-11-23"}
+    else:
+        assert state["watermarks"] == {}
+    assert state["last_run"]["state"] == "partial"
+    assert "discovery_partial" in state["last_run"]["reason_codes"]
