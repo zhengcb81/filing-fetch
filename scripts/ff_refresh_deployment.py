@@ -33,6 +33,14 @@ def _positive(value: object, name: str, *, integer: bool = True) -> int | float:
 
 
 _KIND = re.compile(r"[a-z][a-z0-9_]{0,63}")
+MAX_LOOKBACK_DAYS = 36500
+
+
+def _bounded_days(value: object, name: str) -> int:
+    days = _positive(value, name, integer=True)
+    if days > MAX_LOOKBACK_DAYS:
+        raise ValueError(f"{name} must be at most {MAX_LOOKBACK_DAYS}")
+    return days
 
 
 def _lookback_days_by_kind(value: object) -> dict[str, int]:
@@ -42,7 +50,7 @@ def _lookback_days_by_kind(value: object) -> dict[str, int]:
     for kind, days in value.items():
         if not isinstance(kind, str) or not _KIND.fullmatch(kind):
             raise ValueError(f"lookback_days_by_kind has invalid document kind: {kind!r}")
-        result[kind] = _positive(days, f"lookback_days_by_kind.{kind}", integer=True)
+        result[kind] = _bounded_days(days, f"lookback_days_by_kind.{kind}")
     return result
 
 
@@ -155,13 +163,13 @@ def load_deployment(path: Path) -> Deployment:
         acquisitions=_positive(limits.get("acquisitions", base.acquisitions), "acquisitions"),
         reading_documents=_positive(limits.get("reading_documents", base.reading_documents),
                                     "reading_documents"),
-        lookback_days=_positive(config.get("lookback_days", base.lookback_days), "lookback_days"),
+        lookback_days=_bounded_days(config.get("lookback_days", base.lookback_days), "lookback_days"),
         lookback_days_by_kind=(
             _lookback_days_by_kind(config["lookback_days_by_kind"])
             if "lookback_days_by_kind" in config
             else dict(base.lookback_days_by_kind)
         ),
-        overlap_days=_positive(config.get("overlap_days", base.overlap_days), "overlap_days"),
+        overlap_days=_bounded_days(config.get("overlap_days", base.overlap_days), "overlap_days"),
         discovery=_limits(limits.get("discovery", {}), base.discovery),
         acquisition=_limits(limits.get("acquisition", {}), base.acquisition),
         reading=_limits(limits.get("reading", {}), base.reading),

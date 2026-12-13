@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from ff_refresh_contracts import Deployment, OwnerUnavailable, stable_key
 from ff_refresh_policy import due_slot, slot_consumed, work_scope
 from filing_fetch.domain.filing_protocol import CWP_TRANSCRIPT_DOCUMENT_KIND
@@ -11,6 +11,11 @@ from filing_fetch.domain.refresh_sources import member_scope, source_reference, 
 from .refresh_ports import RefreshObservation, RefreshOwners, RefreshState, ResumeExistingRead
 from .refresh_progress import AdmissionStopped, RefreshProgress
 from .refresh_reading import READ_FINISHED, ScheduledReading
+
+
+def _subtract_days(base: date, days: int) -> date:
+    ordinal = min(date.max.toordinal(), max(1, base.toordinal() - days))
+    return date.fromordinal(ordinal)
 
 
 def _filing_kinds(settings: dict) -> list[str]:
@@ -189,9 +194,13 @@ class _Refresh:
             self.progress.admit("discovery", request["request_id"])
             page = self.ports.discover(request, timeout=self.progress.timeout(self.options.discovery["timeout_seconds"]))
         except OwnerUnavailable as exc:
-            # Other companies and already-present originals can still progress.
+            if exc.reason == "scheduled_tick_deadline":
+                self.progress.record(exc.reason, error=exc)
+                self.progress.save()
+                return False
+            # Other discovery groups, companies and already-present originals can still progress.
             self.progress.record(exc.reason, partial=True, error=exc)
-            self._next_member()
+            self._next_discovery_group(len(groups))
             self.progress.save()
             return True
         usage = page.get("usage") or {}
@@ -253,11 +262,21 @@ class _Refresh:
         self, kind: str, scope_key: str, watermarks: dict[str, str], as_of: date,
     ) -> date:
         if scope_key in watermarks:
-            since = date.fromisoformat(watermarks[scope_key]) - timedelta(days=self.options.overlap_days)
+            since = _subtract_days(date.fromisoformat(watermarks[scope_key]), self.options.overlap_days)
         else:
             days = self.options.lookback_days_by_kind.get(kind, self.options.lookback_days)
-            since = as_of - timedelta(days=days)
+            since = _subtract_days(as_of, days)
         return min(as_of, since)
+
+    def _legacy_since_date(self, member: dict, kinds: list[str]) -> str:
+        watermarks = self.store.load()["watermarks"]
+        as_of = date.fromisoformat(self.run["as_of_date"])
+        dates = [
+            _subtract_days(date.fromisoformat(watermarks[key]), self.options.overlap_days)
+            if key in watermarks else _subtract_days(as_of, self.options.lookback_days)
+            for key in (stable_key([*member_scope(member), member["market"], kind]) for kind in kinds)
+        ]
+        return min(as_of, *dates).isoformat()
 
     def _discovery_groups(self, member: dict, kinds: list[str]) -> list[dict]:
         watermarks = self.store.load()["watermarks"]
@@ -277,18 +296,10 @@ class _Refresh:
             group_index = 0
         if not isinstance(groups, list) or not groups:
             if run.get("discovery_cursor") is not None:
-                watermarks = self.store.load()["watermarks"]
-                as_of = date.fromisoformat(run["as_of_date"])
-                earliest = min(
-                    self._since_date_for_kind(
-                        kind, stable_key([*member_scope(member), member["market"], kind]), watermarks, as_of,
-                    )
-                    for kind in kinds
-                ).isoformat()
-                groups = [{"since_date": earliest, "document_kinds": list(kinds)}]
-                group_index = 0
+                groups = [{"since_date": self._legacy_since_date(member, kinds), "document_kinds": list(kinds)}]
             else:
                 groups = self._discovery_groups(member, kinds)
+            group_index = 0
             run["discovery_groups"] = groups
             run["discovery_group_index"] = group_index
         return groups, group_index
@@ -409,8 +420,9 @@ class _Refresh:
                 "schema_version": "cwp-incremental-backlog-request/1",
                 "identity": member, "reading_level": run["settings"]["reading_level"],
                 "document_kinds": kinds,
-                "since_date": (date.fromisoformat(run["as_of_date"])
-                               - timedelta(days=self.options.lookback_days)).isoformat(),
+                "since_date": _subtract_days(
+                    date.fromisoformat(run["as_of_date"]), self.options.lookback_days,
+                ).isoformat(),
                 "as_of_date": run["as_of_date"], "cursor": cursor,
                 "limits": self.options.reading,
             }, timeout=self.progress.timeout(self.options.reading["timeout_seconds"]))
