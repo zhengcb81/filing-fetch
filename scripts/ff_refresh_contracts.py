@@ -35,6 +35,7 @@ class Deployment:
     acquisitions: int = 8
     reading_documents: int = 6
     lookback_days: int = 30
+    lookback_days_by_kind: dict[str, int] = field(default_factory=dict)
     overlap_days: int = 7
     discovery: dict = field(default_factory=lambda: {
         "max_bytes": 8 * 1024 * 1024, "timeout_seconds": 45, "max_cost_usd": "0.00",
@@ -46,11 +47,14 @@ class Deployment:
     reading: dict = field(default_factory=lambda: {"timeout_seconds": 120})
 
     def status_limits(self) -> dict:
-        return {
+        limits: dict[str, object] = {
             "tick_seconds": self.tick_seconds, "metadata_pages": self.metadata_pages,
             "acquisitions": self.acquisitions, "reading_documents": self.reading_documents,
             "discovery": self.discovery, "acquisition": self.acquisition, "reading": self.reading,
         }
+        if self.lookback_days_by_kind:
+            limits["lookback_days_by_kind"] = dict(self.lookback_days_by_kind)
+        return limits
 
 
 def stable_key(value: object) -> str:

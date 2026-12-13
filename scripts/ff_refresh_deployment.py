@@ -6,6 +6,7 @@ import ipaddress
 import math
 import os
 from pathlib import Path
+import re
 import sys
 from typing import Literal, overload
 from urllib.parse import urlsplit
@@ -29,6 +30,20 @@ def _positive(value: object, name: str, *, integer: bool = True) -> int | float:
     if (type(value) is int or (not integer and type(value) is float and math.isfinite(value))) and value > 0:
         return value
     raise ValueError(f"{name} must be positive and finite")
+
+
+_KIND = re.compile(r"[a-z][a-z0-9_]{0,63}")
+
+
+def _lookback_days_by_kind(value: object) -> dict[str, int]:
+    if not isinstance(value, dict):
+        raise ValueError("lookback_days_by_kind must be an object")
+    result: dict[str, int] = {}
+    for kind, days in value.items():
+        if not isinstance(kind, str) or not _KIND.fullmatch(kind):
+            raise ValueError(f"lookback_days_by_kind has invalid document kind: {kind!r}")
+        result[kind] = _positive(days, f"lookback_days_by_kind.{kind}", integer=True)
+    return result
 
 
 def _limits(value: object, defaults: dict) -> dict:
@@ -141,6 +156,11 @@ def load_deployment(path: Path) -> Deployment:
         reading_documents=_positive(limits.get("reading_documents", base.reading_documents),
                                     "reading_documents"),
         lookback_days=_positive(config.get("lookback_days", base.lookback_days), "lookback_days"),
+        lookback_days_by_kind=(
+            _lookback_days_by_kind(config["lookback_days_by_kind"])
+            if "lookback_days_by_kind" in config
+            else dict(base.lookback_days_by_kind)
+        ),
         overlap_days=_positive(config.get("overlap_days", base.overlap_days), "overlap_days"),
         discovery=_limits(limits.get("discovery", {}), base.discovery),
         acquisition=_limits(limits.get("acquisition", {}), base.acquisition),

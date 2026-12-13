@@ -1331,3 +1331,538 @@ def test_discovery_coverage_and_kind_coverage_contradictions_fail_closed(
         assert state["watermarks"] == {}
     assert state["last_run"]["state"] == "partial"
     assert "discovery_partial" in state["last_run"]["reason_codes"]
+
+
+def test_acquire_yields_cleanly_at_tick_tail_without_stamping_acquire_run(tmp_path, monkeypatch):
+    store = RefreshStore(tmp_path)
+    store.configure(_settings(reading_level="off", transcripts_enabled=False, backlog_enabled=False), None)
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=lambda: clock.now))
+    observed: list[tuple[str, float]] = []
+
+    class TwoFilingsOwners(Owners):
+        def discover(self, request, *, timeout):
+            return {
+                "candidates": [
+                    {
+                        "provider": "sec", "provider_document_id": "doc-1",
+                        "source_market": "US", "document_kind": "annual_report",
+                        "published_at": request["as_of_date"],
+                    },
+                    {
+                        "provider": "sec", "provider_document_id": "doc-2",
+                        "source_market": "US", "document_kind": "annual_report",
+                        "published_at": request["as_of_date"],
+                    },
+                ],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 40}, "reason_codes": [],
+            }
+
+        def acquire(self, key, kind, request, *, timeout, run_id):
+            observed.append((request["provider_document_id"], timeout))
+            if len(observed) == 1:
+                # 460s elapsed out of 540s -> 80s remaining (< 90s tail threshold).
+                clock.now += 460.0
+            return super().acquire(key, kind, request, timeout=timeout, run_id=run_id)
+
+    owners = TwoFilingsOwners()
+    options = Deployment(
+        tick_seconds=540,
+        acquisition={"max_bytes": 64 * 1024 * 1024, "timeout_seconds": 180, "max_cost_usd": "0.00"},
+    )
+    run_tick(store, owners, options, now=TIME)
+    mid = store.load()["current"]
+    assert mid is not None and mid["state"] == "acquiring"
+    assert observed == [("doc-1", 180.0)]
+    assert mid["counts"]["downloaded"] == 1 and mid["counts"]["failed"] == 0
+    assert mid["partial"] is False and mid["reason_codes"] == []
+    pending_items = [item for item in mid["work"].values() if item["acquire_state"] == "pending"]
+    assert len(pending_items) == 1
+    assert "acquire_run" not in pending_items[0]
+
+    # Next tick starts fresh with a full 540s budget -> doc-2 gets the full 180s timeout.
+    run_tick(store, owners, options, now=TIME + timedelta(minutes=30))
+    done = store.load()["last_run"]
+    assert done["state"] == "completed"
+    assert done["counts"]["downloaded"] == 2 and done["counts"]["failed"] == 0
+    assert observed == [("doc-1", 180.0), ("doc-2", 180.0)]
+
+
+def test_acquire_executes_normally_on_small_tick_and_respects_threshold_boundary(tmp_path, monkeypatch):
+    store = RefreshStore(tmp_path)
+    store.configure(_settings(reading_level="off", transcripts_enabled=False, backlog_enabled=False), None)
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=lambda: clock.now))
+    observed: list[tuple[str, float]] = []
+
+    class ThreeFilingsOwners(Owners):
+        def discover(self, request, *, timeout):
+            return {
+                "candidates": [
+                    {
+                        "provider": "sec", "provider_document_id": f"small-{idx}",
+                        "source_market": "US", "document_kind": "annual_report",
+                        "published_at": request["as_of_date"],
+                    }
+                    for idx in (1, 2, 3)
+                ],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 40}, "reason_codes": [],
+            }
+
+        def acquire(self, key, kind, request, *, timeout, run_id):
+            observed.append((request["provider_document_id"], timeout))
+            if len(observed) == 1:
+                # 7.5s elapsed of 10s -> remaining is exactly 2.5s == min_acquire_seconds.
+                clock.now += 7.5
+            elif len(observed) == 2:
+                # 7.6s elapsed of 10s -> remaining is 2.4s < 2.5s -> third must yield.
+                clock.now += 0.1
+            return super().acquire(key, kind, request, timeout=timeout, run_id=run_id)
+
+    owners = ThreeFilingsOwners()
+    options = Deployment(
+        tick_seconds=10,
+        acquisition={"max_bytes": 64 * 1024 * 1024, "timeout_seconds": 120, "max_cost_usd": "0.00"},
+    )
+    run_tick(store, owners, options, now=TIME)
+    mid = store.load()["current"]
+    assert mid is not None and mid["state"] == "acquiring"
+    assert [doc for doc, _ in observed] == ["small-1", "small-2"]
+    assert observed[0][1] == 10.0 and observed[1][1] == 2.5
+    pending_items = [item for item in mid["work"].values() if item["acquire_state"] == "pending"]
+    assert len(pending_items) == 1 and "acquire_run" not in pending_items[0]
+
+    run_tick(store, owners, options, now=TIME + timedelta(minutes=30))
+    done = store.load()["last_run"]
+    assert done["state"] == "completed" and done["counts"]["downloaded"] == 3
+    assert [doc for doc, _ in observed] == ["small-1", "small-2", "small-3"]
+
+
+def test_load_deployment_validates_lookback_days_by_kind_and_status_limits(tmp_path):
+    import json
+    from ff_refresh_deployment import load_deployment
+
+    plain = tmp_path / "plain.json"
+    plain.write_text(json.dumps({"schema_version": "ff-scheduled-refresh-deployment/1"}), encoding="utf-8")
+    loaded_plain = load_deployment(plain)
+    assert loaded_plain.lookback_days_by_kind == {}
+    assert "lookback_days_by_kind" not in loaded_plain.status_limits()
+
+    configured = tmp_path / "configured.json"
+    configured.write_text(json.dumps({
+        "schema_version": "ff-scheduled-refresh-deployment/1",
+        "lookback_days": 400,
+        "lookback_days_by_kind": {"prospectus": 13500},
+    }), encoding="utf-8")
+    loaded = load_deployment(configured)
+    assert loaded.lookback_days == 400
+    assert loaded.lookback_days_by_kind == {"prospectus": 13500}
+    assert loaded.status_limits()["lookback_days_by_kind"] == {"prospectus": 13500}
+
+    empty_map = tmp_path / "empty.json"
+    empty_map.write_text(json.dumps({
+        "schema_version": "ff-scheduled-refresh-deployment/1",
+        "lookback_days_by_kind": {},
+    }), encoding="utf-8")
+    loaded_empty = load_deployment(empty_map)
+    assert loaded_empty.lookback_days_by_kind == {}
+    assert "lookback_days_by_kind" not in loaded_empty.status_limits()
+
+
+@pytest.mark.parametrize("bad_value", [
+    None,
+    [],
+    "prospectus",
+    {"PROSPECTUS": 13500},
+    {"bad-kind": 13500},
+    {"": 13500},
+    {"1kind": 13500},
+    {"prospectus": 0},
+    {"prospectus": -30},
+    {"prospectus": True},
+    {"prospectus": 13500.5},
+    {"prospectus": "13500"},
+])
+def test_load_deployment_rejects_invalid_lookback_days_by_kind(tmp_path, bad_value):
+    import json
+    from ff_refresh_deployment import load_deployment
+
+    config = tmp_path / "bad.json"
+    config.write_text(json.dumps({
+        "schema_version": "ff-scheduled-refresh-deployment/1",
+        "lookback_days_by_kind": bad_value,
+    }), encoding="utf-8")
+    with pytest.raises(ValueError, match="lookback_days_by_kind"):
+        load_deployment(config)
+
+
+def test_per_kind_lookback_splits_prospectus_backfill_then_collapses_once_watermarked(tmp_path):
+    from ff_refresh_contracts import stable_key
+
+    store = RefreshStore(tmp_path)
+    kinds = ["annual_report", "semi_annual_report", "quarterly_report", "prospectus"]
+    store.configure(
+        _settings(
+            document_kinds=kinds,
+            reading_level="off",
+            transcripts_enabled=False,
+            backlog_enabled=False,
+        ),
+        None,
+    )
+    options = Deployment(
+        lookback_days=400,
+        lookback_days_by_kind={"prospectus": 13500},
+        overlap_days=7,
+    )
+
+    class MultiKindOwners(Owners):
+        def discover(self, request, *, timeout):
+            self.discovery_calls.append(request)
+            candidates = []
+            if "annual_report" in request["document_kinds"]:
+                candidates.append({
+                    "provider": "sec", "provider_document_id": "annual-2026",
+                    "source_market": "US", "document_kind": "annual_report",
+                    "published_at": "2026-11-20", "source_ref": SOURCE,
+                })
+            if "prospectus" in request["document_kinds"] and request["since_date"] <= "2019-06-15":
+                candidates.append({
+                    "provider": "sec", "provider_document_id": "prospectus-2019",
+                    "source_market": "US", "document_kind": "prospectus",
+                    "published_at": "2019-06-15",
+                    "source_ref": {**SOURCE, "document_id": "prospectus-doc"},
+                })
+            return {
+                "candidates": candidates,
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 50}, "reason_codes": [],
+            }
+
+    owners = MultiKindOwners()
+    # Run 1 (no watermarks): periodic reports stay at 400d while prospectus scans 13500d separately.
+    run_tick(store, owners, options, now=TIME)
+    expected_periodic_since = (TIME.date() - timedelta(days=400)).isoformat()
+    expected_prospectus_since = (TIME.date() - timedelta(days=13500)).isoformat()
+    assert [(call["document_kinds"], call["since_date"]) for call in owners.discovery_calls] == [
+        (["annual_report", "semi_annual_report", "quarterly_report"], expected_periodic_since),
+        (["prospectus"], expected_prospectus_since),
+    ]
+    state = store.load()
+    assert state["last_run"]["state"] == "completed"
+    assert state["last_run"]["counts"]["candidates"] == 2
+    assert state["last_run"]["counts"]["reused"] == 2
+    expected_keys = {
+        stable_key([IDENTITY["entity_id"], IDENTITY["listing_id"], IDENTITY["market"], kind])
+        for kind in kinds
+    }
+    assert set(state["watermarks"]) == expected_keys
+    assert set(state["watermarks"].values()) == {"2026-11-23"}
+
+    # Run 2 (all 4 kinds watermarked on 2026-11-23): collapses back into ONE single discover() call.
+    owners.discovery_calls.clear()
+    run_tick(store, owners, options, now=TIME + timedelta(days=1))
+    assert [(call["document_kinds"], call["since_date"]) for call in owners.discovery_calls] == [
+        (kinds, (TIME.date() - timedelta(days=7)).isoformat()),
+    ]
+    assert store.load()["last_run"]["state"] == "completed"
+
+
+def test_adding_prospectus_to_watermarked_periodic_kinds_keeps_periodic_overlap_narrow(tmp_path):
+    store = RefreshStore(tmp_path)
+    periodic = ["annual_report", "semi_annual_report", "quarterly_report"]
+    options = Deployment(
+        lookback_days=400,
+        lookback_days_by_kind={"prospectus": 13500},
+        overlap_days=7,
+    )
+
+    class EmptyOwners(Owners):
+        def discover(self, request, *, timeout):
+            self.discovery_calls.append(request)
+            return {
+                "candidates": [],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 10}, "reason_codes": [],
+            }
+
+    owners = EmptyOwners()
+    store.configure(
+        _settings(document_kinds=periodic, reading_level="off", transcripts_enabled=False, backlog_enabled=False),
+        None,
+    )
+    # Day 1: periodic reports finish initial 400d backfill and acquire watermarks on 2026-11-23.
+    run_tick(store, owners, options, now=TIME)
+    assert [(call["document_kinds"], call["since_date"]) for call in owners.discovery_calls] == [
+        (periodic, (TIME.date() - timedelta(days=400)).isoformat()),
+    ]
+
+    # Day 2: operator enables prospectus; periodic reports stay on 7d overlap while prospectus runs 13500d.
+    owners.discovery_calls.clear()
+    all_kinds = [*periodic, "prospectus"]
+    store.configure(
+        _settings(document_kinds=all_kinds, reading_level="off", transcripts_enabled=False, backlog_enabled=False),
+        None,
+    )
+    day2 = TIME + timedelta(days=1)
+    run_tick(store, owners, options, now=day2)
+    assert [(call["document_kinds"], call["since_date"]) for call in owners.discovery_calls] == [
+        (periodic, (TIME.date() - timedelta(days=7)).isoformat()),
+        (["prospectus"], (day2.date() - timedelta(days=13500)).isoformat()),
+    ]
+
+    # Day 3: all 4 kinds share the 2026-11-24 watermark -> collapses back to 1 call per member.
+    owners.discovery_calls.clear()
+    run_tick(store, owners, options, now=TIME + timedelta(days=2))
+    assert [(call["document_kinds"], call["since_date"]) for call in owners.discovery_calls] == [
+        (all_kinds, (day2.date() - timedelta(days=7)).isoformat()),
+    ]
+
+
+def test_per_kind_discovery_group_cursor_resumes_across_ticks_without_bucket_shift(tmp_path):
+    from ff_refresh_contracts import stable_key
+
+    store = RefreshStore(tmp_path)
+    settings = _settings(
+        document_kinds=["annual_report", "quarterly_report"],
+        reading_level="off",
+        transcripts_enabled=False,
+        backlog_enabled=False,
+    )
+    store.configure(settings, None)
+    # Pre-seed annual_report with an older watermark (2026-11-10 -> since 2026-11-03)
+    # while quarterly_report has no watermark (lookback_days=7 -> since 2026-11-16).
+    # Once bucket 0 advances annual_report's watermark to 2026-11-23, its recomputed
+    # since_date would collide with 2026-11-16; freezing groups prevents skipping bucket 1.
+    annual_key = stable_key([IDENTITY["entity_id"], IDENTITY["listing_id"], IDENTITY["market"], "annual_report"])
+    quarterly_key = stable_key([IDENTITY["entity_id"], IDENTITY["listing_id"], IDENTITY["market"], "quarterly_report"])
+    bootstrap = store.begin(due_slot(settings["cadence"], TIME), store.load()["revision"], TIME)
+    bootstrap.update(roster_snapshot_id="snap-1", roster_cursor=None, members=[IDENTITY])
+    # Simulate an existing persisted run that does not yet carry discovery_group_index/discovery_groups.
+    bootstrap.pop("discovery_group_index", None)
+    bootstrap.pop("discovery_groups", None)
+    store.checkpoint(bootstrap, watermarks={annual_key: "2026-11-10"})
+
+    class BucketOwners(Owners):
+        def discover(self, request, *, timeout):
+            self.discovery_calls.append(request)
+            return {
+                "candidates": [],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 10}, "reason_codes": [],
+            }
+
+    owners = BucketOwners()
+    options = Deployment(metadata_pages=1, lookback_days=7, overlap_days=7)
+    # Tick 1 runs bucket 0 (annual_report) and stops after 1 page.
+    run_tick(store, owners, options, now=TIME)
+    mid = store.load()
+    assert [(call["document_kinds"], call["since_date"]) for call in owners.discovery_calls] == [
+        (["annual_report"], "2026-11-03"),
+    ]
+    assert mid["watermarks"] == {annual_key: "2026-11-23"}
+    assert mid["current"]["discovery_index"] == 0
+    assert mid["current"]["discovery_group_index"] == 1
+
+    # Tick 2 resumes at bucket 1 (quarterly_report) cleanly without losing or shifting it.
+    run_tick(store, owners, options, now=TIME + timedelta(minutes=30))
+    done = store.load()
+    assert [(call["document_kinds"], call["since_date"]) for call in owners.discovery_calls] == [
+        (["annual_report"], "2026-11-03"),
+        (["quarterly_report"], "2026-11-16"),
+    ]
+    assert done["watermarks"] == {annual_key: "2026-11-23", quarterly_key: "2026-11-23"}
+    assert done["last_run"]["state"] == "completed"
+
+
+def test_prospectus_candidate_flows_end_to_end_through_request_wire_operation_and_reading(tmp_path):
+    from ff_errors import FilingFetchError
+    from ff_job_contracts import FF_JOB_SCHEMA_VERSION, build_result_view, validate_submit_body
+    import ff_v2_envelope
+    from filing_fetch.adapters.catalog_wire import source_arguments
+    from filing_fetch.domain.filing_request import validate_request
+    from filing_fetch.domain.operations import interpret_pathless_operation
+    from filing_fetch.domain.requests import bind_source_scope, has_acquisition_identity
+
+    cn_member = {
+        "entity_id": "cn-issuer-600519",
+        "listing_id": "cn-listing-600519",
+        "market": "CN",
+        "ticker": "600519",
+        "exchange": "SSE",
+    }
+    cn_identity = {
+        "canonical_name": "Kweichow Moutai Co., Ltd.",
+        "market": "CN",
+        "exchange": "SSE",
+        "ticker": "600519",
+        "security_id": "600519",
+        "match_basis": "ticker",
+        "matched_value": "600519",
+        "verified": True,
+        "active": True,
+    }
+    sha = "a" * 64
+    prospectus_ref = {
+        "schema_version": "2.0",
+        "document_id": f"urn:company-wiki:document:sha256:{sha}",
+        "source_id": f"urn:company-wiki:source:sha256:{sha}",
+        "content_sha256": sha,
+        "byte_size": 245760,
+        "mime_type": "application/pdf",
+    }
+    captured: dict[str, object] = {}
+
+    class ProspectusOwners(Owners):
+        def roster(self, scope, cursor, snapshot, *, timeout):
+            return {"snapshot_id": "cn-snap", "items": [cn_member], "next_cursor": None, "reason_codes": []}
+
+        def discover(self, request, *, timeout):
+            self.discovery_calls.append(request)
+            return {
+                "candidates": [{
+                    "provider": "cninfo",
+                    "provider_document_id": "1206447929",
+                    "source_market": "CN",
+                    "document_kind": "prospectus",
+                    "published_at": "2019-06-15",
+                    "fiscal_period": None,
+                }],
+                "coverage": "complete",
+                "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 128},
+                "reason_codes": [],
+            }
+
+        def acquire(self, key, kind, request, *, timeout, run_id):
+            captured["kind"] = kind
+            captured["request"] = dict(request)
+            submit = validate_submit_body({
+                "schema_version": FF_JOB_SCHEMA_VERSION,
+                "command_id": run_id,
+                "kind": kind,
+                "idempotency_key": key,
+                "request": request,
+            })
+            normalized = bind_source_scope(
+                submit["request"], source_identity=cn_identity, source_market="CN",
+            )
+            assert has_acquisition_identity(normalized)
+            argv = source_arguments(normalized)
+            captured["argv"] = argv
+            operation_payload = {
+                "operation_schema_version": "1.0",
+                "operation": "ensure",
+                "status": "completed",
+                "request_id": "urn:company-wiki:source-request:sha256:" + "f" * 64,
+                "outcome": "downloaded_new",
+                "download_events": 1,
+                "policy_hash": "b" * 64,
+                "source_ref": prospectus_ref,
+                "candidate": {
+                    "source_ref": prospectus_ref,
+                    "document_id": prospectus_ref["document_id"],
+                    "source_id": prospectus_ref["source_id"],
+                    "title": "首次公开发行股票招股说明书",
+                    "document_kind": "prospectus",
+                    "fiscal_year": None,
+                    "fiscal_period": None,
+                    "period_end": None,
+                    "form_type": None,
+                    "market": "CN",
+                    "security_id": "600519",
+                    "language": "zh",
+                    "published_date": "2019-06-15",
+                    "snapshot_sha256": sha,
+                    "content_sha256": sha,
+                    "provider": "cninfo",
+                    "provider_document_id": "1206447929",
+                    "byte_size": 245760,
+                    "mime_type": "application/pdf",
+                },
+            }
+            stats = {"calls": 2, "downloads": 0}
+            handle = interpret_pathless_operation(
+                operation_payload,
+                operation="ensure",
+                request=submit["request"],
+                company_identity=cn_identity,
+                stats=stats,
+            )
+            captured["handle"] = handle
+            envelope = ff_v2_envelope.success_envelope(
+                submit["request"], handle, {"status": "not_requested", "retryable": False}, stats,
+            )
+            result_view = build_result_view(kind, envelope, stats)
+            record = {
+                "owner_job_id": "ffjob-1234567890ab",
+                "status": "succeeded",
+                "cost_state": "known",
+                "cost": {"value": "0.00"},
+                "result": result_view,
+                "kind": kind,
+            }
+            self.jobs[key] = record
+            return record
+
+    store = RefreshStore(tmp_path)
+    store.configure(
+        _settings(
+            document_kinds=["prospectus"],
+            reading_level="local",
+            transcripts_enabled=True,
+            backlog_enabled=False,
+        ),
+        None,
+    )
+    owners = ProspectusOwners()
+    options = Deployment(lookback_days=400, lookback_days_by_kind={"prospectus": 13500})
+    run_tick(store, owners, options, now=TIME)
+
+    request = captured["request"]
+    assert isinstance(request, dict)
+    assert captured["kind"] == "filing.acquire"
+    assert request["mode"] == "latest_as_of"
+    assert request["document_kind"] == "prospectus"
+    assert request["provider"] == "cninfo"
+    assert request["provider_document_id"] == "1206447929"
+    assert "fiscal_year" not in request and "fiscal_period" not in request
+    assert request["acquisition_limits"]["max_cost_usd"] == "0.00"
+
+    argv = captured["argv"]
+    assert isinstance(argv, list)
+    assert argv[argv.index("--document-kind") + 1] == "prospectus"
+    assert argv[argv.index("--provider") + 1] == "cninfo"
+    assert argv[argv.index("--provider-document-id") + 1] == "1206447929"
+    assert argv[argv.index("--mode") + 1] == "latest_as_of"
+    assert argv[argv.index("--max-download-cost-usd") + 1] == "0.00"
+    assert "--fiscal-year" not in argv and "--fiscal-period" not in argv
+
+    handle = captured["handle"]
+    assert isinstance(handle, dict)
+    assert handle["document_kind"] == "prospectus"
+    assert handle["fiscal_year"] is None and handle["fiscal_period"] is None
+
+    # Scheduled reading accepted the prospectus SourceRef and completed cleanly without spawning a transcript job.
+    assert len(owners.jobs) == 1
+    assert len(owners.read_calls) == 1
+    assert owners.read_calls[0]["sources"] == [prospectus_ref]
+    done = store.load()["last_run"]
+    assert done["state"] == "completed"
+    assert done["counts"]["downloaded"] == 1 and done["counts"]["read"] == 1
+
+    # Strict validation for periodic reports and mode/fiscal_year constraints stays intact.
+    with pytest.raises(FilingFetchError, match="fiscal_year"):
+        validate_request({
+            **request,
+            "document_kind": "annual_report",
+            "mode": "exact",
+        })
+    with pytest.raises(FilingFetchError, match="fiscal_year"):
+        validate_request({
+            **request,
+            "mode": "latest_as_of",
+            "fiscal_year": 2019,
+        })

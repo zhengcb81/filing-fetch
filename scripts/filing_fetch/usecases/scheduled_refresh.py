@@ -162,18 +162,25 @@ class _Refresh:
         settings = run["settings"]
         kinds = _filing_kinds(settings)
         if not kinds:
-            run["discovery_index"] += 1
+            self._next_member()
             self.progress.save()
             return True
+        groups, group_index = self._current_discovery_groups(member, kinds)
+        if group_index >= len(groups):
+            self._next_member()
+            self.progress.save()
+            return True
+        group = groups[group_index]
+        group_kinds = group["document_kinds"]
+        since = group["since_date"]
         scope_keys_by_kind = {
             kind: stable_key([*member_scope(member), member["market"], kind])
-            for kind in kinds
+            for kind in group_kinds
         }
-        since = self._since(list(scope_keys_by_kind.values()))
         cursor = run["discovery_cursor"]
         request = {
             "schema_version": "cwp-incremental-discovery-request/1",
-            "identity": member, "source_market": member["market"], "document_kinds": kinds,
+            "identity": member, "source_market": member["market"], "document_kinds": group_kinds,
             "since_date": since, "as_of_date": run["as_of_date"], "cursor": cursor,
             "limits": self.options.discovery,
         }
@@ -195,28 +202,28 @@ class _Refresh:
                 run["usage"]["metadata_usage_incomplete"] = True
         failed_kinds = set(run.get("discovery_failed_kinds") or ())
         if "discovery_failed_kinds" not in run and not run.get("discovery_complete", True):
-            failed_kinds.update(kinds)
+            failed_kinds.update(group_kinds)
         kind_coverage = page.get("kind_coverage")
         if page["coverage"] == "unavailable":
-            failed_kinds.update(kinds)
+            failed_kinds.update(group_kinds)
         elif isinstance(kind_coverage, dict) and kind_coverage:
             if page["coverage"] != "complete" and all(
-                kind_coverage.get(kind) == "complete" for kind in kinds
+                kind_coverage.get(kind) == "complete" for kind in group_kinds
             ):
-                failed_kinds.update(kinds)
+                failed_kinds.update(group_kinds)
             else:
-                for kind in kinds:
+                for kind in group_kinds:
                     if kind_coverage.get(kind) != "complete":
                         failed_kinds.add(kind)
         elif page["coverage"] != "complete":
-            failed_kinds.update(kinds)
+            failed_kinds.update(group_kinds)
         for candidate in page["candidates"]:
-            ok, failed_kind = self._add_candidate(member, kinds, since, candidate)
+            ok, failed_kind = self._add_candidate(member, group_kinds, since, candidate)
             if not ok:
                 if failed_kind is not None:
                     failed_kinds.add(failed_kind)
                 else:
-                    failed_kinds.update(kinds)
+                    failed_kinds.update(group_kinds)
         run["discovery_failed_kinds"] = sorted(failed_kinds)
         # A continuation is independent of coverage. A later complete page
         # cannot erase an explicitly incomplete earlier page from this scope.
@@ -228,36 +235,83 @@ class _Refresh:
             if next_cursor is None:
                 succeeded_keys = [
                     scope_keys_by_kind[kind]
-                    for kind in kinds
+                    for kind in group_kinds
                     if kind not in failed_kinds
                 ]
                 if succeeded_keys:
                     watermark = dict.fromkeys(succeeded_keys, run["as_of_date"])
             if not (run["discovery_complete"] and next_cursor is None and page["coverage"] == "complete"):
                 self.progress.record("discovery_partial", partial=True)
-            self._next_member()
+            self._next_discovery_group(len(groups))
         else:
             run["discovery_cursor"] = next_cursor
             run["discovery_cursors"].append(next_cursor)
         self.progress.save(watermarks=watermark)
         return True
 
-    def _since(self, keys: list[str]) -> str:
+    def _since_date_for_kind(
+        self, kind: str, scope_key: str, watermarks: dict[str, str], as_of: date,
+    ) -> date:
+        if scope_key in watermarks:
+            since = date.fromisoformat(watermarks[scope_key]) - timedelta(days=self.options.overlap_days)
+        else:
+            days = self.options.lookback_days_by_kind.get(kind, self.options.lookback_days)
+            since = as_of - timedelta(days=days)
+        return min(as_of, since)
+
+    def _discovery_groups(self, member: dict, kinds: list[str]) -> list[dict]:
         watermarks = self.store.load()["watermarks"]
         as_of = date.fromisoformat(self.run["as_of_date"])
-        dates = [
-            date.fromisoformat(watermarks[key]) - timedelta(days=self.options.overlap_days)
-            if key in watermarks else as_of - timedelta(days=self.options.lookback_days)
-            for key in keys
-        ]
-        return min(as_of, *dates).isoformat()
+        grouped: dict[str, list[str]] = {}
+        for kind in kinds:
+            scope_key = stable_key([*member_scope(member), member["market"], kind])
+            since = self._since_date_for_kind(kind, scope_key, watermarks, as_of).isoformat()
+            grouped.setdefault(since, []).append(kind)
+        return [{"since_date": since, "document_kinds": group_kinds} for since, group_kinds in grouped.items()]
 
-    def _next_member(self) -> None:
-        self.run["discovery_index"] += 1
+    def _current_discovery_groups(self, member: dict, kinds: list[str]) -> tuple[list[dict], int]:
+        run = self.run
+        groups = run.get("discovery_groups")
+        group_index = run.get("discovery_group_index", 0)
+        if type(group_index) is not int or group_index < 0:
+            group_index = 0
+        if not isinstance(groups, list) or not groups:
+            if run.get("discovery_cursor") is not None:
+                watermarks = self.store.load()["watermarks"]
+                as_of = date.fromisoformat(run["as_of_date"])
+                earliest = min(
+                    self._since_date_for_kind(
+                        kind, stable_key([*member_scope(member), member["market"], kind]), watermarks, as_of,
+                    )
+                    for kind in kinds
+                ).isoformat()
+                groups = [{"since_date": earliest, "document_kinds": list(kinds)}]
+                group_index = 0
+            else:
+                groups = self._discovery_groups(member, kinds)
+            run["discovery_groups"] = groups
+            run["discovery_group_index"] = group_index
+        return groups, group_index
+
+    def _reset_discovery_page_state(self) -> None:
         self.run["discovery_cursor"] = None
         self.run["discovery_complete"] = True
         self.run["discovery_cursors"] = []
         self.run["discovery_failed_kinds"] = []
+
+    def _next_discovery_group(self, total_groups: int) -> None:
+        next_group = self.run.get("discovery_group_index", 0) + 1
+        if next_group < total_groups:
+            self.run["discovery_group_index"] = next_group
+            self._reset_discovery_page_state()
+        else:
+            self._next_member()
+
+    def _next_member(self) -> None:
+        self.run["discovery_index"] += 1
+        self.run["discovery_group_index"] = 0
+        self.run["discovery_groups"] = None
+        self._reset_discovery_page_state()
 
     def _add_candidate(self, identity: dict, kinds: list[str], since: str, candidate: dict) -> tuple[bool, str | None]:
         if not isinstance(candidate, dict):
@@ -386,6 +440,13 @@ class _Refresh:
         self.progress.save()
         return True
 
+    def _min_acquire_seconds(self) -> float:
+        return min(
+            90.0,
+            float(self.options.acquisition["timeout_seconds"]),
+            float(self.options.tick_seconds) * 0.25,
+        )
+
     def _acquire(self) -> bool:
         run = self.run
         pending = next(((key, work) for key, work in run["work"].items()
@@ -395,6 +456,8 @@ class _Refresh:
                 return self.progress.advance("finalizing")
             return self.progress.advance("reading")
         if self.acquires_left == 0:
+            return False
+        if self.progress.remaining_seconds() < self._min_acquire_seconds():
             return False
         self.acquires_left -= 1
         key, work = pending
