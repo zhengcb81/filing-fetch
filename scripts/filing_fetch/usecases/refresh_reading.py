@@ -28,6 +28,25 @@ class ScheduledReading:
         self.__resume_read = resume_read
         self.__reads_left = max_documents
         self.__limits = limits
+        self.__tick_seconds = float(tick_seconds)
+
+    def _min_read_seconds(self, *, local: bool) -> float:
+        if local:
+            return min(30.0, float(self.__limits["timeout_seconds"]), self.__tick_seconds * 0.25)
+        return min(180.0, float(self.__limits["timeout_seconds"]), self.__tick_seconds * 0.35)
+
+    def _yield_before_unadmitted_batch(
+        self, batch: dict, *, local: bool, interrupted: bool, prior_attempt: bool,
+        paid_recovery: bool, status_only: bool,
+    ) -> bool:
+        return (
+            batch.get("dispatch_admitted") is False
+            and not interrupted
+            and not prior_attempt
+            and not paid_recovery
+            and not status_only
+            and self.__progress.remaining_seconds() < self._min_read_seconds(local=local)
+        )
 
     def run_stage(self) -> bool:
         run = self.__progress.run
@@ -55,7 +74,31 @@ class ScheduledReading:
         if active is None:
             saved = eligible[0].get("reading_batch")
             if saved is None:
+                level = run["settings"]["reading_level"]
+                if self.__progress.remaining_seconds() < self._min_read_seconds(local=(level == "local")):
+                    return False
                 saved = self._new_read_batch(eligible)
+            else:
+                saved_request = saved["request"]
+                saved_keys = {source_reference_key(source) for source in saved_request["sources"]}
+                saved_local = saved_request["reading_level"] == "local"
+                saved_group = [
+                    work for work in eligible
+                    if (work.get("reading_batch") == saved or work.get("reading_batch") is None)
+                    and source_reference_key(work["source_ref"]) in saved_keys
+                ]
+                saved_interrupted = (run.get("active_action") or {}).get("reference") == saved_request["run_id"]
+                saved_prior_attempt = any(work.get("read_attempt") for work in saved_group)
+                saved_paid_recovery = not saved_local and (
+                    saved.get("dispatch_admitted") is not False or saved_interrupted or saved_prior_attempt
+                )
+                saved_status_only = not saved_local and not self._same_read_range(saved)
+                if self._yield_before_unadmitted_batch(
+                    saved, local=saved_local, interrupted=saved_interrupted,
+                    prior_attempt=saved_prior_attempt, paid_recovery=saved_paid_recovery,
+                    status_only=saved_status_only,
+                ):
+                    return False
             run["reading_batch"] = active = saved
             group_keys = {source_reference_key(source) for source in active["request"]["sources"]}
             for work in eligible:
@@ -84,11 +127,17 @@ class ScheduledReading:
         paid_recovery = not local and (
             active.get("dispatch_admitted") is not False or interrupted or prior_attempt
         )
+        status_only = not local and not same_scope
+        if self._yield_before_unadmitted_batch(
+            active, local=local, interrupted=interrupted, prior_attempt=prior_attempt,
+            paid_recovery=paid_recovery, status_only=status_only,
+        ):
+            return False
         if paid_recovery:
             self.__progress.mark_read_cost_unknown(request["run_id"])
         try:
             items = self._read_owner_receipt(
-                active, keys, local=local, status_only=not local and not same_scope,
+                active, keys, local=local, status_only=status_only,
                 check_status=not local and (interrupted or prior_attempt or paid_recovery),
                 paid_recovery=paid_recovery,
             )

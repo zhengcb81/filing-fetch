@@ -2361,3 +2361,504 @@ def test_discover_executes_normally_on_small_tick_and_respects_threshold_boundar
     assert done["state"] == "completed" and done["reason_codes"] == []
     assert [ticker for ticker, _ in observed] == ["M1", "M2", "M3"]
     assert [timeout for _, timeout in observed] == pytest.approx([10.0, 2.5, 10.0])
+
+
+def test_summary_reading_yields_cleanly_at_tick_tail_then_runs_next_tick(tmp_path, monkeypatch):
+    store = RefreshStore(tmp_path)
+    store.configure(
+        _settings(
+            document_kinds=["annual_report"],
+            reading_level="summary",
+            transcripts_enabled=False,
+            backlog_enabled=False,
+        ),
+        None,
+    )
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr(
+        "filing_fetch.usecases.refresh_progress.time",
+        SimpleNamespace(monotonic=lambda: clock.now),
+    )
+    refs = [{**SOURCE, "document_id": f"sum-doc-{idx}", "source_id": f"sum-src-{idx}"} for idx in range(4)]
+    observed: list[tuple[list[str], float]] = []
+
+    class SummaryOwners(Owners):
+        def discover(self, request, *, timeout):
+            return {
+                "candidates": [
+                    {
+                        "provider": "sec", "provider_document_id": ref["document_id"],
+                        "source_market": "US", "document_kind": "annual_report",
+                        "published_at": request["as_of_date"], "source_ref": ref,
+                    }
+                    for ref in refs
+                ],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 40}, "reason_codes": [],
+            }
+
+        def read(self, request, *, timeout):
+            self.read_calls.append(request)
+            observed.append(([ref["document_id"] for ref in request["sources"]], timeout))
+            if len(observed) == 1:
+                # 400s elapsed out of 540s -> 140s left (< 180s summary tail threshold).
+                clock.now += 400.0
+            return {
+                "run_id": request["run_id"],
+                "items": [
+                    {"source_ref": ref, "state": "summarized", "result_ref": f"sum-{ref['document_id']}"}
+                    for ref in request["sources"]
+                ],
+                "usage": {"cost_state": "settled", "cost_usd": "0.02", "model_requests": 1},
+                "reason_codes": [],
+            }
+
+    owners = SummaryOwners()
+    options = Deployment(
+        tick_seconds=540,
+        reading_documents=6,
+        reading={"timeout_seconds": 420, "max_sources": 2},
+    )
+    run_tick(store, owners, options, now=TIME)
+
+    mid = store.load()["current"]
+    assert mid is not None
+    assert mid["state"] == "reading"
+    assert mid["reading_batch"] is None
+    assert mid["partial"] is False
+    assert mid["reason_codes"] == []
+    assert mid["usage"]["owner_cost_unknown"] == 0
+    assert observed == [(["sum-doc-0", "sum-doc-1"], 420.0)]
+    assert owners.status_calls == []
+    remaining_work = [w for w in mid["work"].values() if w.get("read_state") != "summarized"]
+    assert len(remaining_work) == 2
+    assert all(w.get("reading_batch") is None and "read_attempt" not in w for w in remaining_work)
+
+    # Next tick starts with full 540s budget -> remaining 2 sources summarize cleanly.
+    run_tick(store, owners, options, now=TIME + timedelta(minutes=30))
+    done = store.load()["last_run"]
+    assert store.load()["current"] is None
+    assert done["state"] == "completed"
+    assert done["reason_codes"] == []
+    assert done["counts"]["summarized"] == 4
+    assert done["usage"]["owner_cost_unknown"] == 0
+    assert observed == [
+        (["sum-doc-0", "sum-doc-1"], 420.0),
+        (["sum-doc-2", "sum-doc-3"], 420.0),
+    ]
+
+
+@pytest.mark.parametrize("saved_location", ["active_on_run", "saved_on_work"])
+def test_unadmitted_saved_summary_batch_yields_cleanly_at_tick_tail(tmp_path, monkeypatch, saved_location):
+    store = RefreshStore(tmp_path)
+    settings = _settings(
+        document_kinds=["annual_report"],
+        reading_level="summary",
+        transcripts_enabled=False,
+        backlog_enabled=False,
+    )
+    store.configure(settings, None)
+    run = store.begin(due_slot(settings["cadence"], TIME), store.load()["revision"], TIME)
+    listing = [IDENTITY["entity_id"], IDENTITY["listing_id"]]
+    saved_batch = {
+        "request": {
+            "schema_version": "cwp-incremental-read-request/1",
+            "run_id": "sr-read-unadmitted-tail",
+            "reading_level": "summary",
+            "sources": [SOURCE],
+            "limits": {"timeout_seconds": 420, "max_sources": 1},
+        },
+        "dispatch_admitted": False,
+        "listing_scopes": [listing],
+        "scope": work_scope(settings),
+    }
+    run.update(
+        state="reading",
+        members=[IDENTITY],
+        reading_batch=saved_batch if saved_location == "active_on_run" else None,
+        work={
+            "doc-1": {
+                "source_ref": SOURCE,
+                "listing_scope": listing,
+                "acquire_state": "ready",
+                "reading_batch": saved_batch,
+            },
+        },
+    )
+    store.checkpoint(run)
+
+    # Simulate entering run_stage with only 120s left out of 540s (< 180s summary threshold).
+    clock = SimpleNamespace(now=0.0)
+    calls = {"n": 0}
+
+    def monotonic():
+        calls["n"] += 1
+        # First call sets deadline = 0.0 + 540.0; subsequent calls report 420.0s elapsed (120.0s left).
+        return 0.0 if calls["n"] == 1 else 420.0
+
+    monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=monotonic))
+
+    class SummaryOwners(Owners):
+        def read(self, request, *, timeout):
+            self.read_calls.append(request)
+            return {
+                "run_id": request["run_id"],
+                "items": [{"source_ref": SOURCE, "state": "summarized", "result_ref": "sum-1"}],
+                "usage": {"cost_state": "settled", "cost_usd": "0.01", "model_requests": 1},
+                "reason_codes": [],
+            }
+
+    owners = SummaryOwners()
+    options = Deployment(tick_seconds=540, reading={"timeout_seconds": 420, "max_sources": 2})
+    run_tick(store, owners, options, now=TIME)
+
+    mid = store.load()["current"]
+    assert mid is not None and mid["state"] == "reading"
+    assert owners.read_calls == [] and owners.status_calls == []
+    assert mid["partial"] is False and mid["reason_codes"] == []
+    assert mid["usage"]["owner_cost_unknown"] == 0
+    assert mid["work"]["doc-1"]["reading_batch"]["dispatch_admitted"] is False
+    assert "read_attempt" not in mid["work"]["doc-1"]
+    if saved_location == "saved_on_work":
+        assert mid["reading_batch"] is None
+    else:
+        assert mid["reading_batch"]["dispatch_admitted"] is False
+
+    # Next tick starts fresh with full 540s -> executes the unadmitted batch and finishes.
+    monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=lambda: clock.now))
+    run_tick(store, owners, options, now=TIME + timedelta(minutes=30))
+    done = store.load()["last_run"]
+    assert done["state"] == "completed" and done["counts"]["summarized"] == 1
+    assert len(owners.read_calls) == 1 and owners.read_calls[0]["run_id"] == "sr-read-unadmitted-tail"
+    assert owners.status_calls == []
+
+
+@pytest.mark.parametrize("case", ["dispatch_admitted", "prior_attempt", "saved_on_work_admitted", "status_only"])
+def test_paid_recovery_and_status_only_still_run_below_reading_tail_threshold(tmp_path, monkeypatch, case):
+    store = RefreshStore(tmp_path)
+    settings = _settings(
+        document_kinds=["annual_report"],
+        reading_level="summary",
+        transcripts_enabled=False,
+        backlog_enabled=False,
+    )
+    store.configure(settings, None)
+    run = store.begin(due_slot(settings["cadence"], TIME), store.load()["revision"], TIME)
+    listing = [IDENTITY["entity_id"], IDENTITY["listing_id"]]
+    fresh_ref = {**SOURCE, "document_id": "fresh-doc", "source_id": "fresh-src"}
+    batch_scope = (
+        work_scope(_settings(reading_level="summary", document_kinds=["quarterly_report"]))
+        if case == "status_only"
+        else work_scope(settings)
+    )
+    admitted_batch = {
+        "request": {
+            "schema_version": "cwp-incremental-read-request/1",
+            "run_id": f"sr-read-recover-{case}",
+            "reading_level": "summary",
+            "sources": [SOURCE],
+            "limits": {"timeout_seconds": 420, "max_sources": 1},
+        },
+        "dispatch_admitted": case in ("dispatch_admitted", "saved_on_work_admitted"),
+        "listing_scopes": [listing],
+        "scope": batch_scope,
+    }
+    admitted_work = {
+        "source_ref": SOURCE,
+        "listing_scope": listing,
+        "acquire_state": "ready",
+        "reading_batch": admitted_batch,
+    }
+    if case == "prior_attempt":
+        admitted_work["read_attempt"] = "prior-slot-run"
+        admitted_work["read_state"] = "deferred"
+    run.update(
+        state="reading",
+        members=[IDENTITY],
+        reading_batch=None if case == "saved_on_work_admitted" else admitted_batch,
+        work={
+            "admitted": admitted_work,
+            "fresh": {
+                "source_ref": fresh_ref,
+                "listing_scope": listing,
+                "acquire_state": "ready",
+            },
+        },
+    )
+    store.checkpoint(run)
+
+    # Only 60s left out of 540s (< 180s summary new-batch threshold, > 0s).
+    calls = {"n": 0}
+
+    def monotonic():
+        calls["n"] += 1
+        return 0.0 if calls["n"] == 1 else 480.0
+
+    monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=monotonic))
+    observed_status: list[tuple[str, float]] = []
+
+    class RecoveryOwners(Owners):
+        def read_status(self, run_id, *, timeout):
+            self.status_calls.append(run_id)
+            observed_status.append((run_id, timeout))
+            return {
+                "run_id": run_id,
+                "items": [{"source_ref": SOURCE, "state": "summarized", "result_ref": "recovered-sum"}],
+                "usage": {"cost_state": "known", "cost_usd": "0.01", "model_requests": 1},
+                "reason_codes": [],
+            }
+
+        def read(self, request, *, timeout):
+            self.read_calls.append(request)
+            raise AssertionError("new unadmitted batch must yield at 60s remaining")
+
+    owners = RecoveryOwners()
+    options = Deployment(tick_seconds=540, reading={"timeout_seconds": 420, "max_sources": 2})
+    run_tick(store, owners, options, now=TIME)
+
+    # Recovery ran despite remaining=60s < 180s, while the fresh work yielded cleanly.
+    assert observed_status == [(f"sr-read-recover-{case}", 60.0)]
+    assert owners.read_calls == []
+    mid = store.load()["current"]
+    assert mid is not None and mid["state"] == "reading"
+    assert mid["reading_batch"] is None
+    assert mid["work"]["admitted"]["read_state"] == "summarized"
+    assert mid["work"]["admitted"]["result_ref"] == "recovered-sum"
+    assert mid["counts"]["summarized"] == 1
+    assert mid["work"]["fresh"].get("reading_batch") is None
+    assert "read_attempt" not in mid["work"]["fresh"]
+    assert mid["usage"]["owner_cost_unknown"] == 0
+
+
+def test_local_reading_yields_cleanly_at_tick_tail_then_finishes_next_tick(tmp_path, monkeypatch):
+    store = RefreshStore(tmp_path)
+    store.configure(
+        _settings(
+            document_kinds=["annual_report"],
+            reading_level="local",
+            transcripts_enabled=False,
+            backlog_enabled=False,
+        ),
+        None,
+    )
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr(
+        "filing_fetch.usecases.refresh_progress.time",
+        SimpleNamespace(monotonic=lambda: clock.now),
+    )
+    refs = [{**SOURCE, "document_id": f"loc-doc-{idx}", "source_id": f"loc-src-{idx}"} for idx in range(2)]
+    observed: list[tuple[list[str], float]] = []
+
+    class LocalOwners(Owners):
+        def discover(self, request, *, timeout):
+            return {
+                "candidates": [
+                    {
+                        "provider": "sec", "provider_document_id": ref["document_id"],
+                        "source_market": "US", "document_kind": "annual_report",
+                        "published_at": request["as_of_date"], "source_ref": ref,
+                    }
+                    for ref in refs
+                ],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 40}, "reason_codes": [],
+            }
+
+        def read(self, request, *, timeout):
+            self.read_calls.append(request)
+            observed.append(([ref["document_id"] for ref in request["sources"]], timeout))
+            if len(observed) == 1:
+                # 520s elapsed out of 540s -> 20s left (< 30s local tail threshold).
+                clock.now += 520.0
+            return {
+                "run_id": request["run_id"],
+                "items": [
+                    {"source_ref": ref, "state": "read", "result_ref": f"loc-{ref['document_id']}"}
+                    for ref in request["sources"]
+                ],
+                "reason_codes": [],
+            }
+
+    owners = LocalOwners()
+    options = Deployment(
+        tick_seconds=540,
+        reading_documents=6,
+        reading={"timeout_seconds": 420, "max_sources": 1},
+    )
+    run_tick(store, owners, options, now=TIME)
+
+    mid = store.load()["current"]
+    assert mid is not None and mid["state"] == "reading"
+    assert mid["reading_batch"] is None
+    assert mid["partial"] is False and mid["reason_codes"] == []
+    assert observed == [(["loc-doc-0"], 420.0)]
+    remaining_work = [w for w in mid["work"].values() if w.get("read_state") != "read"]
+    assert len(remaining_work) == 1
+    assert remaining_work[0].get("reading_batch") is None and "read_attempt" not in remaining_work[0]
+
+    run_tick(store, owners, options, now=TIME + timedelta(minutes=30))
+    done = store.load()["last_run"]
+    assert done["state"] == "completed" and done["counts"]["read"] == 2
+    assert done["reason_codes"] == []
+    assert observed == [(["loc-doc-0"], 420.0), (["loc-doc-1"], 420.0)]
+
+
+@pytest.mark.parametrize(("level", "threshold", "expected_state"), [
+    ("summary", 3.5, "summarized"),
+    ("local", 2.5, "read"),
+])
+def test_reading_small_tick_runs_at_exact_threshold_and_yields_below(
+    tmp_path, monkeypatch, level, threshold, expected_state,
+):
+    store = RefreshStore(tmp_path)
+    store.configure(
+        _settings(
+            document_kinds=["annual_report"],
+            reading_level=level,
+            transcripts_enabled=False,
+            backlog_enabled=False,
+        ),
+        None,
+    )
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr(
+        "filing_fetch.usecases.refresh_progress.time",
+        SimpleNamespace(monotonic=lambda: clock.now),
+    )
+    refs = [{**SOURCE, "document_id": f"small-{idx}", "source_id": f"small-src-{idx}"} for idx in (1, 2, 3)]
+    observed: list[tuple[list[str], float]] = []
+
+    class SmallTickReadOwners(Owners):
+        def discover(self, request, *, timeout):
+            return {
+                "candidates": [
+                    {
+                        "provider": "sec", "provider_document_id": ref["document_id"],
+                        "source_market": "US", "document_kind": "annual_report",
+                        "published_at": request["as_of_date"], "source_ref": ref,
+                    }
+                    for ref in refs
+                ],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 40}, "reason_codes": [],
+            }
+
+        def read(self, request, *, timeout):
+            self.read_calls.append(request)
+            observed.append(([ref["document_id"] for ref in request["sources"]], timeout))
+            if len(observed) == 1:
+                # Remaining becomes exact threshold (3.5s for summary, 2.5s for local).
+                clock.now += 10.0 - threshold
+            elif len(observed) == 2:
+                # Remaining drops 0.1s below threshold -> third source must yield.
+                clock.now += 0.1
+            return {
+                "run_id": request["run_id"],
+                "items": [
+                    {"source_ref": ref, "state": expected_state, "result_ref": f"res-{ref['document_id']}"}
+                    for ref in request["sources"]
+                ],
+                "usage": {"cost_state": "settled", "cost_usd": "0.01", "model_requests": int(level == "summary")},
+                "reason_codes": [],
+            }
+
+    owners = SmallTickReadOwners()
+    options = Deployment(
+        tick_seconds=10,
+        reading_documents=6,
+        reading={"timeout_seconds": 120, "max_sources": 1},
+    )
+    run_tick(store, owners, options, now=TIME)
+
+    mid = store.load()["current"]
+    assert mid is not None and mid["state"] == "reading"
+    assert mid["reading_batch"] is None
+    assert mid["partial"] is False and mid["reason_codes"] == []
+    assert mid["usage"]["owner_cost_unknown"] == 0
+    assert [docs for docs, _ in observed] == [["small-1"], ["small-2"]]
+    assert [timeout for _, timeout in observed] == pytest.approx([10.0, threshold])
+
+    run_tick(store, owners, options, now=TIME + timedelta(minutes=30))
+    done = store.load()["last_run"]
+    assert done["state"] == "completed" and done["counts"][expected_state] == 3
+    assert done["reason_codes"] == []
+    assert [docs for docs, _ in observed] == [["small-1"], ["small-2"], ["small-3"]]
+    assert [timeout for _, timeout in observed] == pytest.approx([10.0, threshold, 10.0])
+
+
+def test_load_deployment_accepts_summary_reading_limits_and_batches_two_sources(tmp_path):
+    import json
+    from ff_refresh_deployment import load_deployment
+
+    deployment_path = tmp_path / "scheduled_refresh.json"
+    deployment_path.write_text(
+        json.dumps({
+            "schema_version": "ff-scheduled-refresh-deployment/1",
+            "limits": {
+                "tick_seconds": 540,
+                "reading_documents": 6,
+                "reading": {"timeout_seconds": 420, "max_sources": 2},
+            },
+        }),
+        encoding="utf-8",
+    )
+    options = load_deployment(deployment_path)
+    assert options.tick_seconds == 540
+    assert options.reading_documents == 6
+    assert options.reading == {"timeout_seconds": 420, "max_sources": 2}
+    assert options.status_limits()["reading"] == {"timeout_seconds": 420, "max_sources": 2}
+
+    store = RefreshStore(tmp_path / "jobs")
+    store.configure(
+        _settings(
+            document_kinds=["annual_report"],
+            reading_level="summary",
+            transcripts_enabled=False,
+            backlog_enabled=False,
+        ),
+        None,
+    )
+    refs = [{**SOURCE, "document_id": f"batch-doc-{idx}", "source_id": f"batch-src-{idx}"} for idx in range(5)]
+    observed_timeouts: list[float] = []
+
+    class FiveSourceSummaryOwners(Owners):
+        def discover(self, request, *, timeout):
+            return {
+                "candidates": [
+                    {
+                        "provider": "sec", "provider_document_id": ref["document_id"],
+                        "source_market": "US", "document_kind": "annual_report",
+                        "published_at": request["as_of_date"], "source_ref": ref,
+                    }
+                    for ref in refs
+                ],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 50}, "reason_codes": [],
+            }
+
+        def read(self, request, *, timeout):
+            self.read_calls.append(request)
+            observed_timeouts.append(timeout)
+            return {
+                "run_id": request["run_id"],
+                "items": [
+                    {"source_ref": ref, "state": "summarized", "result_ref": f"sum-{ref['document_id']}"}
+                    for ref in request["sources"]
+                ],
+                "usage": {"cost_state": "settled", "cost_usd": "0.02", "model_requests": 1},
+                "reason_codes": [],
+            }
+
+    owners = FiveSourceSummaryOwners()
+    run_tick(store, owners, options, now=TIME)
+
+    done = store.load()["last_run"]
+    assert done["state"] == "completed"
+    assert done["counts"]["summarized"] == 5
+    assert [len(req["sources"]) for req in owners.read_calls] == [2, 2, 1]
+    assert [req["limits"] for req in owners.read_calls] == [
+        {"timeout_seconds": 420, "max_sources": 2},
+        {"timeout_seconds": 420, "max_sources": 2},
+        {"timeout_seconds": 420, "max_sources": 1},
+    ]
+    assert observed_timeouts == pytest.approx([420.0, 420.0, 420.0])
