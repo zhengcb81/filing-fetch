@@ -152,6 +152,13 @@ class _Refresh:
             return settings["transcripts_enabled"]
         return set(work["document_kinds"]) <= set(_reading_kinds(settings))
 
+    def _min_discover_seconds(self) -> float:
+        return min(
+            45.0,
+            float(self.options.discovery["timeout_seconds"]),
+            float(self.options.tick_seconds) * 0.25,
+        )
+
     def _discover(self) -> bool:
         run = self.run
         if run["roster_snapshot_id"] is None or run["roster_cursor"] is not None:
@@ -162,7 +169,6 @@ class _Refresh:
                                  settings["reading_level"] != "off" else "acquiring")
         if self.pages_left == 0:
             return False
-        self.pages_left -= 1
         member = run["members"][run["discovery_index"]]
         settings = run["settings"]
         kinds = _filing_kinds(settings)
@@ -170,6 +176,9 @@ class _Refresh:
             self._next_member()
             self.progress.save()
             return True
+        if self.progress.remaining_seconds() < self._min_discover_seconds():
+            return False
+        self.pages_left -= 1
         groups, group_index = self._current_discovery_groups(member, kinds)
         if group_index >= len(groups):
             self._next_member()

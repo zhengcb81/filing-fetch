@@ -2176,3 +2176,188 @@ def test_discover_consuming_tick_yields_at_acquire_tail_then_next_tick_acquires_
     assert observed_acquires == [("tail-doc-1", 180.0)]
     assert done["state"] == "completed"
     assert done["counts"]["downloaded"] == 1 and done["counts"]["failed"] == 0
+
+
+def test_discover_yields_cleanly_at_tick_tail_between_members(tmp_path, monkeypatch):
+    from ff_refresh_contracts import stable_key
+
+    store = RefreshStore(tmp_path)
+    store.configure(
+        _settings(
+            document_kinds=["annual_report"],
+            reading_level="off",
+            transcripts_enabled=False,
+            backlog_enabled=False,
+        ),
+        None,
+    )
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=lambda: clock.now))
+    member_2 = {"entity_id": "issuer-2", "listing_id": "listing-2", "market": "US", "ticker": "CTWO"}
+    observed: list[tuple[str, float]] = []
+
+    class TwoMemberOwners(Owners):
+        def roster(self, scope, cursor, snapshot, *, timeout):
+            return {"snapshot_id": "two-members", "items": [IDENTITY, member_2], "next_cursor": None, "reason_codes": []}
+
+        def discover(self, request, *, timeout):
+            ticker = request["identity"]["ticker"]
+            observed.append((ticker, timeout))
+            if len(observed) == 1:
+                # 500s elapsed out of 540s -> 40s left (< 45s discover tail threshold).
+                clock.now += 500.0
+            return {
+                "candidates": [],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 20}, "reason_codes": [],
+            }
+
+    owners = TwoMemberOwners()
+    options = Deployment(
+        tick_seconds=540,
+        discovery={"max_bytes": 8 * 1024 * 1024, "timeout_seconds": 180, "max_cost_usd": "0", "max_requests": 6},
+    )
+    run_tick(store, owners, options, now=TIME)
+
+    mid = store.load()
+    assert observed == [("CONE", 180.0)]
+    assert mid["current"] is not None
+    assert mid["current"]["state"] == "discovering"
+    assert mid["current"]["discovery_index"] == 1
+    assert mid["current"]["discovery_group_index"] == 0
+    assert mid["current"]["discovery_groups"] is None
+    assert mid["current"]["partial"] is False
+    assert mid["current"]["reason_codes"] == []
+    assert not mid["current"].get("failures")
+
+    # Next tick starts fresh with 540s -> CTWO discovers with full 180s timeout and completes.
+    run_tick(store, owners, options, now=TIME + timedelta(minutes=30))
+    done = store.load()
+    assert observed == [("CONE", 180.0), ("CTWO", 180.0)]
+    assert done["current"] is None
+    assert done["last_run"]["state"] == "completed"
+    assert done["last_run"]["reason_codes"] == []
+    assert set(done["watermarks"]) == {
+        stable_key([IDENTITY["entity_id"], IDENTITY["listing_id"], IDENTITY["market"], "annual_report"]),
+        stable_key([member_2["entity_id"], member_2["listing_id"], member_2["market"], "annual_report"]),
+    }
+
+
+def test_discover_yields_cleanly_at_tick_tail_between_groups(tmp_path, monkeypatch):
+    from ff_refresh_contracts import stable_key
+
+    store = RefreshStore(tmp_path)
+    periodic = ["annual_report", "semi_annual_report", "quarterly_report"]
+    store.configure(
+        _settings(
+            document_kinds=[*periodic, "prospectus"],
+            reading_level="off",
+            transcripts_enabled=False,
+            backlog_enabled=False,
+        ),
+        None,
+    )
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=lambda: clock.now))
+    observed: list[tuple[list[str], float]] = []
+
+    class TwoGroupOwners(Owners):
+        def discover(self, request, *, timeout):
+            observed.append((list(request["document_kinds"]), timeout))
+            if len(observed) == 1:
+                # 500s elapsed out of 540s -> 40s left (< 45s threshold) before prospectus group.
+                clock.now += 500.0
+            return {
+                "candidates": [],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 16}, "reason_codes": [],
+            }
+
+    owners = TwoGroupOwners()
+    options = Deployment(
+        tick_seconds=540,
+        lookback_days=400,
+        lookback_days_by_kind={"prospectus": 13500},
+        discovery={"max_bytes": 8 * 1024 * 1024, "timeout_seconds": 180, "max_cost_usd": "0", "max_requests": 6},
+    )
+    run_tick(store, owners, options, now=TIME)
+
+    mid = store.load()
+    assert observed == [(periodic, 180.0)]
+    assert mid["current"] is not None
+    assert mid["current"]["state"] == "discovering"
+    assert mid["current"]["discovery_index"] == 0
+    assert mid["current"]["discovery_group_index"] == 1
+    assert mid["current"]["partial"] is False
+    assert mid["current"]["reason_codes"] == []
+    assert not mid["current"].get("failures")
+
+    run_tick(store, owners, options, now=TIME + timedelta(minutes=30))
+    done = store.load()
+    assert observed == [(periodic, 180.0), (["prospectus"], 180.0)]
+    assert done["current"] is None
+    assert done["last_run"]["state"] == "completed"
+    assert done["last_run"]["reason_codes"] == []
+    expected_keys = {
+        stable_key([IDENTITY["entity_id"], IDENTITY["listing_id"], IDENTITY["market"], kind])
+        for kind in (*periodic, "prospectus")
+    }
+    assert set(done["watermarks"]) == expected_keys
+
+
+def test_discover_executes_normally_on_small_tick_and_respects_threshold_boundary(tmp_path, monkeypatch):
+    store = RefreshStore(tmp_path)
+    store.configure(
+        _settings(
+            document_kinds=["annual_report"],
+            reading_level="off",
+            transcripts_enabled=False,
+            backlog_enabled=False,
+        ),
+        None,
+    )
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=lambda: clock.now))
+    members = [
+        {"entity_id": f"issuer-{idx}", "listing_id": f"listing-{idx}", "market": "US", "ticker": f"M{idx}"}
+        for idx in (1, 2, 3)
+    ]
+    observed: list[tuple[str, float]] = []
+
+    class ThreeMemberOwners(Owners):
+        def roster(self, scope, cursor, snapshot, *, timeout):
+            return {"snapshot_id": "three-members", "items": members, "next_cursor": None, "reason_codes": []}
+
+        def discover(self, request, *, timeout):
+            ticker = request["identity"]["ticker"]
+            observed.append((ticker, timeout))
+            if len(observed) == 1:
+                # 7.5s elapsed of 10s -> remaining is exactly 2.5s == min_discover_seconds.
+                clock.now += 7.5
+            elif len(observed) == 2:
+                # 7.6s elapsed of 10s -> remaining is 2.4s < 2.5s -> third member must yield.
+                clock.now += 0.1
+            return {
+                "candidates": [],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 12}, "reason_codes": [],
+            }
+
+    owners = ThreeMemberOwners()
+    options = Deployment(
+        tick_seconds=10,
+        discovery={"max_bytes": 8 * 1024 * 1024, "timeout_seconds": 120, "max_cost_usd": "0", "max_requests": 6},
+    )
+    run_tick(store, owners, options, now=TIME)
+
+    mid = store.load()["current"]
+    assert mid is not None and mid["state"] == "discovering"
+    assert mid["discovery_index"] == 2
+    assert mid["partial"] is False and mid["reason_codes"] == []
+    assert observed == [("M1", 10.0), ("M2", 2.5)]
+
+    run_tick(store, owners, options, now=TIME + timedelta(minutes=30))
+    done = store.load()["last_run"]
+    assert done["state"] == "completed" and done["reason_codes"] == []
+    assert [ticker for ticker, _ in observed] == ["M1", "M2", "M3"]
+    assert [timeout for _, timeout in observed] == pytest.approx([10.0, 2.5, 10.0])
