@@ -100,3 +100,99 @@ def test_dst_repeat_keeps_one_slot_and_nonexistent_time_waits_for_real_time():
 def test_enabled_schedule_needs_explicit_company_scope(roster):
     with pytest.raises(ValueError, match="roster"):
         validate_settings(configure_body(roster=roster)["settings"])
+
+
+def test_status_projects_live_pending_from_legacy_in_progress_state_without_mutating_disk(tmp_path):
+    from ff_persistence import atomic_write_json
+    from ff_refresh_store import RefreshStore, summarize_run
+
+    jobs = tmp_path / "ff-jobs"
+    store = RefreshStore(jobs)
+    settings = validate_settings(configure_body(reading_level="local")["settings"])
+    store.configure(settings, None)
+    slot = due_slot(settings["cadence"], datetime(2026, 12, 16, 19, 15, tzinfo=timezone.utc))
+    run = store.begin(slot, store.load()["revision"], datetime(2026, 12, 16, 19, 15, tzinfo=timezone.utc))
+    assert run is not None
+    # Simulate a legacy in-progress state.json saved before live pending tracking (counts.pending = 0).
+    run["state"] = "acquiring"
+    run["work"] = {
+        "a": {"acquire_state": "pending", "kind": "filing.acquire"},
+        "b": {"acquire_state": "ready", "kind": "filing.acquire"},
+        "c": {"acquire_state": "ready", "read_state": "read", "kind": "filing.acquire"},
+        "d": {"acquire_state": "failed", "kind": "filing.acquire"},
+        "e": {"acquire_state": "ready", "read_state": "deferred", "kind": "filing.acquire"},
+    }
+    run["counts"]["pending"] = 0
+    state = store.load()
+    state["current"] = run
+    atomic_write_json(store._state_file, state)
+    before_bytes = store._state_file.read_bytes()
+
+    code, status = invoke(jobs, "status")
+    assert code == 0
+    # Active local run has 3 unfinished items: a (acquire pending), b (ready unread), e (read deferred).
+    assert status["current_run"]["counts"]["pending"] == 3
+    assert status["scheduler"]["next_check_at"] is None
+    # Read-only status must not mutate persisted state.json on disk.
+    assert store._state_file.read_bytes() == before_bytes
+
+    # Terminal runs preserve their recorded counts.pending unchanged.
+    terminal = {**run, "state": "superseded", "counts": {**run["counts"], "pending": 99}}
+    assert summarize_run(terminal)["counts"]["pending"] == 99
+
+
+def test_status_populates_next_check_at_only_when_windows_task_is_registered(tmp_path, monkeypatch):
+    import ff_scheduled_refresh as control
+    import ff_scheduled_windows as win_sched
+    from ff_refresh_store import RefreshStore
+
+    jobs = tmp_path / "ff-jobs"
+    store = RefreshStore(jobs)
+    store.configure(validate_settings(configure_body()["settings"]), None)
+
+    calls: list[list[str]] = []
+
+    def fake_run(args, **kwargs):
+        calls.append(list(args))
+        return subprocess.CompletedProcess(
+            args, 0,
+            stdout=(
+                b'"\\FilingFetch-TestTask","2026/12/19 17:44:54","Ready"\r\n'
+                b'"\\FilingFetch-TestTask","2026/12/19 17:14:54","Ready"\r\n'
+            ),
+        )
+
+    monkeypatch.setattr(win_sched.subprocess, "run", fake_run)
+    monkeypatch.setattr(win_sched.os, "name", "nt")
+    monkeypatch.setattr(control.os, "name", "nt")
+
+    # Without windows-task.json (registered=False), schtasks is never called and next_check_at stays None.
+    unregistered = control._status(store, None, datetime(2026, 12, 19, 17, 0, tzinfo=timezone.utc))
+    assert unregistered["scheduler"]["registered"] is False
+    assert unregistered["scheduler"]["next_check_at"] is None
+    assert calls == []
+
+    # When registered=True, query_next_check_at parses the earliest local Next Run Time as UTC ISO-8601.
+    store.record_host({"registered": True, "task_name": "FilingFetch-TestTask", "observed_at": "2026-12-19T16:00:00Z"})
+    registered = control._status(store, None, datetime(2026, 12, 19, 17, 0, tzinfo=timezone.utc))
+    expected_utc = (
+        datetime(2026, 12, 19, 17, 14, 54).astimezone().astimezone(timezone.utc)
+        .isoformat(timespec="seconds").replace("+00:00", "Z")
+    )
+    assert registered["scheduler"]["registered"] is True
+    assert registered["scheduler"]["next_check_at"] == expected_utc
+    assert calls == [["schtasks.exe", "/Query", "/TN", "FilingFetch-TestTask", "/FO", "CSV", "/NH"]]
+
+    # N/A or command failures safely return None.
+    monkeypatch.setattr(
+        win_sched.subprocess, "run",
+        lambda args, **kwargs: subprocess.CompletedProcess(args, 0, stdout=b'"\\FilingFetch-TestTask","N/A","Disabled"\r\n'),
+    )
+    assert win_sched.query_next_check_at("FilingFetch-TestTask") is None
+
+    monkeypatch.setattr(
+        win_sched.subprocess, "run",
+        lambda args, **kwargs: subprocess.CompletedProcess(args, 1, stdout=b"", stderr=b"not found"),
+    )
+    assert win_sched.query_next_check_at("FilingFetch-TestTask") is None
+    assert win_sched.query_next_check_at("bad\\name") is None

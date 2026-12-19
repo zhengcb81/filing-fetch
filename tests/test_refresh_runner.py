@@ -2862,3 +2862,116 @@ def test_load_deployment_accepts_summary_reading_limits_and_batches_two_sources(
         {"timeout_seconds": 420, "max_sources": 1},
     ]
     assert observed_timeouts == pytest.approx([420.0, 420.0, 420.0])
+
+
+def test_active_run_tracks_live_pending_and_advances_updated_at_during_acquiring(tmp_path, monkeypatch):
+    store = RefreshStore(tmp_path)
+    store.configure(_settings(reading_level="off", transcripts_enabled=False, backlog_enabled=False), None)
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=lambda: clock.now))
+    admitted_snapshots: list[tuple[str, str, int]] = []
+
+    class TimedAcquireOwners(Owners):
+        def discover(self, request, *, timeout):
+            clock.now += 15.0
+            return {
+                "candidates": [
+                    {
+                        "provider": "sec", "provider_document_id": f"live-doc-{idx}",
+                        "source_market": "US", "document_kind": "annual_report",
+                        "published_at": request["as_of_date"],
+                    }
+                    for idx in (1, 2, 3)
+                ],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 45}, "reason_codes": [],
+            }
+
+        def acquire(self, key, kind, request, *, timeout, run_id):
+            current = store.load()["current"]
+            admitted_snapshots.append((
+                current["active_action"]["admitted_at"],
+                current["updated_at"],
+                current["counts"]["pending"],
+            ))
+            clock.now += 40.0
+            return super().acquire(key, kind, request, timeout=timeout, run_id=run_id)
+
+    owners = TimedAcquireOwners()
+    options = Deployment(tick_seconds=540, acquisitions=1)
+    run_tick(store, owners, options, now=TIME)
+
+    mid = store.load()["current"]
+    assert mid is not None and mid["state"] == "acquiring"
+    # Discovery took +15s; acquire 1 was admitted at +15s with 3 pending and saved at +55s with 2 pending.
+    assert admitted_snapshots == [("2026-11-23T09:00:15Z", "2026-11-23T09:00:15Z", 3)]
+    assert mid["counts"]["downloaded"] == 1
+    assert mid["counts"]["pending"] == 2
+    assert mid["started_at"] == "2026-11-23T09:00:00Z"
+    assert mid["updated_at"] == "2026-11-23T09:00:55Z"
+
+    # Tick 2 starts 30 minutes later and finishes the remaining 2 acquisitions.
+    clock.now = 500.0
+    run_tick(store, owners, Deployment(tick_seconds=540, acquisitions=5), now=TIME + timedelta(minutes=30))
+    done = store.load()["last_run"]
+    assert done["state"] == "completed"
+    assert done["counts"]["downloaded"] == 3
+    assert done["counts"]["pending"] == 0
+    assert admitted_snapshots[1] == ("2026-11-23T09:30:00Z", "2026-11-23T09:30:00Z", 2)
+    assert admitted_snapshots[2] == ("2026-11-23T09:30:40Z", "2026-11-23T09:30:40Z", 1)
+    assert done["updated_at"] == "2026-11-23T09:31:20Z"
+
+
+def test_active_run_live_pending_tracks_unfinished_reads_and_inherited_work(tmp_path, monkeypatch):
+    store = RefreshStore(tmp_path)
+    store.configure(_settings(reading_level="local", transcripts_enabled=False, backlog_enabled=False), None)
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=lambda: clock.now))
+    refs = [{**SOURCE, "document_id": f"read-doc-{idx}", "source_id": f"read-src-{idx}"} for idx in range(3)]
+
+    class ThreeDocReadOwners(Owners):
+        def discover(self, request, *, timeout):
+            return {
+                "candidates": [
+                    {
+                        "provider": "sec", "provider_document_id": ref["document_id"],
+                        "source_market": "US", "document_kind": "annual_report",
+                        "published_at": request["as_of_date"], "source_ref": ref,
+                    }
+                    for ref in refs
+                ],
+                "coverage": "complete", "next_cursor": None,
+                "usage": {"http_requests": 1, "response_bytes": 30}, "reason_codes": [],
+            }
+
+        def read(self, request, *, timeout):
+            clock.now += 25.0
+            return super().read(request, timeout=timeout)
+
+    owners = ThreeDocReadOwners()
+    # Read 1 document per tick so 2 remain pending in active "reading" state.
+    run_tick(store, owners, Deployment(reading_documents=1, reading={"timeout_seconds": 60, "max_sources": 1}), now=TIME)
+    mid = store.load()["current"]
+    assert mid is not None and mid["state"] == "reading"
+    assert mid["counts"]["reused"] == 3
+    assert mid["counts"]["read"] == 1
+    assert mid["counts"]["pending"] == 2
+    assert mid["updated_at"] == "2026-11-23T09:00:25Z"
+
+    # Supersede mid-reading, then verify begin() of the next slot immediately populates inherited pending.
+    store.configure(
+        _settings(
+            reading_level="local", transcripts_enabled=False, backlog_enabled=False,
+            document_kinds=["annual_report", "quarterly_report"],
+        ),
+        None,
+    )
+    run_tick(store, owners, Deployment(reading_documents=1), now=TIME + timedelta(minutes=1))
+    superseded = store.load()
+    assert superseded["last_run"]["state"] == "superseded"
+    assert superseded["last_run"]["counts"]["pending"] == 2
+    assert len(superseded["pending"]) == 2
+
+    next_slot = due_slot(superseded["settings"]["cadence"], TIME + timedelta(minutes=2))
+    started = store.begin(next_slot, superseded["revision"], TIME + timedelta(minutes=2))
+    assert started is not None and started["counts"]["pending"] == 2

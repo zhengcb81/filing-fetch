@@ -99,6 +99,99 @@ def task_definition(*, sid: str, task_name: str, launcher: Path, arguments: list
     return xml.tostring(task, encoding="unicode")
 
 
+_EXPLICIT_TASK_TIME_FORMATS = (
+    "%Y/%m/%d %H:%M:%S",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%dT%H:%M:%S",
+)
+
+
+def _valid_task_name(task_name: object) -> bool:
+    return (
+        isinstance(task_name, str)
+        and bool(task_name.strip())
+        and not any(char in "\\/" or ord(char) < 32 for char in task_name)
+    )
+
+
+def _parse_windows_local_datetime(text: str) -> datetime | None:
+    cleaned = text.strip()
+    if not cleaned:
+        return None
+    for fmt in _EXPLICIT_TASK_TIME_FORMATS:
+        try:
+            return datetime.strptime(cleaned, fmt)
+        except ValueError:
+            continue
+    if os.name != "nt" or ":" not in cleaned:
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class _SystemTime(ctypes.Structure):
+            _fields_ = [
+                ("wYear", wintypes.WORD), ("wMonth", wintypes.WORD), ("wDayOfWeek", wintypes.WORD),
+                ("wDay", wintypes.WORD), ("wHour", wintypes.WORD), ("wMinute", wintypes.WORD),
+                ("wSecond", wintypes.WORD), ("wMilliseconds", wintypes.WORD),
+            ]
+
+        oleaut32 = ctypes.WinDLL("oleaut32")
+        oleaut32.VarDateFromStr.argtypes = [
+            wintypes.LPCWSTR, wintypes.LCID, wintypes.DWORD, ctypes.POINTER(ctypes.c_double),
+        ]
+        oleaut32.VarDateFromStr.restype = ctypes.c_long
+        oleaut32.VariantTimeToSystemTime.argtypes = [ctypes.c_double, ctypes.POINTER(_SystemTime)]
+        oleaut32.VariantTimeToSystemTime.restype = wintypes.INT
+
+        variant = ctypes.c_double()
+        # 0x0400 = LOCALE_USER_DEFAULT (matches schtasks.exe local formatting).
+        if oleaut32.VarDateFromStr(cleaned, 0x0400, 0, ctypes.byref(variant)) != 0:
+            return None
+        st = _SystemTime()
+        if not oleaut32.VariantTimeToSystemTime(variant.value, ctypes.byref(st)):
+            return None
+        return datetime(st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond)
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _parse_next_run_csv(stdout: bytes, task_name: str) -> str | None:
+    text = stdout.decode("oem" if os.name == "nt" else "utf-8", errors="replace")
+    target = task_name.casefold()
+    candidates: list[datetime] = []
+    for row in csv.reader(text.splitlines()):
+        if len(row) < 2:
+            continue
+        if row[0].strip().lstrip("\\").casefold() != target:
+            continue
+        parsed = _parse_windows_local_datetime(row[1])
+        if parsed is not None:
+            candidates.append(parsed.astimezone().astimezone(timezone.utc))
+    if not candidates:
+        return None
+    return utc_text(min(candidates))
+
+
+def query_next_check_at(task_name: object, *, timeout: float = 3.0) -> str | None:
+    """Read the Windows Task Scheduler's next check time as UTC ISO-8601, or None."""
+    if os.name != "nt" or not _valid_task_name(task_name):
+        return None
+    assert isinstance(task_name, str)
+    try:
+        result = subprocess.run(
+            ["schtasks.exe", "/Query", "/TN", task_name, "/FO", "CSV", "/NH"],
+            stdin=subprocess.DEVNULL, capture_output=True, check=False,
+            timeout=timeout, creationflags=_CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        _LOGGER.debug("schtasks next-run query failed: %s", redact_text(type(exc).__name__))
+        return None
+    if result.returncode != 0:
+        return None
+    return _parse_next_run_csv(result.stdout, task_name)
+
+
 def _query_task(task_name: str) -> xml.Element | None:
     result = subprocess.run(
         ["schtasks.exe", "/Query", "/TN", task_name, "/XML"],
@@ -281,7 +374,7 @@ def _run_action(parser, args, *, diagnostics=None):
         return 0
     name, sid = _identity()
     task_name = args.task_name or f"FilingFetch-ScheduledRefresh-{sid}"
-    if any(char in "\\/" or ord(char) < 32 for char in task_name):
+    if not _valid_task_name(task_name):
         parser.error("task name must be a single Windows task name")
     if args.action == "preview":
         definition = _task_xml(parser, args, sid, task_name)

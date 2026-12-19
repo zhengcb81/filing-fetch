@@ -15,7 +15,15 @@ from zoneinfo import ZoneInfo
 from ff_runtime_feedback import ATTEMPT_ENV, RUN_ENV, implementation_version
 from ff_runtime_log import safe_identity
 from ff_persistence import acquire_file_lock, atomic_write_json, owner_io_path, read_atomic_text
-from ff_refresh_policy import Slot, default_settings, slot_consumed, utc_text, work_scope
+from ff_refresh_policy import (
+    TERMINAL_RUN_STATES,
+    Slot,
+    active_pending_count,
+    default_settings,
+    slot_consumed,
+    utc_text,
+    work_scope,
+)
 
 
 class ConfigConflict(ValueError):
@@ -35,6 +43,12 @@ def summarize_run(run: dict) -> dict:
         "run_id", "slot_id", "roster_snapshot_id", "started_at", "updated_at", "state",
         "counts", "usage", "reason_codes",
     )}
+    counts = run.get("counts")
+    if isinstance(counts, dict):
+        counts_copy = dict(counts)
+        if run.get("state") not in TERMINAL_RUN_STATES and isinstance(run.get("work"), dict):
+            counts_copy["pending"] = active_pending_count(run)
+        summary["counts"] = counts_copy
     if run.get("feedback_identity"):
         summary["feedback_identity"] = run["feedback_identity"]
     if run.get("failures"):
@@ -138,6 +152,7 @@ class RefreshStore:
                 "usage": {"metadata_requests": 0, "metadata_bytes": 0, "owner_cost_unknown": 0},
                 "reason_codes": [],
             }
+            state["current"]["counts"]["pending"] = active_pending_count(state["current"])
             return True
 
         return self._update(start)["current"]
@@ -153,6 +168,11 @@ class RefreshStore:
             if not configured["enabled"] or work_scope(configured) != work_scope(run["settings"]):
                 return False
             run["active_action"] = {"stage": stage, "reference": reference, "admitted_at": when}
+            run["updated_at"] = when
+            counts = run.get("counts")
+            if (run.get("state") not in TERMINAL_RUN_STATES and isinstance(counts, dict)
+                    and "pending" in counts and isinstance(run.get("work"), dict)):
+                counts["pending"] = active_pending_count(run)
             state["current"] = run
             accepted = True
             return True

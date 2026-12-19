@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,6 +46,12 @@ def _status(store: RefreshStore, deployment_path: Path | None, now: datetime) ->
     next_due = None
     host = store.host_receipt() or {}
     registered = host.get("registered") is True
+    task_name = host.get("task_name")
+    next_check = None
+    if registered and isinstance(task_name, str) and os.name == "nt":
+        from ff_scheduled_windows import query_next_check_at
+
+        next_check = query_next_check_at(task_name)
     if enabled:
         slot = due_slot(settings["cadence"], now)
         last = state["last_slot"]
@@ -62,7 +69,7 @@ def _status(store: RefreshStore, deployment_path: Path | None, now: datetime) ->
     return {
         "schema_version": STATUS_SCHEMA, "settings": settings, "revision": state["revision"],
         "scheduler": {"state": host_state, "registered": registered,
-                      "task_name": host.get("task_name"), "next_check_at": None}, "next_due_at": next_due,
+                      "task_name": task_name, "next_check_at": next_check}, "next_due_at": next_due,
         "current_run": summarize_run(state["current"]) if state["current"] is not None else None,
         "last_run": state["last_run"], "effective_limits": limits, "reason_codes": reasons,
     }
@@ -92,7 +99,6 @@ def run_command(args: argparse.Namespace, *, diagnostics=None) -> dict:
         deployment = config_path.with_name("scheduled_refresh.json")
     if deployment is not None:
         deployment = deployment.resolve()
-    clock = datetime.now(timezone.utc)
     if args.command == "runs":
         if args.limit < 1:
             raise ValueError("limit must be positive")
@@ -110,15 +116,15 @@ def run_command(args: argparse.Namespace, *, diagnostics=None) -> dict:
         try:
             owners = OwnerPorts(config_path, args.jobs_dir.resolve(), options)
             run_tick(
-                store, owners, options, now=clock, feedback=NativeRefreshFeedback(store),
-                resume_read=owners.resume_read,
+                store, owners, options, now=datetime.now(timezone.utc),
+                feedback=NativeRefreshFeedback(store), resume_read=owners.resume_read,
             )
         except LockBusy:
             return {
-                **_status(store, deployment, clock),
+                **_status(store, deployment, datetime.now(timezone.utc)),
                 "tick_result": "already_running",
             }
-    result = _status(store, deployment, clock)
+    result = _status(store, deployment, datetime.now(timezone.utc))
     if args.command == "tick" and "schedule_deployment_missing" in result.get("reason_codes", ()):
         cli_failure("refresh-tick", "schedule_deployment_missing", jobs_dir=args.jobs_dir, no_dispatch=True,
                     diagnostics=diagnostics)

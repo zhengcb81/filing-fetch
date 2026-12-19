@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 import time
 
 from ff_refresh_contracts import OwnerUnavailable
-from ff_refresh_policy import utc_text
+from ff_refresh_policy import TERMINAL_RUN_STATES, active_pending_count, utc_text
 
 from .refresh_ports import RefreshObservation, RefreshState
 
@@ -27,13 +27,26 @@ class RefreshProgress:
         self.__store = store
         self.__feedback = feedback
         self.__now = now
-        self.__deadline = time.monotonic() + tick_seconds
+        self.__started_monotonic = time.monotonic()
+        self.__deadline = self.__started_monotonic + tick_seconds
         self.__unoffered_failures: list[str] = []
+
+    def _current_utc_text(self) -> str:
+        elapsed = max(0.0, time.monotonic() - self.__started_monotonic)
+        return utc_text(self.__now + timedelta(seconds=elapsed))
+
+    def _sync_live_pending(self) -> None:
+        if self.run.get("state") in TERMINAL_RUN_STATES:
+            return
+        counts = self.run.get("counts")
+        if isinstance(counts, dict) and "pending" in counts and isinstance(self.run.get("work"), dict):
+            counts["pending"] = active_pending_count(self.run)
 
     def remaining_seconds(self) -> float:
         return self.__deadline - time.monotonic()
 
     def finish(self, pending: dict) -> None:
+        self.run["updated_at"] = self._current_utc_text()
         self.__store.finish(self.run, pending)
         self.__feedback.offer_terminal(self.run)
 
@@ -92,18 +105,19 @@ class RefreshProgress:
             self.observe_usage("reading_runs", owner_id, {"cost_state": "unknown"})
 
     def checkpoint(self, *, watermarks: dict[str, str] | None = None) -> None:
+        self.run["updated_at"] = self._current_utc_text()
+        self._sync_live_pending()
         self.__store.checkpoint(self.run, watermarks=watermarks)
         if self.__unoffered_failures:
             self.__feedback.offer_failures(self.run, tuple(self.__unoffered_failures))
             self.__unoffered_failures.clear()
 
     def save(self, *, watermarks: dict[str, str] | None = None) -> None:
-        self.run["updated_at"] = utc_text(self.__now)
         self.run["active_action"] = None
         self.checkpoint(watermarks=watermarks)
 
     def admit(self, stage: str, reference: str) -> None:
-        if not self.__store.admit(self.run, stage, reference, utc_text(self.__now)):
+        if not self.__store.admit(self.run, stage, reference, self._current_utc_text()):
             raise AdmissionStopped()
 
     def advance(self, stage: str) -> bool:

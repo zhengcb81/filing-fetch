@@ -5,14 +5,11 @@ from __future__ import annotations
 from secrets import token_hex
 
 from ff_refresh_contracts import OwnerUnavailable, ReadingResumeRefused
-from ff_refresh_policy import work_scope
+from ff_refresh_policy import READ_FINISHED, work_scope
 from filing_fetch.domain.refresh_sources import member_scope, source_reference, source_reference_key
 
 from .refresh_ports import RefreshReadOwner, ResumeExistingRead
 from .refresh_progress import RefreshProgress
-
-
-READ_FINISHED = frozenset({"read", "summarized", "failed", "skipped"})
 
 
 class ScheduledReading:

@@ -12,6 +12,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 CONFIG_SCHEMA = "ff-scheduled-refresh-config/1"
 STATUS_SCHEMA = "ff-scheduled-refresh-status/1"
 RUNS_SCHEMA = "ff-scheduled-refresh-runs/1"
+READ_FINISHED = frozenset({"read", "summarized", "failed", "skipped"})
+TERMINAL_RUN_STATES = frozenset({"completed", "partial", "superseded"})
 _KINDS = ("annual_report", "semi_annual_report", "quarterly_report")
 _ID = re.compile(r"[A-Za-z0-9_.:-]{1,256}")
 _KIND = re.compile(r"[a-z][a-z0-9_]{0,63}")
@@ -148,3 +150,26 @@ def work_scope(settings: dict) -> dict:
 def slot_consumed(last: dict | None, slot: Slot, settings: dict) -> bool:
     return (last is not None and last.get("scope") == work_scope(settings)
             and (last["slot_id"] == slot.slot_id or last["due_at"] >= utc_text(slot.due_at)))
+
+
+def active_pending_count(run: dict) -> int:
+    """Count remaining unfinished work items in an active scheduled refresh run."""
+    work = run.get("work")
+    if not isinstance(work, dict):
+        counts = run.get("counts")
+        if isinstance(counts, dict) and type(counts.get("pending")) is int and counts["pending"] >= 0:
+            return counts["pending"]
+        return 0
+    settings = run.get("settings")
+    reading_enabled = isinstance(settings, dict) and settings.get("reading_level", "off") != "off"
+    pending = 0
+    for item in work.values():
+        if not isinstance(item, dict):
+            continue
+        acquire_state = item.get("acquire_state")
+        read_state = item.get("read_state")
+        if acquire_state == "pending" or read_state == "deferred":
+            pending += 1
+        elif reading_enabled and acquire_state == "ready" and read_state not in READ_FINISHED:
+            pending += 1
+    return pending
