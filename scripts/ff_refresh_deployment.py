@@ -32,6 +32,12 @@ def _positive(value: object, name: str, *, integer: bool = True) -> int | float:
     raise ValueError(f"{name} must be positive and finite")
 
 
+def _non_negative(value: object, name: str) -> float:
+    if (type(value) is int or (type(value) is float and math.isfinite(value))) and value >= 0:
+        return float(value)
+    raise ValueError(f"{name} must be non-negative and finite")
+
+
 _KIND = re.compile(r"[a-z][a-z0-9_]{0,63}")
 MAX_LOOKBACK_DAYS = 36500
 
@@ -163,6 +169,13 @@ def load_deployment(path: Path) -> Deployment:
         acquisitions=_positive(limits.get("acquisitions", base.acquisitions), "acquisitions"),
         reading_documents=_positive(limits.get("reading_documents", base.reading_documents),
                                     "reading_documents"),
+        max_item_attempts=_positive(
+            limits.get("max_item_attempts", base.max_item_attempts), "max_item_attempts",
+        ),
+        retry_cooldown_seconds=_non_negative(
+            limits.get("retry_cooldown_seconds", base.retry_cooldown_seconds),
+            "retry_cooldown_seconds",
+        ),
         lookback_days=_bounded_days(config.get("lookback_days", base.lookback_days), "lookback_days"),
         lookback_days_by_kind=(
             _lookback_days_by_kind(config["lookback_days_by_kind"])

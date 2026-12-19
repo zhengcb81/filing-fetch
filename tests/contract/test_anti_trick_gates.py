@@ -52,6 +52,10 @@ LOG_SINKS = (
     "publish_statement_response",
 )
 BOOTSTRAP_FNS = ("cli_exit", "cli_bootstrap")
+STORAGE_OWNERS = (
+    "scripts/ff_refresh_store.py",
+    "scripts/ff_job_store.py",
+)
 
 
 def test_anti_trick_spec_manifest_v2_is_verified() -> None:
@@ -63,6 +67,7 @@ def test_anti_trick_baseline_covers_real_filing_fetch_sources() -> None:
     result = scan_v2(
         ROOT,
         SOURCES,
+        storage=STORAGE_OWNERS,
         entry=MACHINE_ENTRYPOINTS,
         pyproject=ROOT / "pyproject.toml",
         log_sinks=LOG_SINKS,

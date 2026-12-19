@@ -315,24 +315,24 @@ def test_reading_limits_and_cumulative_owner_usage_follow_the_frozen_run(tmp_pat
             return response
 
     owners = ReadingOwners()
-    limits = Deployment(reading={"max_sources": 1, "timeout_seconds": 90, "max_tokens": 1000})
+    limits = Deployment(max_item_attempts=1, reading={"max_sources": 1, "timeout_seconds": 90, "max_tokens": 1000})
     run_tick(store, owners, limits, now=TIME)
     original = owners.read_calls[0]
     assert original["limits"] == {"max_sources": 1, "timeout_seconds": 90, "max_tokens": 1000}
     assert all(len(request["sources"]) == 1 for request in owners.read_calls)
     assert store.load()["last_run"]["usage"]["reading_runs"][original["run_id"]] == usage
-    next_limits = Deployment(reading={"max_sources": 1, "timeout_seconds": 60, "max_tokens": 500})
+    next_limits = Deployment(max_item_attempts=1, reading={"max_sources": 1, "timeout_seconds": 60, "max_tokens": 500})
     run_tick(store, owners, next_limits, now=TIME + timedelta(days=1))
     assert owners.read_calls[2] == original
     assert store.load()["last_run"]["usage"]["reading_runs"][original["run_id"]] == usage
 
 
-def test_local_reading_uses_full_remaining_timeout_and_batches_up_to_eight(tmp_path, monkeypatch):
+def test_local_reading_uses_full_remaining_timeout_and_respects_configured_max_sources(tmp_path, monkeypatch):
     store = RefreshStore(tmp_path)
     store.configure(_settings(transcripts_enabled=False), None)
     clock = SimpleNamespace(now=0.0)
     monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=lambda: clock.now))
-    siblings = [{**SOURCE, "document_id": f"doc-{idx}"} for idx in range(9)]
+    siblings = [{**SOURCE, "document_id": f"doc-{idx}"} for idx in range(13)]
     observed_timeouts = []
 
     class BatchedLocal(Owners):
@@ -353,14 +353,15 @@ def test_local_reading_uses_full_remaining_timeout_and_batches_up_to_eight(tmp_p
     run_tick(
         store,
         owners,
-        Deployment(tick_seconds=60, reading_documents=10, reading={"timeout_seconds": 120}),
+        Deployment(tick_seconds=60, reading_documents=14, reading={"timeout_seconds": 120, "max_sources": 10}),
         now=TIME,
     )
-    assert [len(request["sources"]) for request in owners.read_calls] == [8, 2]
+    # Configured reading.max_sources=10 is respected without any hardcoded cap of 8.
+    assert [len(request["sources"]) for request in owners.read_calls] == [10, 4]
     assert observed_timeouts == [60.0, 55.0]
     assert owners.status_calls == []
     done = store.load()["last_run"]
-    assert done["state"] == "completed" and done["counts"]["read"] == 10
+    assert done["state"] == "completed" and done["counts"]["read"] == 14
 
 
 @pytest.mark.parametrize("interruption", [OwnerUnavailable("incremental_read_unavailable"), LostOwnerReceipt()])
@@ -387,10 +388,11 @@ def test_local_reading_skips_multi_rpc_status_and_cost_unknown_recovery(tmp_path
         run_tick(store, owners, Deployment(), now=TIME, resume_read=lambda *a, **kw: resume_calls.append(a))
     else:
         run_tick(store, owners, Deployment(), now=TIME, resume_read=lambda *a, **kw: resume_calls.append(a))
-        first = store.load()["last_run"]
-        assert first["state"] == "partial" and first["counts"]["pending"] == 2
-        assert first["usage"]["owner_cost_unknown"] == 0
-        run_tick(store, owners, Deployment(), now=TIME + timedelta(days=1),
+        active = store.load()["current"]
+        assert active is not None and active["counts"]["pending"] == 2
+        assert active["usage"]["owner_cost_unknown"] == 0
+        # Transient local read error retries on the next 30-min tick within the same slot.
+        run_tick(store, owners, Deployment(), now=TIME + timedelta(minutes=30),
                  resume_read=lambda *a, **kw: resume_calls.append(a))
     assert len(owners.read_calls) == 2
     assert len(owners.read_calls[0]["sources"]) == 2
@@ -1062,7 +1064,7 @@ def test_out_of_scope_suspended_work_is_dropped_and_not_carried_eternally(tmp_pa
             raise OwnerUnavailable("provider_down")
 
     owners = ScopeOwners()
-    run_tick(store, owners, Deployment(), now=TIME)
+    run_tick(store, owners, Deployment(max_item_attempts=1), now=TIME)
     assert len(store.load()["pending"]) == 1
 
     store.configure(
@@ -1219,7 +1221,7 @@ def test_partial_roster_preserves_suspended_pending_filings_until_roster_recover
             return super().acquire(key, kind, request, timeout=timeout, run_id=run_id)
 
     owners = FlakyRosterOwners()
-    run_tick(store, owners, Deployment(), now=TIME)
+    run_tick(store, owners, Deployment(max_item_attempts=1), now=TIME)
     assert len(store.load()["pending"]) == 1
 
     # Transient listing failure omits issuer-1 from roster with non-empty reason_codes.
@@ -1362,8 +1364,8 @@ def test_acquire_yields_cleanly_at_tick_tail_without_stamping_acquire_run(tmp_pa
         def acquire(self, key, kind, request, *, timeout, run_id):
             observed.append((request["provider_document_id"], timeout))
             if len(observed) == 1:
-                # 460s elapsed out of 540s -> 80s remaining (< 90s tail threshold).
-                clock.now += 460.0
+                # 530s elapsed out of 540s -> 10s remaining (< 15s fixed tail grace).
+                clock.now += 530.0
             return super().acquire(key, kind, request, timeout=timeout, run_id=run_id)
 
     owners = TwoFilingsOwners()
@@ -2138,8 +2140,8 @@ def test_discover_consuming_tick_yields_at_acquire_tail_then_next_tick_acquires_
     class SlowDiscoverOwners(Owners):
         def discover(self, request, *, timeout):
             self.discovery_calls.append(request)
-            # Discovery consumes 480s of the 540s tick -> 60s left (< 90s acquire threshold).
-            clock.now += 480.0
+            # Discovery consumes 530s of the 540s tick -> 10s left (< 15s fixed tail grace).
+            clock.now += 530.0
             return {
                 "candidates": [{
                     "provider": "sec", "provider_document_id": "tail-doc-1",
@@ -2204,8 +2206,8 @@ def test_discover_yields_cleanly_at_tick_tail_between_members(tmp_path, monkeypa
             ticker = request["identity"]["ticker"]
             observed.append((ticker, timeout))
             if len(observed) == 1:
-                # 500s elapsed out of 540s -> 40s left (< 45s discover tail threshold).
-                clock.now += 500.0
+                # 530s elapsed out of 540s -> 10s left (< 15s fixed tail grace).
+                clock.now += 530.0
             return {
                 "candidates": [],
                 "coverage": "complete", "next_cursor": None,
@@ -2265,8 +2267,8 @@ def test_discover_yields_cleanly_at_tick_tail_between_groups(tmp_path, monkeypat
         def discover(self, request, *, timeout):
             observed.append((list(request["document_kinds"]), timeout))
             if len(observed) == 1:
-                # 500s elapsed out of 540s -> 40s left (< 45s threshold) before prospectus group.
-                clock.now += 500.0
+                # 530s elapsed out of 540s -> 10s left (< 15s fixed tail grace) before prospectus group.
+                clock.now += 530.0
             return {
                 "candidates": [],
                 "coverage": "complete", "next_cursor": None,
@@ -2401,8 +2403,8 @@ def test_summary_reading_yields_cleanly_at_tick_tail_then_runs_next_tick(tmp_pat
             self.read_calls.append(request)
             observed.append(([ref["document_id"] for ref in request["sources"]], timeout))
             if len(observed) == 1:
-                # 400s elapsed out of 540s -> 140s left (< 180s summary tail threshold).
-                clock.now += 400.0
+                # 530s elapsed out of 540s -> 10s left (< 15s fixed tail grace).
+                clock.now += 530.0
             return {
                 "run_id": request["run_id"],
                 "items": [
@@ -2487,14 +2489,14 @@ def test_unadmitted_saved_summary_batch_yields_cleanly_at_tick_tail(tmp_path, mo
     )
     store.checkpoint(run)
 
-    # Simulate entering run_stage with only 120s left out of 540s (< 180s summary threshold).
+    # Simulate entering run_stage with only 10s left out of 540s (< 15s fixed tail grace).
     clock = SimpleNamespace(now=0.0)
     calls = {"n": 0}
 
     def monotonic():
         calls["n"] += 1
-        # First call sets deadline = 0.0 + 540.0; subsequent calls report 420.0s elapsed (120.0s left).
-        return 0.0 if calls["n"] == 1 else 420.0
+        # First call sets deadline = 0.0 + 540.0; subsequent calls report 530.0s elapsed (10.0s left).
+        return 0.0 if calls["n"] == 1 else 530.0
 
     monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=monotonic))
 
@@ -2587,12 +2589,12 @@ def test_paid_recovery_and_status_only_still_run_below_reading_tail_threshold(tm
     )
     store.checkpoint(run)
 
-    # Only 60s left out of 540s (< 180s summary new-batch threshold, > 0s).
+    # Only 10s left out of 540s (< 15s fixed tail grace, > 0s).
     calls = {"n": 0}
 
     def monotonic():
         calls["n"] += 1
-        return 0.0 if calls["n"] == 1 else 480.0
+        return 0.0 if calls["n"] == 1 else 530.0
 
     monkeypatch.setattr("filing_fetch.usecases.refresh_progress.time", SimpleNamespace(monotonic=monotonic))
     observed_status: list[tuple[str, float]] = []
@@ -2610,14 +2612,14 @@ def test_paid_recovery_and_status_only_still_run_below_reading_tail_threshold(tm
 
         def read(self, request, *, timeout):
             self.read_calls.append(request)
-            raise AssertionError("new unadmitted batch must yield at 60s remaining")
+            raise AssertionError("new unadmitted batch must yield at 10s remaining")
 
     owners = RecoveryOwners()
     options = Deployment(tick_seconds=540, reading={"timeout_seconds": 420, "max_sources": 2})
     run_tick(store, owners, options, now=TIME)
 
-    # Recovery ran despite remaining=60s < 180s, while the fresh work yielded cleanly.
-    assert observed_status == [(f"sr-read-recover-{case}", 60.0)]
+    # Recovery ran despite remaining=10s < 15s, while the fresh work yielded cleanly.
+    assert observed_status == [(f"sr-read-recover-{case}", 10.0)]
     assert owners.read_calls == []
     mid = store.load()["current"]
     assert mid is not None and mid["state"] == "reading"
@@ -2668,8 +2670,8 @@ def test_local_reading_yields_cleanly_at_tick_tail_then_finishes_next_tick(tmp_p
             self.read_calls.append(request)
             observed.append(([ref["document_id"] for ref in request["sources"]], timeout))
             if len(observed) == 1:
-                # 520s elapsed out of 540s -> 20s left (< 30s local tail threshold).
-                clock.now += 520.0
+                # 530s elapsed out of 540s -> 10s left (< 15s fixed tail grace).
+                clock.now += 530.0
             return {
                 "run_id": request["run_id"],
                 "items": [
@@ -2704,7 +2706,7 @@ def test_local_reading_yields_cleanly_at_tick_tail_then_finishes_next_tick(tmp_p
 
 
 @pytest.mark.parametrize(("level", "threshold", "expected_state"), [
-    ("summary", 3.5, "summarized"),
+    ("summary", 2.5, "summarized"),
     ("local", 2.5, "read"),
 ])
 def test_reading_small_tick_runs_at_exact_threshold_and_yields_below(

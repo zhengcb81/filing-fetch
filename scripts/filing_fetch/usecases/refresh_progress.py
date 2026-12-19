@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import time
 
@@ -10,6 +10,13 @@ from ff_refresh_contracts import OwnerUnavailable
 from ff_refresh_policy import TERMINAL_RUN_STATES, active_pending_count, utc_text
 
 from .refresh_ports import RefreshObservation, RefreshState
+
+TICK_TAIL_GRACE_SECONDS = 15.0
+
+
+def tick_tail_grace_seconds(tick_seconds: float, timeout_seconds: float) -> float:
+    """Small fixed tail grace margin, capped for short sub-minute ticks."""
+    return min(TICK_TAIL_GRACE_SECONDS, float(timeout_seconds), float(tick_seconds) * 0.25)
 
 
 class AdmissionStopped(Exception):
@@ -31,9 +38,26 @@ class RefreshProgress:
         self.__deadline = self.__started_monotonic + tick_seconds
         self.__unoffered_failures: list[str] = []
 
-    def _current_utc_text(self) -> str:
+    def current_utc(self) -> datetime:
         elapsed = max(0.0, time.monotonic() - self.__started_monotonic)
-        return utc_text(self.__now + timedelta(seconds=elapsed))
+        return (self.__now + timedelta(seconds=elapsed)).astimezone(timezone.utc)
+
+    def _current_utc_text(self) -> str:
+        return utc_text(self.current_utc())
+
+    def utc_after(self, seconds: float) -> str:
+        return utc_text(self.current_utc() + timedelta(seconds=max(0.0, float(seconds))))
+
+    def retry_ready(self, next_retry_at: object) -> bool:
+        if not isinstance(next_retry_at, str) or not next_retry_at:
+            return True
+        try:
+            target = datetime.fromisoformat(next_retry_at.replace("Z", "+00:00"))
+        except ValueError:
+            return True
+        if target.tzinfo is None:
+            target = target.replace(tzinfo=timezone.utc)
+        return self.current_utc() >= target.astimezone(timezone.utc)
 
     def _sync_live_pending(self) -> None:
         if self.run.get("state") in TERMINAL_RUN_STATES:

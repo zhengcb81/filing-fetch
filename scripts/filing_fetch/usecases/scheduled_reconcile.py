@@ -40,6 +40,11 @@ def _slot_binding(run: dict, observation: dict, identify: Callable[[dict, str], 
     return item if item != step and item and "/" not in item else None
 
 
+def _is_slot_retry_key(idem: object, run_id: str, owner_id: str) -> bool:
+    base = f"{run_id}-retry-{owner_id}"
+    return isinstance(idem, str) and (idem == base or idem.startswith(base + "-"))
+
+
 def _dispatched_job(store, owner_id: object, run_id: str) -> tuple[str, dict] | None:
     """Bind one recorded acquisition job to a scheduled dispatch of this slot."""
     if not isinstance(owner_id, str):
@@ -55,7 +60,7 @@ def _dispatched_job(store, owner_id: object, run_id: str) -> tuple[str, dict] | 
         dispatched = "original"
     elif isinstance(actions, list) and any(
         isinstance(action, dict) and action.get("action") == "retry"
-        and action.get("idempotency_key") == f"{run_id}-retry-{owner_id}" for action in actions
+        and _is_slot_retry_key(action.get("idempotency_key"), run_id, owner_id) for action in actions
     ):
         dispatched = "retry"
     elif isinstance(command, str) and _SLOT_RUN.fullmatch(command):
@@ -110,15 +115,20 @@ def _refresh_usage(run: dict, store: _AcquisitionHistory) -> tuple[bool, list[di
     # The reverse check is bound by the original run identity, never by date or company.
     listed = usage.get("acquisition_jobs")
     listed = set(listed) if isinstance(listed, dict) else set()
-    for job_id in store.iter_job_ids():
+    indexed_lookup = getattr(store, "iter_job_ids_for_run", None)
+    indexed_ids = indexed_lookup(run["run_id"]) if callable(indexed_lookup) else None
+    candidate_ids = indexed_ids if indexed_ids is not None else store.iter_job_ids()
+    for job_id in candidate_ids:
+        if job_id in listed:
+            continue
         candidate = store.load(job_id)
-        if not isinstance(candidate, dict) or candidate.get("owner_job_id") != job_id or job_id in listed:
+        if not isinstance(candidate, dict) or candidate.get("owner_job_id") != job_id:
             continue
         actions = candidate.get("actions")
         attached = candidate.get("command_id") == run["run_id"] or (
             isinstance(actions, list) and any(
                 isinstance(action, dict) and action.get("action") == "retry"
-                and action.get("idempotency_key") == f"{run['run_id']}-retry-{job_id}"
+                and _is_slot_retry_key(action.get("idempotency_key"), run["run_id"], job_id)
                 for action in actions
             )
         )

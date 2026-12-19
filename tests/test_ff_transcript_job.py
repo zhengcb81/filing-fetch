@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from ff_job_contracts import FFJobError, validate_submit_body
+from ff_job_contracts import FFJobError, allowed_actions_for, validate_submit_body
 from ff_job_runner import act, run_job
 from ff_job_store import JobStore
 from filing_fetch import composition
@@ -89,13 +89,26 @@ def test_transcript_job_reuses_existing_txt_without_contacting_provider(tmp_path
 def test_transcript_timeout_recovers_by_lookup_without_retry(tmp_path, monkeypatch):
     transport = fake_transport(monkeypatch, tmp_path, lose_reply=True)
     store = JobStore(tmp_path / "jobs")
-    record, _ = store.create_job(validate_submit_body(body()), command_id="schedule-run")
+    paid = body()
+    paid["request"]["acquisition_limits"]["max_cost_usd"] = "0.05"
+    record, _ = store.create_job(validate_submit_body(paid), command_id="schedule-run")
     job_id = record["owner_job_id"]
     lost, _ = run_job(store, job_id, config_path=None, timeout_seconds=12)
     assert lost["status"] == "unknown" and lost["cost_state"] == "unknown"
     restored, _ = act(store, job_id, action="reconcile", idempotency_key="restore-call")
     assert restored["status"] == "succeeded" and restored["result"]["source_ref"] == _REF
     assert restored["cost_state"] == "unknown"
+    assert transport.acquired == 1
+
+
+def test_free_transcript_timeout_lands_failed_and_allows_retry(tmp_path, monkeypatch):
+    transport = fake_transport(monkeypatch, tmp_path, lose_reply=True)
+    store = JobStore(tmp_path / "jobs")
+    record, _ = store.create_job(validate_submit_body(body()), command_id="schedule-run")
+    job_id = record["owner_job_id"]
+    lost, _ = run_job(store, job_id, config_path=None, timeout_seconds=12)
+    assert lost["status"] == "failed" and lost["status_known"] is True
+    assert allowed_actions_for(lost) == ["retry"]
     assert transport.acquired == 1
 
 

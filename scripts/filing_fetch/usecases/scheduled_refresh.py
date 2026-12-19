@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Any, cast
 from ff_refresh_contracts import Deployment, OwnerUnavailable, stable_key
 from ff_refresh_policy import due_slot, slot_consumed, work_scope
 from filing_fetch.domain.filing_protocol import CWP_TRANSCRIPT_DOCUMENT_KIND
 from filing_fetch.domain.refresh_sources import member_scope, source_reference, source_reference_key
 
 from .refresh_ports import RefreshObservation, RefreshOwners, RefreshState, ResumeExistingRead
-from .refresh_progress import AdmissionStopped, RefreshProgress
+from .refresh_progress import AdmissionStopped, RefreshProgress, tick_tail_grace_seconds
 from .refresh_reading import READ_FINISHED, ScheduledReading
 
 
@@ -75,6 +76,8 @@ class _Refresh:
         self.reading = ScheduledReading(
             self.progress, ports, max_documents=options.reading_documents,
             limits=options.reading, tick_seconds=options.tick_seconds, resume_read=resume_read,
+            max_item_attempts=options.max_item_attempts,
+            retry_cooldown_seconds=options.retry_cooldown_seconds,
         )
         self.pages_left = options.metadata_pages
         self.acquires_left = options.acquisitions
@@ -102,34 +105,82 @@ class _Refresh:
             if not again:
                 break
 
+    @staticmethod
+    def _reconcile_roster_members(run: dict, page: dict, *, snapshot_changed: bool) -> None:
+        """Apply incremental roster diffs by entity/listing without discarding collected progress."""
+        active_members = page.get("active_members")
+        active_ids = page.get("active_entity_ids")
+        if isinstance(active_members, list) and all(
+            isinstance(entry, dict) and isinstance(entry.get("entity_id"), str) for entry in active_members
+        ):
+            pinned_scopes: set[tuple[str, str]] = set()
+            unpinned_entities: set[str] = set()
+            for entry in active_members:
+                listing = entry.get("listing_id")
+                if isinstance(listing, str) and listing:
+                    pinned_scopes.add((entry["entity_id"], listing))
+                else:
+                    unpinned_entities.add(entry["entity_id"])
+            run["members"] = [
+                member for member in run["members"]
+                if member_scope(member) in pinned_scopes or member.get("entity_id") in unpinned_entities
+            ]
+        elif isinstance(active_ids, list) and all(isinstance(eid, str) for eid in active_ids):
+            active_set = set(active_ids)
+            run["members"] = [
+                member for member in run["members"]
+                if member.get("entity_id") in active_set
+            ]
+        elif snapshot_changed and page.get("next_cursor") is None:
+            incoming_scopes = {member_scope(member) for member in page["items"]}
+            run["members"] = [
+                member for member in run["members"]
+                if member_scope(member) in incoming_scopes
+            ]
+
+        index_by_scope = {member_scope(member): idx for idx, member in enumerate(run["members"])}
+        for member in page["items"]:
+            scope = member_scope(member)
+            if scope in index_by_scope:
+                run["members"][index_by_scope[scope]] = member
+            else:
+                index_by_scope[scope] = len(run["members"])
+                run["members"].append(member)
+
     def _roster(self) -> bool:
         if self.pages_left == 0:
             return False
         self.pages_left -= 1
         run = self.run
         snapshot, cursor = run["roster_snapshot_id"], run["roster_cursor"]
+        roster_timeout = self.progress.timeout(self.options.discovery["timeout_seconds"])
         try:
-            page = self.ports.roster(run["settings"]["roster"], cursor, snapshot,
-                                     timeout=self.progress.timeout(self.options.discovery["timeout_seconds"]))
+            if getattr(self.ports, "supports_incremental_roster", False):
+                page = cast(Any, self.ports).roster(
+                    run["settings"]["roster"], cursor, snapshot,
+                    timeout=roster_timeout, known_members=list(run["members"]),
+                )
+            else:
+                page = self.ports.roster(
+                    run["settings"]["roster"], cursor, snapshot, timeout=roster_timeout,
+                )
         except OwnerUnavailable as exc:
             if exc.reason == "roster_snapshot_changed":
-                run.update(roster_snapshot_id=None, roster_cursor=None, roster_complete=True, members=[])
+                # Keep already-resolved members so the next attempt can reconcile
+                # incrementally instead of discarding collected progress.
+                run.update(roster_snapshot_id=None, roster_cursor=None, roster_complete=True)
             raise
         next_cursor = page.get("next_cursor")
-        if (snapshot is not None and snapshot != page["snapshot_id"]
-                or next_cursor is not None and next_cursor == cursor):
-            run.update(roster_snapshot_id=None, roster_cursor=None, roster_complete=True, members=[])
+        snapshot_changed = snapshot is not None and snapshot != page["snapshot_id"]
+        if not snapshot_changed and next_cursor is not None and next_cursor == cursor:
+            run.update(roster_snapshot_id=None, roster_cursor=None, roster_complete=True)
             raise OwnerUnavailable("roster_snapshot_changed")
         reasons = self.progress.owner_reasons(page)
         if "roster_complete" not in run:
             run["roster_complete"] = snapshot is None and cursor is None
         if reasons:
             run["roster_complete"] = False
-        before = {member_scope(member) for member in run["members"]}
-        for member in page["items"]:
-            if member_scope(member) not in before:
-                before.add(member_scope(member))
-                run["members"].append(member)
+        self._reconcile_roster_members(run, page, snapshot_changed=snapshot_changed)
         run.update(roster_snapshot_id=page["snapshot_id"], roster_cursor=next_cursor)
         if next_cursor is None:
             selected = {member_scope(member) for member in run["members"]}
@@ -153,11 +204,7 @@ class _Refresh:
         return set(work["document_kinds"]) <= set(_reading_kinds(settings))
 
     def _min_discover_seconds(self) -> float:
-        return min(
-            45.0,
-            float(self.options.discovery["timeout_seconds"]),
-            float(self.options.tick_seconds) * 0.25,
-        )
+        return tick_tail_grace_seconds(self.options.tick_seconds, self.options.discovery["timeout_seconds"])
 
     def _discover(self) -> bool:
         run = self.run
@@ -400,7 +447,8 @@ class _Refresh:
         if existing is not None:
             # A later discovered verified ref can satisfy unloaded work. An
             # already attempted acquisition still reconciles its native job.
-            if ref is not None and not existing.get("acquire_run") and existing["acquire_state"] == "pending":
+            if (ref is not None and not existing.get("acquire_run")
+                    and not existing.get("owner_job_id") and existing["acquire_state"] == "pending"):
                 existing.update(source_ref=ref, acquire_state="ready")
                 self.run["counts"]["reused"] += 1
             return
@@ -462,20 +510,44 @@ class _Refresh:
         return True
 
     def _min_acquire_seconds(self) -> float:
-        return min(
-            90.0,
-            float(self.options.acquisition["timeout_seconds"]),
-            float(self.options.tick_seconds) * 0.25,
-        )
+        return tick_tail_grace_seconds(self.options.tick_seconds, self.options.acquisition["timeout_seconds"])
+
+    def _acquire_retry_ready(self, work: dict) -> bool:
+        if work.get("acquire_retry_run") != self.run["run_id"]:
+            return True
+        return self.progress.retry_ready(work.get("acquire_next_retry_at"))
+
+    def _schedule_acquire_retry(self, work: dict) -> bool:
+        """Increment per-run attempt count; return True when another retry in this slot is allowed."""
+        run_id = self.run["run_id"]
+        if work.get("acquire_retry_run") != run_id:
+            work["acquire_retry_run"] = run_id
+            work["acquire_attempts"] = 0
+        work["acquire_attempts"] = int(work.get("acquire_attempts") or 0) + 1
+        if work["acquire_attempts"] < self.options.max_item_attempts:
+            work["acquire_next_retry_at"] = self.progress.utc_after(self.options.retry_cooldown_seconds)
+            work.pop("acquire_run", None)
+            return True
+        work["acquire_run"] = run_id
+        work.pop("acquire_next_retry_at", None)
+        return False
 
     def _acquire(self) -> bool:
         run = self.run
-        pending = next(((key, work) for key, work in run["work"].items()
-                        if work["acquire_state"] == "pending" and work.get("acquire_run") != run["run_id"]), None)
-        if pending is None:
+        unresolved = [
+            (key, work) for key, work in run["work"].items()
+            if work["acquire_state"] == "pending" and work.get("acquire_run") != run["run_id"]
+        ]
+        if not unresolved:
             if run["settings"]["reading_level"] == "off":
                 return self.progress.advance("finalizing")
             return self.progress.advance("reading")
+        pending = next(
+            ((key, work) for key, work in unresolved if self._acquire_retry_ready(work)),
+            None,
+        )
+        if pending is None:
+            return False
         if self.acquires_left == 0:
             return False
         if self.progress.remaining_seconds() < self._min_acquire_seconds():
@@ -489,12 +561,13 @@ class _Refresh:
                                      timeout=self.progress.timeout(self.options.acquisition["timeout_seconds"]),
                                      run_id=run["run_id"])
         except OwnerUnavailable as exc:
-            work["acquire_run"] = run["run_id"]
-            self.progress.record(exc.reason, partial=True, error=exc)
+            if self._schedule_acquire_retry(work):
+                self.progress.record(exc.reason)
+            else:
+                self.progress.record(exc.reason, partial=True, error=exc)
             self.progress.save()
             return True
         work["owner_job_id"] = job["owner_job_id"]
-        work["acquire_run"] = run["run_id"]
         cost = job.get("cost")
         self.progress.observe_usage("acquisition_jobs", job["owner_job_id"], {
             "cost_state": job.get("cost_state"),
@@ -505,13 +578,27 @@ class _Refresh:
         if job["status"] == "succeeded" and ref is not None:
             done = "downloaded" if result.get("downloads") and not job.get("reused_job") else "reused"
             run["counts"][done] += 1
+            work["acquire_run"] = run["run_id"]
+            work.pop("acquire_next_retry_at", None)
             work.update(source_ref=ref, acquire_state="ready")
         elif job["status"] in ("failed", "cancelled", "succeeded"):
-            run["counts"]["failed"] += 1
-            work["acquire_state"] = "pending" if job.get("safe_retry") else "failed"
-            reason = (job.get("error") or {}).get("code") or result.get("reason") or "acquisition_failed"
-            self.progress.record(reason, partial=True, item=key, stage="acquisition")
+            raw_error = job.get("error")
+            error_info: dict[str, Any] = raw_error if isinstance(raw_error, dict) else {}
+            reason = error_info.get("code") or result.get("reason") or "acquisition_failed"
+            safe_retry = bool(job.get("safe_retry"))
+            transient = safe_retry and error_info.get("retryable") is not False
+            if transient and self._schedule_acquire_retry(work):
+                work["acquire_state"] = "pending"
+                self.progress.record(reason)
+            else:
+                work["acquire_run"] = run["run_id"]
+                work.pop("acquire_next_retry_at", None)
+                run["counts"]["failed"] += 1
+                work["acquire_state"] = "pending" if safe_retry else "failed"
+                self.progress.record(reason, partial=True, item=key, stage="acquisition")
         else:
+            work["acquire_run"] = run["run_id"]
+            work.pop("acquire_next_retry_at", None)
             self.progress.record("acquisition_pending" if ref is None else "acquisition_unconfirmed", partial=True)
         self.progress.save()
         return True

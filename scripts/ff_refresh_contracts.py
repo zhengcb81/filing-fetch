@@ -30,10 +30,12 @@ class Deployment:
     universe_origin: str | None = None
     pinned_rosters: Path | None = None
     identity: IdentityDeployment | None = None
-    tick_seconds: float = 240
+    tick_seconds: float = 1200
     metadata_pages: int = 64
-    acquisitions: int = 8
-    reading_documents: int = 6
+    acquisitions: int = 32
+    reading_documents: int = 24
+    max_item_attempts: int = 3
+    retry_cooldown_seconds: float = 900.0
     lookback_days: int = 30
     lookback_days_by_kind: dict[str, int] = field(default_factory=dict)
     overlap_days: int = 7
@@ -50,6 +52,8 @@ class Deployment:
         limits: dict[str, object] = {
             "tick_seconds": self.tick_seconds, "metadata_pages": self.metadata_pages,
             "acquisitions": self.acquisitions, "reading_documents": self.reading_documents,
+            "max_item_attempts": self.max_item_attempts,
+            "retry_cooldown_seconds": self.retry_cooldown_seconds,
             "discovery": self.discovery, "acquisition": self.acquisition, "reading": self.reading,
         }
         if self.lookback_days_by_kind:

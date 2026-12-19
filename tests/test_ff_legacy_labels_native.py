@@ -44,18 +44,25 @@ def _packet_numbers(root):
     return {path.name for path in outbox.glob("*.jsonl")}
 
 
+def _read_snapshot_entry(path: Path) -> str:
+    raw = path.read_bytes()
+    if path.suffix in {".sqlite3", ".db"}:
+        return "sha256:" + hashlib.sha256(raw).hexdigest()
+    return raw.decode("utf-8")
+
+
 def _snapshot(root):
     paths = ("owner/jobs", "owner/scheduled", "outbox", "owner/observations", "calls")
     result = {}
     for path in paths:
         source = owner_io_path(root / path)
         if source.is_file():
-            result[path] = source.read_bytes().decode("utf-8")
+            result[path] = _read_snapshot_entry(source)
             continue
         for entry in source.rglob("*"):
             if entry.is_file() and not entry.name.endswith(".lock"):
                 name = Path(path) / entry.relative_to(owner_io_path(root / path))
-                result[name.as_posix()] = entry.read_bytes().decode("utf-8")
+                result[name.as_posix()] = _read_snapshot_entry(entry)
     return result
 
 

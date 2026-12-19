@@ -809,6 +809,10 @@ def test_scripts_never_import_a_sibling_implementation():
         "repository",
         "urllib.request",
     }
+    # filing-fetch's own WAL SQLite state/index stores may use stdlib sqlite3
+    # strictly for owner state under --jobs-dir, while every other script stays
+    # blocked from importing sqlite3 so nothing bypasses CWP's catalog CLI.
+    owner_sqlite_stores = frozenset({"ff_refresh_store.py", "ff_job_store.py"})
     violations: list[str] = []
     sources = sorted(SCRIPTS.glob("*.py"))
     # The layered short-filing use case lives in the filing_fetch package under
@@ -824,6 +828,8 @@ def test_scripts_never_import_a_sibling_implementation():
             elif isinstance(node, ast.ImportFrom) and node.module:
                 names = [node.module]
             for name in names:
+                if name == "sqlite3" and path.name in owner_sqlite_stores:
+                    continue
                 if any(name == item or name.startswith(item + ".") for item in forbidden):
                     violations.append(f"{path.name}: {name}")
     assert violations == []

@@ -66,6 +66,20 @@ def _legacy_unaccounted_provider(record: dict[str, Any]) -> bool:
             and evidence.get("contract") != FILING_SPEND_CONTRACT and confirmed_no_provider_spend(evidence))
 
 
+def _fee_ceiling(block: Any) -> Decimal | None:
+    """Parse one acquisition_limits block's max_cost_usd ceiling, or None."""
+    if not isinstance(block, dict):
+        return None
+    cost = block.get("max_cost_usd")
+    if not isinstance(cost, str):
+        return None
+    try:
+        amount = Decimal(cost)
+    except (ArithmeticError, ValueError):
+        return None
+    return amount if amount.is_finite() else None
+
+
 def _declared_fee_ceilings(record: dict[str, Any]) -> list[Decimal]:
     """Every fee ceiling the recorded request itself declares.
 
@@ -82,27 +96,38 @@ def _declared_fee_ceilings(record: dict[str, Any]) -> list[Decimal]:
         blocks.append(companion.get("acquisition_limits"))
     ceilings: list[Decimal] = []
     for block in blocks:
-        if not isinstance(block, dict):
-            continue
-        cost = block.get("max_cost_usd")
-        if not isinstance(cost, str):
-            continue
-        try:
-            amount = Decimal(cost)
-        except (ArithmeticError, ValueError):
-            continue
-        if amount.is_finite():
+        amount = _fee_ceiling(block)
+        if amount is not None:
             ceilings.append(amount)
     return ceilings
 
 
 def declared_free_source(record: dict[str, Any]) -> bool:
-    """True when every ceiling the job declared is exactly zero.
+    """True when every acquiring phase declares a zero fee ceiling.
 
     FF-G07: a free source cannot have spent money, so the unknown-fee guard
     that protects a paid re-dispatch has nothing to protect. A paid ceiling
     (>0) or no declared ceiling at all keeps that guard (FF-G09).
     """
+    request = record.get("request")
+    if not isinstance(request, dict):
+        return False
+    kind = record.get("kind")
+    if kind == "filing.acquire":
+        filing_contacts = (
+            request.get("filing_intent") == "fetch_if_missing"
+            or request.get("mode") == "latest_as_of"
+            or ("filing_intent" not in request and request.get("intent") == "fetch_if_missing")
+        )
+        if filing_contacts and _fee_ceiling(request.get("acquisition_limits")) != 0:
+            return False
+        if companion_may_acquire(request):
+            companion = request.get("companion_transcript")
+            if not isinstance(companion, dict) or _fee_ceiling(companion.get("acquisition_limits")) != 0:
+                return False
+    elif kind in ("statements.acquire", "transcript.acquire"):
+        if job_intent(kind, request) != "reuse_only" and _fee_ceiling(request.get("acquisition_limits")) != 0:
+            return False
     ceilings = _declared_fee_ceilings(record)
     return bool(ceilings) and all(ceiling == 0 for ceiling in ceilings)
 

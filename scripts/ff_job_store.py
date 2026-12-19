@@ -29,6 +29,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import sqlite3
 import time
 import uuid
 import warnings
@@ -59,9 +61,59 @@ from ff_persistence import (
 from ff_runtime_log import append_locked_log
 
 
+_LOGGER = logging.getLogger("filing_fetch.job_store")
 _MAX_EVENTS = 50
 # Bound contention for the short owner-local submission transaction.
 _IDEM_BUSY_TIMEOUT_SECONDS = 5.0
+_JOB_INDEX_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS job_index (
+    run_id TEXT NOT NULL,
+    owner_job_id TEXT NOT NULL,
+    dispatch_kind TEXT NOT NULL,
+    PRIMARY KEY (run_id, owner_job_id, dispatch_kind)
+);
+CREATE INDEX IF NOT EXISTS idx_job_index_run_id ON job_index (run_id);
+CREATE TABLE IF NOT EXISTS index_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"""
+
+
+def _sqlite_ro_uri(path: Path) -> str:
+    plain = str(path)
+    if plain.startswith("\\\\?\\UNC\\"):
+        plain = "\\\\" + plain[8:]
+    elif plain.startswith("\\\\?\\"):
+        plain = plain[4:]
+    return Path(plain).resolve().as_uri() + "?mode=ro"
+
+
+def _index_rows_for_record(record: dict) -> list[tuple[str, str, str]]:
+    owner_job_id = record.get("owner_job_id")
+    if not isinstance(owner_job_id, str) or not owner_job_id:
+        return []
+    rows: list[tuple[str, str, str]] = []
+    command_id = record.get("command_id")
+    if isinstance(command_id, str) and command_id:
+        rows.append((command_id, owner_job_id, "command"))
+    actions = record.get("actions")
+    if isinstance(actions, list):
+        marker = f"-retry-{owner_job_id}"
+        for action in actions:
+            if not isinstance(action, dict) or action.get("action") != "retry":
+                continue
+            idem = action.get("idempotency_key")
+            if not isinstance(idem, str):
+                continue
+            if idem.endswith(marker):
+                run_id = idem[:-len(marker)]
+            else:
+                pos = idem.find(marker + "-")
+                run_id = idem[:pos] if pos > 0 else ""
+            if run_id:
+                rows.append((run_id, owner_job_id, "retry"))
+    return rows
 
 
 def _acquire_file_lock(path: Path, timeout_seconds: float, busy: str) -> "_JobLock":
@@ -96,6 +148,7 @@ class JobStore:
         storage = owner_io_path(jobs_dir)
         self.jobs = storage / "jobs"
         self.idem_index = storage / "index" / "idem"
+        self.job_index_db = storage / "index" / "job_index.sqlite3"
         self.locks = storage / "locks"
         self.logs_dir = storage / "logs"
         if initialize:
@@ -176,6 +229,7 @@ class JobStore:
                 pointer_path, {"owner_job_id": owner_job_id, "request_hash": request_hash},
             )
             _atomic_write_json(self._job_path(owner_job_id), record)
+            self._update_job_index(record)
             return record, False
 
     def find_submission(self, key: str) -> dict | None:
@@ -287,6 +341,100 @@ class JobStore:
         for path in sorted(self.jobs.glob("ffjob-*.json")):
             yield path.stem
 
+    def _jobs_dir_mtime_ns(self) -> int | None:
+        try:
+            return self.jobs.stat().st_mtime_ns
+        except OSError:
+            return None
+
+    def _update_job_index(self, record: dict) -> None:
+        """Maintain the WAL SQLite job_index keyed by command_id / retry run_id."""
+        try:
+            self.job_index_db.parent.mkdir(parents=True, exist_ok=True)
+            conn = sqlite3.connect(str(self.job_index_db), timeout=5.0, isolation_level=None)
+            try:
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA synchronous=NORMAL")
+                conn.execute("PRAGMA busy_timeout=5000")
+                conn.executescript(_JOB_INDEX_SCHEMA_SQL)
+                conn.execute("BEGIN IMMEDIATE")
+                try:
+                    backfilled = conn.execute(
+                        "SELECT value FROM index_meta WHERE key = 'backfilled'"
+                    ).fetchone()
+                    if backfilled is None or backfilled[0] != "1":
+                        for job_id in self.iter_job_ids():
+                            existing = _read_json(self.jobs / f"{job_id}.json")
+                            if isinstance(existing, dict) and existing.get("owner_job_id") == job_id:
+                                existing_rows = _index_rows_for_record(existing)
+                                if existing_rows:
+                                    conn.executemany(
+                                        "INSERT OR IGNORE INTO job_index (run_id, owner_job_id, dispatch_kind) "
+                                        "VALUES (?, ?, ?)",
+                                        existing_rows,
+                                    )
+                        conn.execute(
+                            "INSERT INTO index_meta (key, value) VALUES ('backfilled', '1') "
+                            "ON CONFLICT(key) DO UPDATE SET value = '1'"
+                        )
+                    rows = _index_rows_for_record(record)
+                    if rows:
+                        conn.executemany(
+                            "INSERT OR IGNORE INTO job_index (run_id, owner_job_id, dispatch_kind) "
+                            "VALUES (?, ?, ?)",
+                            rows,
+                        )
+                    mtime_ns = self._jobs_dir_mtime_ns()
+                    if mtime_ns is not None:
+                        conn.execute(
+                            "INSERT INTO index_meta (key, value) VALUES ('jobs_dir_mtime_ns', ?) "
+                            "ON CONFLICT(key) DO UPDATE SET value = CASE "
+                            "WHEN CAST(excluded.value AS INTEGER) > CAST(index_meta.value AS INTEGER) "
+                            "THEN excluded.value ELSE index_meta.value END",
+                            (str(mtime_ns),),
+                        )
+                    conn.execute("COMMIT")
+                except BaseException:
+                    if conn.in_transaction:
+                        conn.execute("ROLLBACK")
+                    raise
+            finally:
+                conn.close()
+        except (sqlite3.Error, OSError) as exc:
+            _LOGGER.debug("job_index update skipped: %s", type(exc).__name__)
+
+    def iter_job_ids_for_run(self, run_id: str) -> list[str] | None:
+        """O(1) indexed lookup of job IDs attached to one run_id, or None to fall back."""
+        if not isinstance(run_id, str) or not run_id or not self.job_index_db.exists():
+            return None
+        try:
+            try:
+                conn = sqlite3.connect(str(self.job_index_db), timeout=5.0, isolation_level=None)
+                conn.execute("PRAGMA query_only=ON")
+                conn.execute("PRAGMA busy_timeout=5000")
+            except sqlite3.OperationalError:
+                conn = sqlite3.connect(
+                    _sqlite_ro_uri(self.job_index_db), uri=True, timeout=5.0, isolation_level=None,
+                )
+                conn.execute("PRAGMA busy_timeout=5000")
+            try:
+                meta = dict(conn.execute("SELECT key, value FROM index_meta").fetchall())
+                if meta.get("backfilled") != "1":
+                    return None
+                current_mtime = self._jobs_dir_mtime_ns()
+                stored_mtime = meta.get("jobs_dir_mtime_ns")
+                if current_mtime is not None and stored_mtime != str(current_mtime):
+                    return None
+                rows = conn.execute(
+                    "SELECT DISTINCT owner_job_id FROM job_index WHERE run_id = ? ORDER BY owner_job_id",
+                    (run_id,),
+                ).fetchall()
+                return [row[0] for row in rows]
+            finally:
+                conn.close()
+        except (sqlite3.Error, OSError):
+            return None
+
     # -- liveness (G-m8-FF-04) ----------------------------------------------
 
     def run_lost(self, record: dict, *, now: float | None = None) -> str | None:
@@ -371,6 +519,7 @@ class JobStore:
                 if reason is not None:
                     current = self._mark_unknown(current, reason)
                     _atomic_write_json(self._job_path(owner_job_id), current)
+                    self._update_job_index(current)
                     return current, True
                 return current, False
         except FFJobError:
@@ -403,6 +552,7 @@ class JobStore:
         owner_job_id = record.get("owner_job_id")
         record["updated_at"] = now_iso()
         _atomic_write_json(self._job_path(str(owner_job_id)), record)
+        self._update_job_index(record)
         return record
 
     def acquire_lock(self, owner_job_id: str, timeout_seconds: float) -> _JobLock:

@@ -13,6 +13,7 @@ from ff_job_contracts import (
     build_result_view,
     companion_may_acquire,
     cost_for_pending,
+    declared_free_source,
     error_view_from_exception,
     filing_may_contact_provider,
     job_spend_intent,
@@ -258,7 +259,13 @@ def _land_terminal(
     if record["kind"] == "filing.acquire":
         evidence["contract"] = FILING_SPEND_CONTRACT
     cost, cost_state = build_cost_view(spend_intent, evidence)
-    unknown = error is not None and spend_intent != "reuse_only" and not receipt_complete
+    free_source = declared_free_source(record)
+    unknown = (
+        error is not None
+        and spend_intent != "reuse_only"
+        and not receipt_complete
+        and not free_source
+    )
     record["status"] = "unknown" if unknown else ("succeeded" if error is None else "failed")
     record["status_known"] = not unknown
     if error is not None and unknown:

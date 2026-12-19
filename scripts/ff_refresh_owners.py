@@ -94,13 +94,81 @@ def _listing(entity_id: str, row: dict) -> dict | None:
 
 
 class OwnerPorts:
+    supports_incremental_roster = True
+
     def __init__(self, config_path: Path, jobs_dir: Path, deployment: Deployment) -> None:
         self.config_path = config_path
         self._jobs_dir = jobs_dir
         self.deployment = deployment
         self._universe: tuple[str, dict] | None = None
 
-    def roster(self, scope: dict, cursor: str | None, snapshot: str | None, *, timeout: float) -> dict:
+    @staticmethod
+    def _member_sort_key(member: dict) -> tuple[str, str]:
+        listing = member.get("listing_id")
+        return member["entity_id"], listing if isinstance(listing, str) else ""
+
+    @staticmethod
+    def _known_member_lookup(
+        known_members: list[dict] | None,
+    ) -> tuple[dict[tuple[str, str], dict], dict[str, dict]]:
+        by_scope: dict[tuple[str, str], dict] = {}
+        by_entity: dict[str, dict] = {}
+        entity_counts: dict[str, int] = {}
+        for item in known_members or ():
+            if not isinstance(item, dict):
+                continue
+            eid = item.get("entity_id")
+            lid = item.get("listing_id")
+            if isinstance(eid, str) and isinstance(lid, str):
+                by_scope[(eid, lid)] = item
+                entity_counts[eid] = entity_counts.get(eid, 0) + 1
+                by_entity[eid] = item
+        unique_by_entity = {eid: item for eid, item in by_entity.items() if entity_counts.get(eid) == 1}
+        return by_scope, unique_by_entity
+
+    @staticmethod
+    def _is_known_member(
+        member: dict,
+        by_scope: dict[tuple[str, str], dict],
+        unique_by_entity: dict[str, dict],
+    ) -> bool:
+        eid = member["entity_id"]
+        lid = member.get("listing_id")
+        if isinstance(lid, str) and lid:
+            return (eid, lid) in by_scope
+        return eid in unique_by_entity
+
+    @classmethod
+    def _slice_after_cursor(cls, active: list[dict], cursor: str | None) -> list[dict]:
+        if cursor is None:
+            return active
+        if cursor.startswith("key:"):
+            try:
+                raw_key = json.loads(cursor[4:])
+            except ValueError as exc:
+                raise OwnerUnavailable("roster_cursor_invalid") from exc
+            if (isinstance(raw_key, list) and len(raw_key) == 2
+                    and isinstance(raw_key[0], str) and isinstance(raw_key[1], str)):
+                marker = (raw_key[0], raw_key[1])
+                return [member for member in active if cls._member_sort_key(member) > marker]
+            raise OwnerUnavailable("roster_cursor_invalid")
+        try:
+            start = int(cursor)
+        except ValueError as exc:
+            raise OwnerUnavailable("roster_cursor_invalid") from exc
+        if start < 0:
+            raise OwnerUnavailable("roster_cursor_invalid")
+        return active[start:]
+
+    def roster(
+        self,
+        scope: dict,
+        cursor: str | None,
+        snapshot: str | None,
+        *,
+        timeout: float,
+        known_members: list[dict] | None = None,
+    ) -> dict:
         if scope["mode"] == "pinned":
             return self._pinned_roster(scope["roster_ref"])
         origin = self.deployment.universe_origin
@@ -121,12 +189,19 @@ class OwnerPorts:
                   if isinstance(member, dict) and member.get("membership_status") == "active"]
         if any(not isinstance(member.get("entity_id"), str) for member in active):
             raise OwnerUnavailable("roster_scope_unverified")
-        active.sort(key=lambda member: member["entity_id"])
+        active.sort(key=self._member_sort_key)
         revision = stable_key({"universe": universe_id, "members": active})
-        if snapshot is not None and revision != snapshot:
-            raise OwnerUnavailable("roster_snapshot_changed")
-        start = int(cursor) if cursor is not None else 0
-        subset = active[start:start + 20]
+        snapshot_changed = snapshot is not None and revision != snapshot
+        by_scope, unique_by_entity = self._known_member_lookup(known_members)
+        # On a mid-pagination snapshot shift, scan from the beginning of the new active set
+        # while skipping already-resolved members so we pick up additions anywhere in sort
+        # order without re-resolving collected progress.
+        pending = active if snapshot_changed else self._slice_after_cursor(active, cursor)
+        to_resolve = [
+            member for member in pending
+            if not self._is_known_member(member, by_scope, unique_by_entity)
+        ]
+        subset = to_resolve[:20]
         items = []
         reasons = []
         for member in subset:
@@ -141,8 +216,27 @@ class OwnerPorts:
                     reasons.append(exc.reason)
             else:
                 items.append(listing)
-        next_cursor = str(start + len(subset)) if start + len(subset) < len(active) else None
-        return {"snapshot_id": revision, "items": items, "next_cursor": next_cursor, "reason_codes": reasons}
+        if len(to_resolve) > len(subset):
+            last = subset[-1]
+            next_cursor: str | None = "key:" + json.dumps(
+                list(self._member_sort_key(last)), ensure_ascii=False, separators=(",", ":"),
+            )
+        else:
+            next_cursor = None
+        active_members = [
+            {"entity_id": member["entity_id"],
+             **({"listing_id": member["listing_id"]} if isinstance(member.get("listing_id"), str) else {})}
+            for member in active
+        ]
+        active_entity_ids = list(dict.fromkeys(member["entity_id"] for member in active))
+        return {
+            "snapshot_id": revision,
+            "items": items,
+            "next_cursor": next_cursor,
+            "active_entity_ids": active_entity_ids,
+            "active_members": active_members,
+            "reason_codes": reasons,
+        }
 
     def _resolve_listing(self, origin: str, entity_id: str, listing_id: str | None, timeout: float) -> dict:
         deployment = self.deployment.identity
@@ -302,7 +396,17 @@ class OwnerPorts:
             job_id = job["owner_job_id"]
             job = load_observed_job(jobs, job_id)
             executed_now = False
-            retry_key = f"{run_id}-retry-{job_id}"
+            base_retry_key = f"{run_id}-retry-{job_id}"
+            used_retry_keys = {
+                event.get("idempotency_key")
+                for event in job.get("actions", [])
+                if isinstance(event, dict) and event.get("action") == "retry"
+            }
+            retry_key = (
+                base_retry_key
+                if base_retry_key not in used_retry_keys
+                else f"{base_retry_key}-{job.get('attempts', 0)}"
+            )
             if job["status"] == "failed" and "retry" in allowed_actions_for(job):
                 job, _ = act(jobs, job_id, action="retry", idempotency_key=retry_key)
             if job["status"] == "queued":
@@ -313,8 +417,11 @@ class OwnerPorts:
                     config_path=self.config_path, timeout_seconds=timeout,
                 )
             attributed = executed_now or job["command_id"] == run_id or any(
-                event["action"] == "retry" and event["idempotency_key"] == retry_key
+                event.get("action") == "retry"
+                and isinstance(idem := event.get("idempotency_key"), str)
+                and (idem == base_retry_key or idem.startswith(base_retry_key + "-"))
                 for event in job.get("actions", [])
+                if isinstance(event, dict)
             )
             return {**job, "reused_job": not attributed,
                     "safe_retry": job["status"] == "failed" and "retry" in allowed_actions_for(job)}

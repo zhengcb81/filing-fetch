@@ -9,7 +9,7 @@ from ff_refresh_policy import READ_FINISHED, work_scope
 from filing_fetch.domain.refresh_sources import member_scope, source_reference, source_reference_key
 
 from .refresh_ports import RefreshReadOwner, ResumeExistingRead
-from .refresh_progress import RefreshProgress
+from .refresh_progress import RefreshProgress, tick_tail_grace_seconds
 
 
 class ScheduledReading:
@@ -19,6 +19,8 @@ class ScheduledReading:
         self, progress: RefreshProgress, owner: RefreshReadOwner, *,
         max_documents: int, limits: dict, tick_seconds: float,
         resume_read: ResumeExistingRead | None = None,
+        max_item_attempts: int = 3,
+        retry_cooldown_seconds: float = 900.0,
     ) -> None:
         self.__progress = progress
         self.__owner = owner
@@ -26,11 +28,38 @@ class ScheduledReading:
         self.__reads_left = max_documents
         self.__limits = limits
         self.__tick_seconds = float(tick_seconds)
+        self.__max_item_attempts = max(1, int(max_item_attempts))
+        self.__retry_cooldown_seconds = max(0.0, float(retry_cooldown_seconds))
 
     def _min_read_seconds(self, *, local: bool) -> float:
-        if local:
-            return min(30.0, float(self.__limits["timeout_seconds"]), self.__tick_seconds * 0.25)
-        return min(180.0, float(self.__limits["timeout_seconds"]), self.__tick_seconds * 0.35)
+        del local
+        return tick_tail_grace_seconds(self.__tick_seconds, self.__limits["timeout_seconds"])
+
+    def _retry_ready(self, work: dict) -> bool:
+        if work.get("read_retry_run") != self.__progress.run["run_id"]:
+            return True
+        return self.__progress.retry_ready(work.get("read_next_retry_at"))
+
+    def _has_local_retries_left(self, group: list[dict]) -> bool:
+        run_id = self.__progress.run["run_id"]
+        return any(
+            (int(work.get("read_attempts") or 0) if work.get("read_retry_run") == run_id else 0) + 1
+            < self.__max_item_attempts
+            for work in group
+        )
+
+    def _schedule_local_retry(self, work: dict) -> bool:
+        run_id = self.__progress.run["run_id"]
+        if work.get("read_retry_run") != run_id:
+            work["read_retry_run"] = run_id
+            work["read_attempts"] = 0
+        work["read_attempts"] = int(work.get("read_attempts") or 0) + 1
+        if work["read_attempts"] < self.__max_item_attempts:
+            work["read_next_retry_at"] = self.__progress.utc_after(self.__retry_cooldown_seconds)
+            return True
+        work["read_attempt"] = run_id
+        work.pop("read_next_retry_at", None)
+        return False
 
     def _yield_before_unadmitted_batch(
         self, batch: dict, *, local: bool, interrupted: bool, prior_attempt: bool,
@@ -47,11 +76,14 @@ class ScheduledReading:
 
     def run_stage(self) -> bool:
         run = self.__progress.run
-        eligible = [work for work in run["work"].values() if work["acquire_state"] == "ready"
-                    and work.get("read_state") not in READ_FINISHED
-                    and work.get("read_attempt") != run["run_id"]]
-        if not eligible:
+        unresolved = [work for work in run["work"].values() if work["acquire_state"] == "ready"
+                      and work.get("read_state") not in READ_FINISHED
+                      and work.get("read_attempt") != run["run_id"]]
+        if not unresolved:
             return self.__progress.advance("finalizing")
+        eligible = [work for work in unresolved if self._retry_ready(work)]
+        if not eligible:
+            return False
         if self.__reads_left == 0:
             return False
         # A suspended paid group must retain its original ID. A suspended
@@ -139,8 +171,8 @@ class ScheduledReading:
                 paid_recovery=paid_recovery,
             )
         except OwnerUnavailable as exc:
-            self.__progress.record(exc.reason, error=exc)
             if self.__progress.remaining_seconds() <= 0:
+                self.__progress.record(exc.reason, error=exc)
                 if not local:
                     # A later tick must read back the same admitted paid owner run.
                     # Discarding it here could delay recovery until the next slot.
@@ -149,6 +181,10 @@ class ScheduledReading:
                     run["reading_batch"] = None
                     self.__progress.save()
                 return False
+            if local and self._has_local_retries_left(group):
+                self.__progress.record(exc.reason)
+            else:
+                self.__progress.record(exc.reason, error=exc)
             items = {}
         # Discovery and backlog can hold different work rows for one exact
         # original. Keep every row's result while counting the source once,
@@ -156,13 +192,18 @@ class ScheduledReading:
         counted = {source_reference_key(work["source_ref"])
                    for work in (*run["work"].values(), *run["suspended"].values())
                    if work.get("read_attempt") == run["run_id"] and work.get("read_state") in READ_FINISHED}
+        any_finished = False
+        deferred_works: list[dict] = []
         for work in group:
             key = source_reference_key(work["source_ref"])
             item = items.get(key, {})
             status = self._read_state(item)
-            work["read_attempt"] = run["run_id"]
-            if status is not None:
+            retryable_local_failure = local and status == "failed" and item.get("retryable") is True
+            if status is not None and not retryable_local_failure:
+                work["read_attempt"] = run["run_id"]
+                work.pop("read_next_retry_at", None)
                 work.update(read_state=status, result_ref=item.get("result_ref"))
+                any_finished = True
                 if key not in counted:
                     run["counts"][status] += 1
                     counted.add(key)
@@ -170,7 +211,16 @@ class ScheduledReading:
                              partial=status == "failed", item=key, stage="reading")
             else:
                 work["read_state"] = "deferred"
-                self.__progress.record(*self.__progress.owner_reasons(item), "reading_pending", partial=True, item=key, stage="reading")
+                deferred_works.append(work)
+                if local and self._schedule_local_retry(work):
+                    self.__progress.record(*self.__progress.owner_reasons(item), "reading_pending")
+                else:
+                    work["read_attempt"] = run["run_id"]
+                    work.pop("read_next_retry_at", None)
+                    self.__progress.record(*self.__progress.owner_reasons(item), "reading_pending", partial=True, item=key, stage="reading")
+        if local and any_finished and deferred_works:
+            for work in deferred_works:
+                work["reading_batch"] = None
         run["reading_batch"] = None
         self.__progress.save()
         return True
@@ -260,13 +310,9 @@ class ScheduledReading:
         pending = [work for work in eligible if work.get("reading_batch") is None]
         unique = {source_reference_key(work["source_ref"]): work["source_ref"] for work in pending}
         level = self.__progress.run["settings"]["reading_level"]
-        if level == "local":
-            local_cap = min(8, self.__limits.get("max_sources", 8))
-            max_sources = min(self.__reads_left, local_cap)
-        else:
-            max_sources = min(
-                self.__reads_left, self.__limits.get("max_sources", self.__reads_left),
-            )
+        max_sources = min(
+            self.__reads_left, self.__limits.get("max_sources", self.__reads_left),
+        )
         sources = list(unique.values())[:max_sources]
         keys = {source_reference_key(ref) for ref in sources}
         return {
