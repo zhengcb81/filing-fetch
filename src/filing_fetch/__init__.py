@@ -31,6 +31,7 @@ from filing_fetch.usecases.catalog_port import CatalogPort
 _RUNTIME_API = {
     "DEFAULT_COMPANY_WIKI_CONFIG": "filing_fetch.host",
     "SKILL_ROOT": "filing_fetch.host",
+    "FilingFetchReadClient": "filing_fetch.public_read",
     "RequestContext": "filing_fetch.transport.ff_request_context",
     "WikiCatalogAdapter": "filing_fetch.adapters.catalog",
     "complete_filing_v2": "filing_fetch.composition",

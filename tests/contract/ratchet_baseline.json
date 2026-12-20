@@ -373,6 +373,7 @@
     "src/filing_fetch/jobs/ff_local_source_prepare.py",
     "src/filing_fetch/jobs/ff_operation_usage.py",
     "src/filing_fetch/jobs/ff_source_candidate.py",
+    "src/filing_fetch/public_read.py",
     "src/filing_fetch/refresh/__init__.py",
     "src/filing_fetch/refresh/ff_refresh_contracts.py",
     "src/filing_fetch/refresh/ff_refresh_deployment.py",
