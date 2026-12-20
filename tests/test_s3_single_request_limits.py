@@ -24,12 +24,12 @@ import pytest
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 
-import fetch_filing  # noqa: E402
+import filing_fetch.jobs.fetch_filing as fetch_filing  # noqa: E402
 from filing_fetch import clock as filing_fetch_clock  # noqa: E402
 from filing_fetch.adapters import transport as ff_transport  # noqa: E402
-import ff_process_transport  # noqa: E402
-from filing_contracts import FilingFetchError  # noqa: E402
-from ff_company_wiki_connection import WikiConnection  # noqa: E402
+import filing_fetch.transport.ff_process_transport as ff_process_transport  # noqa: E402
+from filing_fetch.transport.filing_contracts import FilingFetchError  # noqa: E402
+from filing_fetch.transport.ff_company_wiki_connection import WikiConnection  # noqa: E402
 import filing_fetch.adapters.catalog as ff_catalog  # noqa: E402
 import filing_fetch.adapters.catalog_wire as ff_catalog_wire  # noqa: E402
 import filing_fetch.domain.requests as ff_requests  # noqa: E402

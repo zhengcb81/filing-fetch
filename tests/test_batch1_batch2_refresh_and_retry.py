@@ -12,24 +12,24 @@ from unittest.mock import patch
 
 import pytest
 
-from ff_errors import FilingFetchError
-from ff_job_contracts import (
+from filing_fetch.transport.ff_errors import FilingFetchError
+from filing_fetch.jobs.ff_job_contracts import (
     FF_JOB_SCHEMA_VERSION,
     FFJobError,
     allowed_actions_for,
     declared_free_source,
     retry_eligible,
 )
-from ff_job_runner import act, run_job
-from ff_job_store import JobStore
-from ff_persistence import atomic_write_json
-from ff_provider_cause import condition_cause
-from ff_refresh_contracts import Deployment, OwnerUnavailable
-from ff_refresh_feedback import refresh_feedback_identity
-from ff_refresh_owners import OwnerPorts
-from ff_refresh_policy import due_slot
-from ff_refresh_runner import run_tick
-from ff_refresh_store import COUNTS, RefreshStore
+from filing_fetch.jobs.ff_job_runner import act, run_job
+from filing_fetch.jobs.ff_job_store import JobStore
+from filing_fetch.transport.ff_persistence import atomic_write_json
+from filing_fetch.transport.ff_provider_cause import condition_cause
+from filing_fetch.refresh.ff_refresh_contracts import Deployment, OwnerUnavailable
+from filing_fetch.refresh.ff_refresh_feedback import refresh_feedback_identity
+from filing_fetch.refresh.ff_refresh_owners import OwnerPorts
+from filing_fetch.refresh.ff_refresh_policy import due_slot
+from filing_fetch.refresh.ff_refresh_runner import run_tick
+from filing_fetch.refresh.ff_refresh_store import COUNTS, RefreshStore
 from filing_fetch.usecases.scheduled_reconcile import lookup_refresh_observation
 from test_refresh_runner import IDENTITY, SOURCE, TIME, Owners, _settings
 from test_scheduled_refresh import SCRIPT
@@ -141,7 +141,7 @@ def test_free_source_transport_timeout_lands_failed_and_allows_retry(tmp_path, r
             "http_observation": None,
         },
     }
-    with patch("ff_job_engines.run_filing", return_value=(envelope, {"calls": 1, "downloads": 1})):
+    with patch("filing_fetch.jobs.ff_job_engines.run_filing", return_value=(envelope, {"calls": 1, "downloads": 1})):
         succeeded, executed2 = run_job(store, record["owner_job_id"], config_path=None, timeout_seconds=60)
     assert executed2 is True
     assert succeeded["status"] == "succeeded"
@@ -167,7 +167,7 @@ def test_free_source_transcript_incomplete_receipt_lands_failed_retryable(tmp_pa
         "provider_started": True,
         "provider_usage_complete": False,
     }
-    with patch("ff_job_engines.fetch_standalone_transcript", return_value=envelope):
+    with patch("filing_fetch.jobs.ff_job_engines.fetch_standalone_transcript", return_value=envelope):
         failed, _ = run_job(store, record["owner_job_id"], config_path=None, timeout_seconds=60)
     assert failed["status"] == "failed"
     assert failed["status_known"] is True
@@ -475,7 +475,7 @@ def test_owner_ports_acquire_multi_retry_within_same_run_id_uses_distinct_retry_
             raise FilingFetchError("transient timeout", code=code, upstream_cause=cause)
         return success_envelope, {"calls": 1, "downloads": 1}
 
-    with patch("ff_job_engines.run_filing", side_effect=fake_run_filing):
+    with patch("filing_fetch.jobs.ff_job_engines.run_filing", side_effect=fake_run_filing):
         first = ports.acquire("sr-source-multi", "filing.acquire", dict(_FREE_FILING_REQUEST), timeout=30, run_id=run_id)
         assert first["status"] == "failed" and first["safe_retry"] is True
         second = ports.acquire("sr-source-multi", "filing.acquire", dict(_FREE_FILING_REQUEST), timeout=30, run_id=run_id)
@@ -552,7 +552,7 @@ def test_incremental_roster_reconciliation_preserves_resolved_members_when_entit
             "ticker": entity_id,
         }
 
-    monkeypatch.setattr("ff_refresh_owners._read_origin", fake_read_origin)
+    monkeypatch.setattr("filing_fetch.refresh.ff_refresh_owners._read_origin", fake_read_origin)
     monkeypatch.setattr(OwnerPorts, "_resolve_listing", fake_resolve)
 
     store = RefreshStore(tmp_path / "jobs")
@@ -612,7 +612,7 @@ def test_incremental_roster_reconciliation_updates_changed_listing_id_without_wi
     resolved_calls: list[tuple[str, str | None]] = []
 
     monkeypatch.setattr(
-        "ff_refresh_owners._read_origin",
+        "filing_fetch.refresh.ff_refresh_owners._read_origin",
         lambda origin, path, query, timeout: {
             "universe": {"universe_id": "tracked"},
             "member_count": len(universe_members),

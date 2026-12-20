@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-import fetch_filing
-from filing_contracts import FilingFetchError
+import filing_fetch.jobs.fetch_filing as fetch_filing
+from filing_fetch.transport.filing_contracts import FilingFetchError
 import filing_fetch.adapters.legacy_resolution as ff_legacy_resolution  # noqa: E402
 import filing_fetch.domain.stats as ff_stats  # noqa: E402
 

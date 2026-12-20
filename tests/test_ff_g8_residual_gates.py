@@ -23,22 +23,22 @@ sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 
 _FF_JOB_CLI = SKILL_ROOT / "scripts" / "ff_job.py"
 
-import fetch_filing  # noqa: E402
-from ff_et_process import TranscriptProcess  # noqa: E402
-from ff_job_contracts import (  # noqa: E402
+import filing_fetch.jobs.fetch_filing as fetch_filing  # noqa: E402
+from filing_fetch.transcripts.ff_et_process import TranscriptProcess  # noqa: E402
+from filing_fetch.jobs.ff_job_contracts import (  # noqa: E402
     FFJobError,
     build_job_view,
     declared_free_source,
     retry_eligible,
     validate_submit_body,
 )
-from ff_job_runner import act  # noqa: E402
-from ff_job_store import JobStore  # noqa: E402
-from ff_persistence import acquire_file_lock  # noqa: E402
-from ff_process_transport import ChildTimeout, configured_cap  # noqa: E402
-from ff_refresh_deployment import load_deployment, trusted_origin  # noqa: E402
-from ff_source_ref import validate_source_ref  # noqa: E402
-from filing_contracts import FilingFetchError  # noqa: E402
+from filing_fetch.jobs.ff_job_runner import act  # noqa: E402
+from filing_fetch.jobs.ff_job_store import JobStore  # noqa: E402
+from filing_fetch.transport.ff_persistence import acquire_file_lock  # noqa: E402
+from filing_fetch.transport.ff_process_transport import ChildTimeout, configured_cap  # noqa: E402
+from filing_fetch.refresh.ff_refresh_deployment import load_deployment, trusted_origin  # noqa: E402
+from filing_fetch.transport.ff_source_ref import validate_source_ref  # noqa: E402
+from filing_fetch.transport.filing_contracts import FilingFetchError  # noqa: E402
 from filing_fetch.domain.filing_request import (  # noqa: E402
     validate_acquisition_limits,
     validate_request,
@@ -53,7 +53,7 @@ from test_source_ref_v2_db_query import (  # noqa: E402
     _v2_request,
     _wiki,
 )
-from transcript_reuse_selection import select_local_outcome  # noqa: E402
+from filing_fetch.transcripts.transcript_reuse_selection import select_local_outcome  # noqa: E402
 
 _FILING_REQUEST = {
     "schema_version": "2.0",

@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from ff_refresh_policy import default_settings, work_scope
+from filing_fetch.refresh.ff_refresh_policy import default_settings, work_scope
 from filing_fetch.usecases.refresh_progress import RefreshProgress
 from filing_fetch.usecases.refresh_reading import ScheduledReading
 

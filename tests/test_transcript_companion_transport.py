@@ -11,9 +11,9 @@ from typing import Any
 
 import pytest
 
-from transcript_companion import resolve_companion_transcript
-import transcript_tool_transport
-from transcript_tool_transport import EarningsTranscriptsTransport
+from filing_fetch.transcripts.transcript_companion import resolve_companion_transcript
+import filing_fetch.transcripts.transcript_tool_transport as transcript_tool_transport
+from filing_fetch.transcripts.transcript_tool_transport import EarningsTranscriptsTransport
 from support import bounded_response
 
 _FIXTURE = Path(__file__).resolve().parent / "fixtures" / "et_s0b" / "fmp_v2.fetched.json"
@@ -47,7 +47,7 @@ def test_absent_or_invalid_usage_is_unknown_not_an_invented_http_count(raw):
 
 
 def test_public_v2_transcript_preserves_actual_usage_and_unknown_state():
-    from ff_v2_envelope import _transcript_result
+    from filing_fetch.transport.ff_v2_envelope import _transcript_result
     usage = {"provider_requests": None, "provider_response_bytes": None, "provider_usage_complete": False}
     result = _transcript_result({"status": "provider_unavailable", "reason": "provider_deadline", **usage})
     assert all(result.get(key) == value for key, value in usage.items())
@@ -173,7 +173,7 @@ def test_fmp_tool_result_is_imported_and_verified_through_cwp(tmp_path, monkeypa
             ))
         raise AssertionError(f"unexpected subprocess: {joined}")
 
-    monkeypatch.setattr("transcript_tool_transport._run_bounded_json", fake_run)
+    monkeypatch.setattr("filing_fetch.transcripts.transcript_tool_transport._run_bounded_json", fake_run)
     transport = EarningsTranscriptsTransport(
         wiki_root=wiki_root,
         transcript_tool=tool,
@@ -262,7 +262,7 @@ def test_unknown_publication_lookup_suppresses_second_provider_call(tmp_path, mo
         }
         return bounded_response(_completed(list(command), stdout=json.dumps(payload).encode()))
 
-    monkeypatch.setattr("transcript_tool_transport._run_bounded_json", fake_run)
+    monkeypatch.setattr("filing_fetch.transcripts.transcript_tool_transport._run_bounded_json", fake_run)
     transport = EarningsTranscriptsTransport(
         wiki_root=wiki_root,
         transcript_tool=tool,
@@ -299,7 +299,7 @@ def test_et_request_timeout_keeps_the_explicit_owner_allocation(tmp_path, monkey
             }).encode(),
         ))
 
-    monkeypatch.setattr("transcript_tool_transport._run_bounded_json", fake_run)
+    monkeypatch.setattr("filing_fetch.transcripts.transcript_tool_transport._run_bounded_json", fake_run)
     transport = EarningsTranscriptsTransport(
         wiki_root=tmp_path,
         transcript_tool=tool,
@@ -337,7 +337,7 @@ def test_creationflags_handles_a_missing_windows_constant(monkeypatch) -> None:
 def test_not_found_transcript_stops_before_import_and_survives_public_envelope(
     tmp_path, monkeypatch, diagnostic, reason, usage_complete,
 ):
-    from ff_v2_envelope import _transcript_result
+    from filing_fetch.transport.ff_v2_envelope import _transcript_result
 
     tool = tmp_path / "transcript_tool.py"
     tool.write_text("# synthetic supplier receipt only", encoding="utf-8")

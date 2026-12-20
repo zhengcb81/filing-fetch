@@ -17,6 +17,7 @@ import pytest
 pytestmark = [pytest.mark.e2e_offline, pytest.mark.regression]
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+SRC = Path(__file__).resolve().parents[1] / "src"
 TOKEN = "ghp_P2SynthToken012345678901234567890123"
 PASSWORD = "p2-userinfo-secret"
 BASIC = "dGVzdDpzZWNyZXRwMjEyMw=="
@@ -99,7 +100,7 @@ def test_unhandled_cli_error_retains_original_type_without_reflecting_exception_
     program = """
 import sys
 sys.path.insert(0, sys.argv[1])
-from ff_runtime_feedback import observed_cli, cli_exit
+from filing_fetch.transport.ff_runtime_feedback import observed_cli, cli_exit
 
 @observed_cli("isolated-resolver")
 def execute(argv, *, diagnostics):
@@ -107,7 +108,7 @@ def execute(argv, *, diagnostics):
 
 raise SystemExit(cli_exit(execute))
 """
-    result = native(tmp_path, ["-c", program, SCRIPTS, MIXED + "\n" + URL + "\n" + TOKEN + " " + " ".join(OTHER_TOKENS)],
+    result = native(tmp_path, ["-c", program, SRC, MIXED + "\n" + URL + "\n" + TOKEN + " " + " ".join(OTHER_TOKENS)],
                     RESEARCH_FEEDBACK_DIR=str(root), RESEARCH_FEEDBACK_RUN_ID="raw-exception")
     assert result.returncode == 1 and result.stdout == ""
     assert "Traceback" in result.stderr and "FileNotFoundError" in result.stderr
@@ -136,13 +137,13 @@ def test_job_owner_rotates_once_under_two_real_writers_and_redacts_at_write(tmp_
 import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-from ff_job_store import JobStore
+from filing_fetch.jobs.ff_job_store import JobStore
 store = JobStore(Path(sys.argv[2]), initialize=False)
 store.append_log(sys.argv[3], {"event": sys.argv[4], "detail": {"messages": sys.argv[5:]}})
 """
 
     def write(event):
-        return native(tmp_path, ["-c", program, SCRIPTS, root, JOB, event, MIXED, URL, TOKEN, *OTHER_TOKENS])
+        return native(tmp_path, ["-c", program, SRC, root, JOB, event, MIXED, URL, TOKEN, *OTHER_TOKENS])
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = list(executor.map(write, ("started", "finished")))
@@ -418,7 +419,7 @@ def test_original_caller_coordinates_survive_public_identity_redaction(tmp_path,
 
 
 def test_fault_and_cold_read_support_literal_hash_percent_and_long_owner_path(tmp_path):
-    from ff_persistence import owner_io_path
+    from filing_fetch.transport.ff_persistence import owner_io_path
 
     root = tmp_path / "native#%path"
     for segment in ("a", "b", "c", "d"):
@@ -562,6 +563,7 @@ def test_short_receipt_identifies_changed_nested_filing_implementation(tmp_path)
 
     runtime = tmp_path / "runtime"
     shutil.copytree(SCRIPTS, runtime, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shutil.copytree(SRC, tmp_path / "src", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     entry = runtime / "fetch_filing.py"
 
     def run(name):
@@ -576,7 +578,7 @@ def test_short_receipt_identifies_changed_nested_filing_implementation(tmp_path)
 
     original, saved = run("before-copy")
     original_bytes = saved.read_bytes()
-    changed = runtime / "filing_fetch" / "domain" / "requests.py"
+    changed = tmp_path / "src" / "filing_fetch" / "domain" / "requests.py"
     with changed.open("ab") as stream:
         stream.write(b"\n# Different installed filing implementation, same request outcome.\n")
     current, _ = run("after-copy")

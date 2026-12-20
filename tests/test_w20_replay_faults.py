@@ -25,7 +25,7 @@ MATRIX = Path(__file__).resolve().parents[1] / "tools" / "offline_contract_matri
 if str(MATRIX) not in sys.path:
     sys.path.insert(0, str(MATRIX))
 
-from transcript_companion import resolve_companion_transcript  # noqa: E402
+from filing_fetch.transcripts.transcript_companion import resolve_companion_transcript  # noqa: E402
 
 from test_du11_transcript_reuse_contract import (  # noqa: E402
     FMP_PAYLOAD,
@@ -137,7 +137,7 @@ def test_nonzero_tool_exit_on_the_subprocess_path_is_also_named(
     while preserving the call. FF-G06 removed the old, wrong
     ``provider_result_oversized`` label: a nonzero child exit is neither a
     timeout nor an oversized result."""
-    import ff_process_transport
+    import filing_fetch.transport.ff_process_transport as ff_process_transport
 
     class SubprocessFault(FaultyET):
         def __call__(self, command, *, input_bytes=None, timeout_seconds=None, **kwargs):

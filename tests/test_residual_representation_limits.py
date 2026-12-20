@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from ff_configuration import read_json_object
-from ff_local_preparation_observation import local_preparation_observation, validated_local_preparation_observation
-from filing_contracts import FilingFetchError
+from filing_fetch.transport.ff_configuration import read_json_object
+from filing_fetch.jobs.ff_local_preparation_observation import local_preparation_observation, validated_local_preparation_observation
+from filing_fetch.transport.filing_contracts import FilingFetchError
 from test_local_preparation_observation import receipt
 import filing_fetch.domain.operations as ff_operations  # noqa: E402
 
@@ -52,7 +52,7 @@ def test_bad_optional_budget_does_not_replace_primary_blocked_operation(budget):
 
 
 def test_padded_valid_supervisor_usage_does_not_become_unknown():
-    from transcript_tool_transport import _provider_usage
+    from filing_fetch.transcripts.transcript_tool_transport import _provider_usage
     usage = {'schema_version': 'earnings-retrieval-usage/1', 'request_id': 'usage-test',
              'usage_complete': True, 'usage': {'requests_used': 3, 'response_bytes_used': 42}}
     raw = b' ' * 12000 + json.dumps(usage).encode()
@@ -63,7 +63,7 @@ def test_padded_valid_supervisor_usage_does_not_become_unknown():
 
 @pytest.mark.parametrize('bad_usage', ['[' * 3000 + '0' + ']' * 3000, '9' * 5000], ids=['deep_json', 'huge_integer'])
 def test_undecodable_optional_usage_is_unknown_not_a_main_failure(bad_usage):
-    from transcript_tool_transport import _provider_usage
+    from filing_fetch.transcripts.transcript_tool_transport import _provider_usage
     raw = b' ' * 12000 + (
         '{"schema_version":"earnings-retrieval-usage/1","request_id":"bad-usage",'
         '"usage_complete":true,"usage":' + bad_usage + '}'

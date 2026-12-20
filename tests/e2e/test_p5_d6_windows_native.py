@@ -36,8 +36,8 @@ from e2e_support.ff_e2e import (
     stdout_is_one_json_object,
     v2_request,
 )
-from ff_persistence import atomic_write_json, read_regular_bytes
-from ff_runtime_log import RuntimeLogWriter
+from filing_fetch.transport.ff_persistence import atomic_write_json, read_regular_bytes
+from filing_fetch.transport.ff_runtime_log import RuntimeLogWriter
 
 pytestmark = pytest.mark.e2e_offline
 
@@ -58,7 +58,7 @@ def worker_command(worker_index: int, log_dir: Path, events: int) -> list[str]:
         "import os, sys\n"
         "from pathlib import Path\n"
         "sys.path.insert(0, sys.argv[1])\n"
-        "from ff_runtime_log import RuntimeLogWriter\n"
+        "from filing_fetch.transport.ff_runtime_log import RuntimeLogWriter\n"
         "writer = RuntimeLogWriter(Path(sys.argv[2]), max_bytes=2048, backup_count=30)\n"
         "pid = os.getpid()\n"
         "for seq in range(int(sys.argv[3])):\n"
@@ -71,7 +71,7 @@ def worker_command(worker_index: int, log_dir: Path, events: int) -> list[str]:
         "-B",
         "-c",
         code,
-        str(SCRIPTS),
+        str(SCRIPTS.parent / "src"),
         str(log_dir / "runtime.jsonl"),
         str(events),
         str(worker_index),

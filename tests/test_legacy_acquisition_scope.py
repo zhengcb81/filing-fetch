@@ -11,8 +11,8 @@ import pytest
 
 from e2e_support.cwp_runtime import isolated_environment
 from e2e_support.isolated_wiki import IsolatedWiki
-from fetch_filing import FilingFetchError, resolve_filing
-from ff_process_transport import ChildFailed
+from filing_fetch.jobs.fetch_filing import FilingFetchError, resolve_filing
+from filing_fetch.transport.ff_process_transport import ChildFailed
 from filing_fetch.adapters import transport
 
 

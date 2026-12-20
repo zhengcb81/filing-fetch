@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import pytest
 
-from ff_job_contracts import FFJobError, allowed_actions_for, validate_submit_body
-from ff_job_runner import act, run_job
-from ff_job_store import JobStore
+from filing_fetch.jobs.ff_job_contracts import FFJobError, allowed_actions_for, validate_submit_body
+from filing_fetch.jobs.ff_job_runner import act, run_job
+from filing_fetch.jobs.ff_job_store import JobStore
 from filing_fetch import composition
 from filing_fetch.adapters import catalog
-import transcript_tool_transport
+import filing_fetch.transcripts.transcript_tool_transport as transcript_tool_transport
 
 
 _REF = {"schema_version": "2.0", "document_id": "call-doc", "source_id": "call-src",

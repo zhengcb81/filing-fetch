@@ -6,7 +6,7 @@ import sys
 
 
 def test_statement_usecase_calls_a_protocol_without_loading_transport(tmp_path):
-    scripts = Path(__file__).resolve().parents[2] / "scripts"
+    src = Path(__file__).resolve().parents[2] / "src"
     program = """
 from importlib.abc import MetaPathFinder
 import sys
@@ -14,19 +14,19 @@ import sys
 sys.path.insert(0, sys.argv[1])
 class ExcludeAdapters(MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname in {"ff_financial_statements", "ff_process_transport", "ff_configuration"}:
+        if fullname in {"filing_fetch.statements.ff_financial_statements", "filing_fetch.transport.ff_process_transport", "filing_fetch.transport.ff_configuration"}:
             raise ImportError("blocked adapter: " + fullname)
 
 sys.meta_path.insert(0, ExcludeAdapters())
 try:
-    import ff_process_transport
+    import filing_fetch.transport.ff_process_transport as ff_process_transport
 except ImportError as error:
-    assert str(error) == "blocked adapter: ff_process_transport"
+    assert str(error) == "blocked adapter: filing_fetch.transport.ff_process_transport"
 else:
     raise AssertionError("negative adapter control did not run")
 
-from ff_errors import FilingFetchError
-from ff_statement_usecase import read_statements
+from filing_fetch.transport.ff_errors import FilingFetchError
+from filing_fetch.statements.ff_statement_usecase import read_statements
 
 class PublicPort:
     __slots__ = ("calls",)
@@ -73,7 +73,7 @@ for seconds in (float("nan"), float("inf"), 10 ** 400):
 assert len(port.calls) == 1
 """
     child = subprocess.run(
-        [sys.executable, "-I", "-B", "-c", program, str(scripts)], cwd=tmp_path,
+        [sys.executable, "-I", "-B", "-c", program, str(src)], cwd=tmp_path,
         capture_output=True, text=True, check=False, timeout=20,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )

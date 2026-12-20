@@ -14,9 +14,12 @@ from threading import Event
 
 import pytest
 
-from ff_persistence import owner_io_path
-from ff_runtime_feedback import owner_child_environment
-import ff_t3_receipt as receipt
+from filing_fetch.transport.ff_persistence import owner_io_path
+from filing_fetch.transport.ff_runtime_feedback import owner_child_environment
+import filing_fetch.transcripts.ff_t3_receipt as receipt
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
 
 
 def _succeed(report):
@@ -78,15 +81,15 @@ def test_known_failure_and_blocked_cleanup_independent(tmp_path):
 
 
 def test_abrupt_process_death_preserves_partial_and_refuses_second_execution(tmp_path):
-    script_dir = str(Path(receipt.__file__).resolve().parent)
+    script_dir = str(Path(receipt.__file__).resolve().parents[2])
     child = r"""
 import os
 from pathlib import Path
 import shutil
 import sys
 sys.path.insert(0, sys.argv[1])
-import ff_t3_native as native
-import ff_t3_receipt as receipt
+import filing_fetch.transcripts.ff_t3_native as native
+import filing_fetch.transcripts.ff_t3_receipt as receipt
 def execution(report):
     report("cn_annual", "passed", None)
     os._exit(29)
@@ -107,7 +110,7 @@ receipt._run_once(Path(sys.argv[2]), "lost", execution)
     assert tuple(recovered["cases"]) == ("cn_annual",)
     assert persisted.read_bytes() == before
     cold = subprocess.run(
-        [sys.executable, "-B", str(Path(script_dir) / "ff_t3_receipt.py"),
+        [sys.executable, "-B", str(SCRIPTS / "ff_t3_receipt.py"),
          "--receipts-dir", str(tmp_path), "get", "--run-id", "lost"],
         cwd=tmp_path, stdin=subprocess.DEVNULL, capture_output=True, timeout=20, check=False,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -172,7 +175,8 @@ def test_existing_running_record_never_calls_another_executor(tmp_path):
 
 def test_installed_t3_executes_bound_owner_protocol_once_without_tests(tmp_path):
     shipped = tmp_path / "scripts"
-    shutil.copytree(Path(receipt.__file__).parent, shipped)
+    shutil.copytree(SCRIPTS, shipped, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(ROOT / "src", tmp_path / "src", ignore=shutil.ignore_patterns("__pycache__"))
     owner = tmp_path / "workspace_owner.py"
     owner.write_text(r"""
 import json, sys
@@ -304,7 +308,7 @@ else:
         "cwd": str(tmp_path), "commands": {"t3_workspace": [sys.executable, "-B", str(owner)]},
     }}), encoding="utf-8")
     command = [
-        sys.executable, "-B", str(Path(receipt.__file__)), "--receipts-dir", str(tmp_path / "receipts"),
+        sys.executable, "-B", str(SCRIPTS / "ff_t3_receipt.py"), "--receipts-dir", str(tmp_path / "receipts"),
     ]
     options = ["run-live", "--run-id", "original", "--config", str(config)]
 
@@ -390,7 +394,7 @@ def test_unconfigured_workspace_is_blocked_without_guessing_a_sibling(tmp_path, 
 
 
 def test_structured_native_events_reflect_cleanup_and_redact_raw_failure(tmp_path, monkeypatch):
-    import ff_t3_native as native
+    import filing_fetch.transcripts.ff_t3_native as native
 
     observed = {}
 
@@ -479,7 +483,7 @@ def test_public_case_evidence_contains_cold_sanitized_diagnostic(tmp_path):
 
     first = receipt._run_once(tmp_path, "owner-cause", execute)
     cold = subprocess.run(
-        [sys.executable, "-B", str(Path(receipt.__file__).resolve()),
+        [sys.executable, "-B", str(SCRIPTS / "ff_t3_receipt.py"),
          "--receipts-dir", str(tmp_path), "get", "--run-id", "owner-cause"],
         cwd=tmp_path, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, check=False,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -519,7 +523,11 @@ def test_malformed_legacy_diagnostic_cannot_publish_paths_or_free_text(tmp_path)
 
 
 def test_native_short_probe_uses_explicit_jobs_dir(tmp_path):
-    shutil.copytree(Path(receipt.__file__).parent, tmp_path / "scripts")
+    root = Path(__file__).resolve().parents[1]
+    shutil.copytree(root / "scripts", tmp_path / "scripts",
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(root / "src", tmp_path / "src",
+                    ignore=shutil.ignore_patterns("__pycache__"))
     entry = tmp_path / "scripts" / "fetch_filing.py"
     root = tmp_path / "isolated-jobs"
     completed = subprocess.run(

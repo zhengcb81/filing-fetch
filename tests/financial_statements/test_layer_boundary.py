@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "src" / "filing_fetch" / "statements"
 FORBIDDEN = {"company_wiki", "httpx", "requests", "urllib", "sqlite3", "pymupdf",
              "fitz", "docling", "sina_provider", "canonical_writer", "repository"}
 

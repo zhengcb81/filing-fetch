@@ -18,8 +18,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from fetch_filing import load_company_wiki_root  # noqa: E402
-from filing_contracts import FilingFetchError  # noqa: E402
+from filing_fetch.jobs.fetch_filing import load_company_wiki_root  # noqa: E402
+from filing_fetch.transport.filing_contracts import FilingFetchError  # noqa: E402
 
 
 FILING_ROOT = Path(__file__).resolve().parents[1]

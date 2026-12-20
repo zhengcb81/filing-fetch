@@ -52,7 +52,7 @@ def test_staging_collision_retry_is_finite(canonical, tmp_path, monkeypatch):
     assert 1 < len(attempts) <= 8
     assert not (tmp_path / "skills" / installer.SKILL / "SKILL.md").exists()
 
-SELECTED = ["SKILL.md", "scripts/fetch_filing.py", "scripts/filing_contracts.py"]
+SELECTED = ["SKILL.md", "scripts/fetch_filing.py", "src/filing_fetch/transport/filing_contracts.py"]
 
 
 @pytest.fixture
@@ -63,7 +63,7 @@ def canonical(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "CHANGELOG.md": b"changes\n",
         "config/company_wiki.json": b'{"template": true}\n',
         "scripts/fetch_filing.py": b"print('fetch')\n",
-        "scripts/filing_contracts.py": b"CONTRACT = 2\n",
+        "src/filing_fetch/transport/filing_contracts.py": b"CONTRACT = 2\n",
         "references/identity.md": b"identity\n",
     }
     for relative, content in contents.items():

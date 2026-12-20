@@ -30,7 +30,7 @@ from support import patch_filing_clock
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 
-from ff_job_contracts import (  # noqa: E402
+from filing_fetch.jobs.ff_job_contracts import (  # noqa: E402
     FFJobError,
     allowed_actions_for,
     build_cost_view,
@@ -39,10 +39,10 @@ from ff_job_contracts import (  # noqa: E402
     retry_eligible,
     validate_submit_body,
 )
-from ff_job_runner import act, reconcile, run_job  # noqa: E402
-from ff_provider_cause import condition_cause, source_condition  # noqa: E402
-from ff_job_store import JobStore  # noqa: E402
-from filing_contracts import FilingFetchError  # noqa: E402
+from filing_fetch.jobs.ff_job_runner import act, reconcile, run_job  # noqa: E402
+from filing_fetch.transport.ff_provider_cause import condition_cause, source_condition  # noqa: E402
+from filing_fetch.jobs.ff_job_store import JobStore  # noqa: E402
+from filing_fetch.transport.filing_contracts import FilingFetchError  # noqa: E402
 
 _FILING_REQUEST = {
     "schema_version": "2.0",
@@ -231,7 +231,7 @@ class CostProjectionTests(unittest.TestCase):
         envelope = {"schema_version": "2.0", "status": "source_candidate",
                     "source_ref": _CANDIDATE_HANDLE["source_ref"], "calls": 1, "downloads": 0}
         with patch("filing_fetch.composition.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), \
-                patch("ff_v2_envelope.success_envelope", return_value=envelope):
+                patch("filing_fetch.transport.ff_v2_envelope.success_envelope", return_value=envelope):
             run_job(self.store, record["owner_job_id"], config_path=None, timeout_seconds=60)
             final, executed = run_job(self.store, record["owner_job_id"], config_path=None,
                                       timeout_seconds=60)
@@ -241,7 +241,7 @@ class CostProjectionTests(unittest.TestCase):
     def test_engine_failure_lands_failed_with_zero_cost_evidence(self) -> None:
         record = self._enqueue(request=dict(_FETCH_REQUEST))
         with patch("filing_fetch.composition.resolve_filing") as engine, patch(
-            "ff_v2_envelope.success_envelope", return_value={},
+            "filing_fetch.transport.ff_v2_envelope.success_envelope", return_value={},
         ):
             engine.side_effect = _local_missing()
             final, _ = run_job(self.store, record["owner_job_id"], config_path=None,
@@ -341,7 +341,7 @@ class CostProjectionTests(unittest.TestCase):
                         outcome="downloaded_new", provider_started=True, usage_complete=complete, cost_usd=fee,
                     ),
                 }
-                with patch("ff_job_engines.run_filing", return_value=(
+                with patch("filing_fetch.jobs.ff_job_engines.run_filing", return_value=(
                     envelope, {"calls": 2, "downloads": 1},
                 )) as engine:
                     landed, executed = run_job(self.store, job_id, config_path=None, timeout_seconds=60)
@@ -364,7 +364,7 @@ class CostProjectionTests(unittest.TestCase):
     def test_provider_started_without_fee_evidence_is_unknown(self) -> None:
         record = self._enqueue(request=dict(_FETCH_REQUEST))
         with patch("filing_fetch.composition.resolve_filing") as engine, patch(
-            "ff_v2_envelope.success_envelope", return_value={},
+            "filing_fetch.transport.ff_v2_envelope.success_envelope", return_value={},
         ):
             engine.side_effect = FilingFetchError(
                 "provider failed", code="upstream_error",
@@ -380,7 +380,7 @@ class CostProjectionTests(unittest.TestCase):
         record = self._enqueue(request=dict(_FETCH_REQUEST))
         observation = _observation(provider_started=True, usage_complete=True, cost_usd="0.35")
         with patch("filing_fetch.composition.resolve_filing") as engine, patch(
-            "ff_v2_envelope.success_envelope", return_value={},
+            "filing_fetch.transport.ff_v2_envelope.success_envelope", return_value={},
         ):
             engine.side_effect = FilingFetchError(
                 "provider failed", code="upstream_error", acquisition_observation=observation,
@@ -420,7 +420,7 @@ class CostProjectionTests(unittest.TestCase):
         envelope = {"schema_version": "financial-statements-response/1", "status": "complete",
                     "statements": [{"statement_type": "income_statement"}],
                     "usage": {"http_requests": 2, "response_bytes": 4096, "cost_usd": "0.02"}}
-        with patch("ff_financial_statements.fetch_statements", return_value=envelope):
+        with patch("filing_fetch.statements.ff_financial_statements.fetch_statements", return_value=envelope):
             final, _ = run_job(self.store, record["owner_job_id"], config_path=None,
                                timeout_seconds=60)
         self.assertEqual(final["status"], "succeeded")
@@ -437,7 +437,7 @@ class CostProjectionTests(unittest.TestCase):
         envelope = {"schema_version": "financial-statements-response/1", "status": "complete",
                     "statements": [], "usage": {"http_requests": 0, "response_bytes": 0,
                                                "cost_usd": "0.00"}}
-        with patch("ff_financial_statements.fetch_statements", return_value=envelope):
+        with patch("filing_fetch.statements.ff_financial_statements.fetch_statements", return_value=envelope):
             final, _ = run_job(self.store, record["owner_job_id"], config_path=None,
                                timeout_seconds=60)
         self.assertEqual(final["status"], "succeeded")
@@ -510,7 +510,7 @@ class IdempotencyTests(unittest.TestCase):
             "idempotency_key": "crash-key", "request": _FILING_REQUEST,
         }
         store = self.store
-        from ff_job_store import _canonical_hash
+        from filing_fetch.jobs.ff_job_store import _canonical_hash
 
         request_hash = _canonical_hash({"kind": body["kind"], "request": body["request"]})
         pointer = store._idem_path("crash-key")
@@ -534,7 +534,7 @@ class IdempotencyTests(unittest.TestCase):
             with self.subTest(key=key):
                 pointer = self.store._idem_path(key)
                 pointer.write_bytes(content)
-                with patch("ff_job_store._IDEM_BUSY_TIMEOUT_SECONDS", 0.2):
+                with patch("filing_fetch.jobs.ff_job_store._IDEM_BUSY_TIMEOUT_SECONDS", 0.2):
                     first, replayed = _submit(
                         self.store, kind="filing.acquire", request=_FETCH_REQUEST, key=key,
                     )
@@ -548,14 +548,14 @@ class IdempotencyTests(unittest.TestCase):
     def test_damaged_pointer_keeps_previously_bound_job(self) -> None:
         first, _ = _submit(self.store, kind="filing.acquire", request=_FETCH_REQUEST)
         self.store._idem_path("k-1").write_bytes(b'{"owner_job_id":')
-        with patch("ff_job_store._IDEM_BUSY_TIMEOUT_SECONDS", 0.2):
+        with patch("filing_fetch.jobs.ff_job_store._IDEM_BUSY_TIMEOUT_SECONDS", 0.2):
             again, replayed = _submit(self.store, kind="filing.acquire", request=_FETCH_REQUEST)
         self.assertTrue(replayed)
         self.assertEqual(first["owner_job_id"], again["owner_job_id"])
         self.assertEqual(list(self.store.iter_job_ids()), [first["owner_job_id"]])
 
     def test_contested_submit_cannot_steal_a_live_claim_by_age(self) -> None:
-        from ff_job_store import _atomic_write_json
+        from filing_fetch.jobs.ff_job_store import _atomic_write_json
 
         paused, resume = Event(), Event()
 
@@ -566,7 +566,7 @@ class IdempotencyTests(unittest.TestCase):
                     raise TimeoutError("test writer did not resume")
             _atomic_write_json(path, value)
 
-        with patch("ff_job_store._atomic_write_json", side_effect=delayed_write):
+        with patch("filing_fetch.jobs.ff_job_store._atomic_write_json", side_effect=delayed_write):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 first = pool.submit(
                     _submit, self.store, kind="filing.acquire", request=_FETCH_REQUEST,
@@ -622,7 +622,7 @@ class RunTests(unittest.TestCase):
             "acquisition_observation": _observation(),
         }
         with patch("filing_fetch.composition.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), \
-                patch("ff_v2_envelope.success_envelope", return_value=envelope):
+                patch("filing_fetch.transport.ff_v2_envelope.success_envelope", return_value=envelope):
             final, executed = run_job(self.store, record["owner_job_id"], config_path=None,
                                       timeout_seconds=60)
         self.assertTrue(executed)
@@ -651,9 +651,9 @@ class RunTests(unittest.TestCase):
 
 
 def test_job_and_v2_cli_share_one_effective_deadline(tmp_path, capsys) -> None:
-    import fetch_filing
-    from ff_job_engines import run_filing
-    from ff_request_context import RequestContext
+    import filing_fetch.jobs.fetch_filing as fetch_filing
+    from filing_fetch.jobs.ff_job_engines import run_filing
+    from filing_fetch.transport.ff_request_context import RequestContext
 
     request = dict(
         _FETCH_REQUEST, acquisition_limits=dict(_FETCH_REQUEST["acquisition_limits"], timeout_seconds=5),
@@ -723,7 +723,7 @@ class ActionTests(unittest.TestCase):
     def test_retry_after_zero_spend_failure_then_run(self) -> None:
         record, _ = _submit(self.store, kind="filing.acquire", request=dict(_FETCH_REQUEST))
         with patch("filing_fetch.composition.resolve_filing") as engine, patch(
-            "ff_v2_envelope.success_envelope", return_value={},
+            "filing_fetch.transport.ff_v2_envelope.success_envelope", return_value={},
         ):
             engine.side_effect = _local_missing()
             run_job(self.store, record["owner_job_id"], config_path=None, timeout_seconds=60)
@@ -735,7 +735,7 @@ class ActionTests(unittest.TestCase):
         envelope = {"schema_version": "2.0", "status": "source_candidate",
                     "source_ref": _CANDIDATE_HANDLE["source_ref"], "calls": 1, "downloads": 0}
         with patch("filing_fetch.composition.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), \
-                patch("ff_v2_envelope.success_envelope", return_value=envelope):
+                patch("filing_fetch.transport.ff_v2_envelope.success_envelope", return_value=envelope):
             final, _ = run_job(self.store, record["owner_job_id"], config_path=None,
                                timeout_seconds=60)
         self.assertEqual(final["status"], "succeeded")
@@ -744,7 +744,7 @@ class ActionTests(unittest.TestCase):
     def test_retry_refused_without_zero_spend_evidence(self) -> None:
         record, _ = _submit(self.store, kind="filing.acquire", request=dict(_FETCH_REQUEST))
         with patch("filing_fetch.composition.resolve_filing") as engine, patch(
-            "ff_v2_envelope.success_envelope", return_value={},
+            "filing_fetch.transport.ff_v2_envelope.success_envelope", return_value={},
         ):
             engine.side_effect = FilingFetchError(
                 "provider failed", code="upstream_error",
@@ -816,7 +816,7 @@ class UnknownReconcileTests(unittest.TestCase):
             row, _ = _submit(self.store, kind="filing.acquire", request=_FETCH_REQUEST, key=key)
             envelope = {"status": "source_candidate", "acquisition_observation": _OBS_ZERO}
             with MonkeyPatch.context() as environment, patch(
-                "ff_job_engines.run_filing",
+                "filing_fetch.jobs.ff_job_engines.run_filing",
                 return_value=(envelope, {"calls": 2, "downloads": 0}),
             ):
                 environment.setenv("RESEARCH_FEEDBACK_OUT", str(sidecar))
@@ -846,7 +846,7 @@ class UnknownReconcileTests(unittest.TestCase):
             return dict(_CANDIDATE_HANDLE)
 
         with patch("filing_fetch.composition.resolve_filing", side_effect=engine), patch(
-            "ff_v2_envelope.success_envelope", return_value=envelope,
+            "filing_fetch.transport.ff_v2_envelope.success_envelope", return_value=envelope,
         ):
             final, replayed = reconcile(self.store, record["owner_job_id"],
                                         idempotency_key="rec-1", config_path=None,
@@ -877,7 +877,7 @@ class UnknownReconcileTests(unittest.TestCase):
         envelope = {"schema_version": "2.0", "status": "source_candidate",
                     "source_ref": _CANDIDATE_HANDLE["source_ref"], "calls": 1, "downloads": 0}
         with patch("filing_fetch.composition.resolve_filing", return_value=dict(_CANDIDATE_HANDLE)), patch(
-            "ff_v2_envelope.success_envelope", return_value=envelope,
+            "filing_fetch.transport.ff_v2_envelope.success_envelope", return_value=envelope,
         ):
             first, _ = reconcile(self.store, record["owner_job_id"], idempotency_key="rec-1",
                                  config_path=None, timeout_seconds=60)
@@ -896,7 +896,7 @@ class UnknownReconcileTests(unittest.TestCase):
             "download_events": 0, "calls": 2, "downloads": 0,
         }
         with patch("filing_fetch.composition.resolve_filing", return_value={}), patch(
-            "ff_v2_envelope.success_envelope", return_value=envelope,
+            "filing_fetch.transport.ff_v2_envelope.success_envelope", return_value=envelope,
         ):
             final, _ = reconcile(self.store, record["owner_job_id"], idempotency_key="rec-2",
                                  config_path=None, timeout_seconds=60)
@@ -939,7 +939,7 @@ class UnknownReconcileTests(unittest.TestCase):
         request = dict(_FETCH_REQUEST, mode="latest_as_of", filing_intent="reuse_only")
         del request["fiscal_year"]
         record, _ = _submit(self.store, kind="filing.acquire", request=request, key="latest-no-start")
-        with patch("ff_job_engines.run_filing", side_effect=_local_missing()):
+        with patch("filing_fetch.jobs.ff_job_engines.run_filing", side_effect=_local_missing()):
             record, _ = run_job(self.store, record["owner_job_id"], config_path=None, timeout_seconds=30)
         self.assertEqual(record["status"], "failed")
         self.assertEqual(record["cost_state"], "known")
@@ -951,7 +951,7 @@ class UnknownReconcileTests(unittest.TestCase):
         record, _ = _submit(self.store, kind="filing.acquire", request=request, key="latest")
         observation = _observation(provider_started=True, cost_usd="0.15", outcome="reused_before_download")
         envelope = {"status": "source_candidate", "acquisition_observation": observation}
-        with patch("ff_job_engines.run_filing",
+        with patch("filing_fetch.jobs.ff_job_engines.run_filing",
                    return_value=(envelope, {"calls": 2, "downloads": 0})):
             final, _ = run_job(self.store, record["owner_job_id"], config_path=None, timeout_seconds=30)
         self.assertEqual(final["cost_state"], "known")
@@ -985,7 +985,7 @@ class UnknownReconcileTests(unittest.TestCase):
         ), patch("filing_fetch.usecases.resolve.resolved_company_identity",
                  return_value={"canonical_name": "Apple Inc.", "security_id": "AAPL", "market": "US"}), patch(
             "filing_fetch.adapters.catalog.WikiCatalogAdapter.source_query", side_effect=query,
-        ) as database, patch("ff_local_source_prepare.prepare_existing_local_source") as prepare:
+        ) as database, patch("filing_fetch.jobs.ff_local_source_prepare.prepare_existing_local_source") as prepare:
             final, _ = reconcile(self.store, record["owner_job_id"], idempotency_key="recovered",
                                  config_path=None, timeout_seconds=30)
         self.assertEqual(commands, ["identify"])
@@ -1154,7 +1154,7 @@ class ListJobsTests(unittest.TestCase):
     @staticmethod
     def _list(store: JobStore, *, limit: str, cursor: str | None = None) -> dict:
         """Drive the real CLI handler through the real parser (no re-implementation)."""
-        import ff_job
+        import filing_fetch.jobs.ff_job as ff_job
 
         argv = ["--jobs-dir", str(store.jobs_dir), "list_jobs", "--limit", limit]
         if cursor is not None:

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from ff_redaction import redact_diagnostic, redact_text as raw_redact_text
-from ff_runtime_log import redact_text
+from filing_fetch.transport.ff_redaction import redact_diagnostic, redact_text as raw_redact_text
+from filing_fetch.transport.ff_runtime_log import redact_text
 from tools.anti_trick_gate_spec.compliance_redaction import (
     BENIGN_CASES,
     REDACTION_VECTORS,

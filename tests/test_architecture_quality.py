@@ -7,9 +7,9 @@ from unittest.mock import patch
 
 import pytest
 
-import fetch_filing
-from ff_source_candidate import validate_source_candidate
-from filing_contracts import FilingFetchError, validate_handle_metadata, validate_request
+import filing_fetch.jobs.fetch_filing as fetch_filing
+from filing_fetch.jobs.ff_source_candidate import validate_source_candidate
+from filing_fetch.transport.filing_contracts import FilingFetchError, validate_handle_metadata, validate_request
 from support import bounded_side_effect
 from test_source_ref_v2_db_query import (
     _candidate,
@@ -21,7 +21,7 @@ from test_source_ref_v2_db_query import (
     _v2_request,
     _wiki,
 )
-import ff_configuration as ff_config  # noqa: E402
+import filing_fetch.transport.ff_configuration as ff_config  # noqa: E402
 
 
 @pytest.mark.parametrize("date", ["2026-02-30", "2025-02-29", "2026-13-01", "0000-01-01"])
@@ -239,8 +239,8 @@ def test_doctor_uses_runtime_rejection_for_invalid_utf8_and_literals(tmp_path):
 
 @pytest.mark.parametrize("field", ["document_id", "source_id", "mime_type"])
 def test_et_and_filing_reference_validation_reject_the_same_blank_fields(field):
-    from ff_v2_envelope import _reference
-    from transcript_tool_transport import EarningsTranscriptsTransport
+    from filing_fetch.transport.ff_v2_envelope import _reference
+    from filing_fetch.transcripts.transcript_tool_transport import EarningsTranscriptsTransport
 
     candidate = _candidate()["source_ref"]
     candidate[field] = " "

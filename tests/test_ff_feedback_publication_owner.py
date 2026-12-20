@@ -14,8 +14,8 @@ from pathlib import Path
 import pytest
 
 from feedback_sink_faults import assert_sink_failures, mkdir_fault
-from ff_feedback_packets import FEEDBACK_FIELDS
-from ff_runtime_feedback import (
+from filing_fetch.transport.ff_feedback_packets import FEEDBACK_FIELDS
+from filing_fetch.transport.ff_runtime_feedback import (
     CliDiagnostics,
     FeedbackRouting,
     cause_details,

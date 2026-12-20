@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from et_v2_contract import ETContractError, normalize_et_v2_result
+from filing_fetch.transcripts.et_v2_contract import ETContractError, normalize_et_v2_result
 
 
 GOLDEN = Path(__file__).parent / "fixtures" / "et_s0b"

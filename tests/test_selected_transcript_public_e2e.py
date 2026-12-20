@@ -132,7 +132,7 @@ def job(wiki, env, *arguments, value=None):
     return process.returncode, json.loads(process.stdout)
 
 
-def submission(intent, view, key):
+def submission(intent, view, key, *, max_cost_usd: str = "0.00"):
     return {
         "schema_version": "ff-job/1", "command_id": key, "kind": "transcript.acquire",
         "idempotency_key": key, "request": {
@@ -141,7 +141,7 @@ def submission(intent, view, key):
                          "ticker": "MSFT", "exchange": "NASDAQ"},
             "fiscal_year": 2026, "fiscal_quarter": 3, "as_of_date": AS_OF,
             "provider": "fmp", "intent": intent, "transcript_view": view,
-            **({"acquisition_limits": {"max_bytes": 40_000, "timeout_seconds": 15, "max_cost_usd": "0.00"}}
+            **({"acquisition_limits": {"max_bytes": 40_000, "timeout_seconds": 15, "max_cost_usd": max_cost_usd}}
                if intent == "fetch_if_missing" else {}),
         },
     }
@@ -212,7 +212,9 @@ def test_exact_cwp_et_acquire_once_then_lookup_after_fresh_ff_process(deployed):
 def test_lost_paid_reply_does_not_enable_durable_retry(deployed):
     wiki, config, env = deployed
     env = {**env, "FF_G08_DROP_REPLY": "1"}
-    paid = submit_and_run(wiki, config, env, submission("fetch_if_missing", {"record_key": RECORD_KEY}, "g08-lost"))
+    paid = submit_and_run(wiki, config, env, submission(
+        "fetch_if_missing", {"record_key": RECORD_KEY}, "g08-lost", max_cost_usd="0.01",
+    ))
     assert paid["status"] == "unknown", paid
     assert paid["result"]["status"] == "provider_outcome_unknown"
     assert paid["result"]["provider_usage_complete"] is False

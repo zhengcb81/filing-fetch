@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from ff_provider_cause import validated_acquisition_observation as validate  # noqa: E402
+from filing_fetch.transport.ff_provider_cause import validated_acquisition_observation as validate  # noqa: E402
 
 
 def _observation(**changes):
@@ -32,7 +32,7 @@ def test_exchange_count_is_integer_across_all_three_responsibility_layers():
 
 
 import json  # noqa: E402
-from ff_provider_cause import diagnose_stderr_observation  # noqa: E402
+from filing_fetch.transport.ff_provider_cause import diagnose_stderr_observation  # noqa: E402
 
 
 def test_malformed_observation_does_not_erase_independent_primary_failure():

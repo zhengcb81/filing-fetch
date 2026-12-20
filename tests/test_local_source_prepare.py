@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import pytest
 
-import fetch_filing
-from filing_contracts import FilingFetchError
+import filing_fetch.jobs.fetch_filing as fetch_filing
+from filing_fetch.transport.filing_contracts import FilingFetchError
 from support import bounded_side_effect
 from test_source_ref_v2_db_query import _completed, _identity, _query, _ref, _v2_request, _wiki
 

@@ -11,11 +11,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import fetch_filing as fetch  # noqa: E402
+import filing_fetch.jobs.fetch_filing as fetch  # noqa: E402
 from filing_fetch.adapters import transport as ff_transport  # noqa: E402
 from filing_fetch.cli import short_filing  # noqa: E402
-import ff_provider_cause as cause  # noqa: E402
-from filing_contracts import FilingFetchError, validate_request  # noqa: E402
+import filing_fetch.transport.ff_provider_cause as cause  # noqa: E402
+from filing_fetch.transport.filing_contracts import FilingFetchError, validate_request  # noqa: E402
 import filing_fetch.domain.requests as ff_requests  # noqa: E402
 
 

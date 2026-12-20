@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-PY_DIRS = ("scripts", "tests", "tools", "e2e")
+PY_DIRS = ("src", "scripts", "tests", "tools", "e2e")
 REVENUE_ROOT_ENV = "FF_REVENUE_FORECAST_ROOT"
 
 
@@ -242,10 +242,10 @@ def main(argv: list[str] | None = None) -> int:
             [
                 sys.executable,
                 "-c",
-                "import sys; sys.path.insert(0, 'scripts'); "
-                "import fetch_filing, filing_contracts; print('ok')",
+                "import sys; sys.path.insert(0, 'src'); "
+                "import filing_fetch, filing_fetch.transport.filing_contracts; print('ok')",
             ],
-            "import smoke (scripts.fetch_filing, scripts.filing_contracts)",
+            "import smoke (src.filing_fetch, src.filing_fetch.transport.filing_contracts)",
         ),
     ]
     if not args.skip_mypy:
@@ -256,10 +256,11 @@ def main(argv: list[str] | None = None) -> int:
                     "-m",
                     "mypy",
                     "--warn-unused-ignores",
+                    "src",
                     "scripts",
                     "tools",
                 ],
-                "mypy whole installed source and tools tree (scripts/, tools/)",
+                "mypy whole installed source and tools tree (src/, scripts/, tools/)",
             )
         )
     for cmd, label in gates:

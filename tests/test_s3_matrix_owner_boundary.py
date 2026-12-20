@@ -205,17 +205,17 @@ def test_public_failure_type_is_shared_without_importing_filing_or_candidate_con
     program = """
 import sys
 sys.path.insert(0, sys.argv[1])
-import ff_errors
+import filing_fetch.transport.ff_errors as ff_errors
 assert "filing_contracts" not in sys.modules
 assert "ff_source_candidate" not in sys.modules
-from filing_contracts import FilingFetchError
-from fetch_filing import FilingFetchError as cli_error
+from filing_fetch.transport.filing_contracts import FilingFetchError
+from filing_fetch.jobs.fetch_filing import FilingFetchError as cli_error
 assert FilingFetchError is cli_error is ff_errors.FilingFetchError
 error = FilingFetchError("owner is busy", code="catalog_busy", stage="resolve", attempts=2)
 assert (error.code, error.retryable, error.stage, error.attempts) == ("catalog_busy", True, "resolve", 2)
 """
     result = subprocess.run(
-        [sys.executable, "-B", "-c", program, str(root / "scripts")],
+        [sys.executable, "-B", "-c", program, str(root / "src")],
         capture_output=True, text=True, check=False, timeout=20,
     )
     assert result.returncode == 0, result.stderr

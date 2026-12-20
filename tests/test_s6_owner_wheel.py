@@ -35,6 +35,8 @@ def test_clean_wheel_exposes_existing_owner_commands(tmp_path):
     shutil.copy2(root / "pyproject.toml", source)
     shutil.copytree(root / "scripts", source / "scripts",
                     ignore=shutil.ignore_patterns("__pycache__", "*.egg-info"))
+    shutil.copytree(root / "src", source / "src",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     env = dict(os.environ)
     for key in tuple(env):
         if key.upper().startswith(("PYTHON", "RESEARCH_FEEDBACK_", "FILING_FETCH_OWNER_ROOT")):
@@ -52,13 +54,13 @@ def test_clean_wheel_exposes_existing_owner_commands(tmp_path):
     shutil.rmtree(source)
 
     commands = {
-        "filing-fetch": "fetch_filing",
-        "ff-statements": "fetch_statements",
-        "ff-job": "ff_job",
-        "ff-job-feedback": "ff_job_feedback",
-        "ff-scheduled-refresh": "ff_scheduled_refresh",
-        "ff-scheduled-windows": "ff_scheduled_windows",
-        "ff-t3-receipt": "ff_t3_receipt",
+        "filing-fetch": "filing_fetch.jobs.fetch_filing",
+        "ff-statements": "filing_fetch.statements.fetch_statements",
+        "ff-job": "filing_fetch.jobs.ff_job",
+        "ff-job-feedback": "filing_fetch.jobs.ff_job_feedback",
+        "ff-scheduled-refresh": "filing_fetch.refresh.ff_scheduled_refresh",
+        "ff-scheduled-windows": "filing_fetch.refresh.ff_scheduled_windows",
+        "ff-t3-receipt": "filing_fetch.transcripts.ff_t3_receipt",
     }
     for command, module in commands.items():
         executable = bin_dir / (command + suffix)
@@ -143,7 +145,7 @@ def test_clean_wheel_exposes_existing_owner_commands(tmp_path):
               deployed_wheel, wheel], cwd=empty, env=env)
     probe = (
         "import sys; sys.path.insert(0, sys.argv.pop(1)); "
-        "from ff_job import console_main; raise SystemExit(console_main())"
+        "from filing_fetch.jobs.ff_job import console_main; raise SystemExit(console_main())"
     )
     renamed = _invoke([python, "-I", "-B", "-c", probe, deployed_wheel, "list_jobs"], cwd=empty, env=env)
     assert renamed.returncode == 2 and b"FILING_FETCH_OWNER_ROOT" in renamed.stderr
@@ -259,6 +261,8 @@ def _install_wheel(tmp_path):
     shutil.copy2(ROOT / "pyproject.toml", source)
     shutil.copytree(ROOT / "scripts", source / "scripts",
                     ignore=shutil.ignore_patterns("__pycache__", "*.egg-info"))
+    shutil.copytree(ROOT / "src", source / "src",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     build_env = dict(os.environ)
     for key in tuple(build_env):
         if key.upper().startswith(("PYTHON", "RESEARCH_FEEDBACK_", "FILING_FETCH_OWNER_ROOT")):

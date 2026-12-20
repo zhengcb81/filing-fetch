@@ -10,12 +10,12 @@ import time
 import pytest
 
 from filing_fetch.adapters import transport as ff_transport
-import ff_local_source_prepare as local
-import ff_process_transport as transport
-from ff_v2_envelope import error_envelope
-from filing_contracts import FilingFetchError
+import filing_fetch.jobs.ff_local_source_prepare as local
+import filing_fetch.transport.ff_process_transport as transport
+from filing_fetch.transport.ff_v2_envelope import error_envelope
+from filing_fetch.transport.filing_contracts import FilingFetchError
 from test_source_ref_v2_db_query import _operation_v2
-import ff_pathless_payload as ff_pathless  # noqa: E402
+import filing_fetch.transport.ff_pathless_payload as ff_pathless  # noqa: E402
 import filing_fetch.adapters.catalog as ff_catalog  # noqa: E402
 import filing_fetch.domain.operations as ff_operations  # noqa: E402
 
@@ -288,7 +288,7 @@ def test_nonzero_query_never_accepts_wrong_schema_request_or_storage(
 
 
 def test_real_nonzero_ensure_retains_business_failure_and_request_binding(tmp_path):
-    from ff_source_failure import source_request_id
+    from filing_fetch.transport.ff_source_failure import source_request_id
 
     current = {
         "entity": "Fixture Co",
@@ -340,7 +340,7 @@ def test_real_nonzero_ensure_retains_business_failure_and_request_binding(tmp_pa
     ],
 )
 def test_nonzero_ensure_does_not_accept_wrong_action_or_success(tmp_path, change):
-    from ff_source_failure import source_request_id
+    from filing_fetch.transport.ff_source_failure import source_request_id
 
     current = {"entity": "Other Co", "document_kind": "annual_report", "as_of_date": "2026-10-21"}
     payload = _operation_v2(status="unavailable", outcome=None)
@@ -397,7 +397,7 @@ def test_synthetic_nonzero_success_local_prepare_is_not_reused(tmp_path):
 
 def test_public_request_fingerprints_match_native_cwp_freeze():
     from pathlib import Path
-    from ff_source_failure import source_request_id
+    from filing_fetch.transport.ff_source_failure import source_request_id
 
     fixture = json.loads(
         (Path(__file__).parent / "fixtures" / "r1_source_request_fingerprints.json").read_text(
@@ -410,7 +410,7 @@ def test_public_request_fingerprints_match_native_cwp_freeze():
 
 @pytest.mark.parametrize("change", [{"download_events": False}, {"outcome": "downloaded_new"}])
 def test_nonzero_operation_accounting_must_be_consistent(tmp_path, change):
-    from ff_source_failure import source_request_id
+    from filing_fetch.transport.ff_source_failure import source_request_id
 
     current = {"entity": "Fixture Co", "document_kind": "annual_report", "as_of_date": "2026-10-21"}
     payload = _operation_v2(status="unavailable", outcome=None)

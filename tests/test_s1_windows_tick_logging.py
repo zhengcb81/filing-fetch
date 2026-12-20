@@ -14,8 +14,8 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-import ff_scheduled_windows as launcher  # noqa: E402
-from ff_runtime_log import child_failure_details  # noqa: E402
+import filing_fetch.refresh.ff_scheduled_windows as launcher  # noqa: E402
+from filing_fetch.transport.ff_runtime_log import child_failure_details  # noqa: E402
 
 
 def test_unhandled_custom_exception_retains_last_frame_and_ignores_multiline_body(tmp_path):
@@ -173,7 +173,7 @@ def test_windows_success_keeps_original_exit_and_no_failure_log(tmp_path, monkey
 
 @pytest.mark.skipif(sys.platform != "win32", reason="requires the native Windows process or scheduler")
 def test_timeout_reaps_tick_and_does_not_redispatch(tmp_path, monkeypatch):
-    from ff_process_tree import pid_is_alive
+    from filing_fetch.transport.ff_process_tree import pid_is_alive
 
     _isolate_feedback(monkeypatch)
     jobs_dir = tmp_path / "jobs"
@@ -211,7 +211,7 @@ def test_timeout_reaps_tick_and_does_not_redispatch(tmp_path, monkeypatch):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="requires the native Windows process or scheduler")
 def test_tick_ignores_unconsumed_stdout(tmp_path, monkeypatch):
-    from ff_process_transport import MAX_JSON_OUTPUT_BYTES
+    from filing_fetch.transport.ff_process_transport import MAX_JSON_OUTPUT_BYTES
 
     _isolate_feedback(monkeypatch)
     jobs_dir = tmp_path / "jobs"

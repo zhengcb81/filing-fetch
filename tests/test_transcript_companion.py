@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from transcript_companion import resolve_companion_transcript
+from filing_fetch.transcripts.transcript_companion import resolve_companion_transcript
 
 
 FIL_REF = {

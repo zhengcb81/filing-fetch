@@ -10,13 +10,13 @@ import time
 
 import pytest
 
-import fetch_filing as ff
-import ff_local_source_prepare as local
-import ff_process_transport as transport
-from filing_contracts import FilingFetchError
+import filing_fetch.jobs.fetch_filing as ff
+import filing_fetch.jobs.ff_local_source_prepare as local
+import filing_fetch.transport.ff_process_transport as transport
+from filing_fetch.transport.filing_contracts import FilingFetchError
 from test_r1_source_business_failure import child
 from test_source_ref_v2_db_query import DOCUMENT, _identity, _query, _wiki
-import ff_pathless_payload as ff_pathless  # noqa: E402
+import filing_fetch.transport.ff_pathless_payload as ff_pathless  # noqa: E402
 
 
 def receipt():
@@ -78,9 +78,9 @@ def test_real_ff_cli_preserves_bounded_local_failure_without_retry_or_provider(t
     launcher = tmp_path/'fixture_cli.py'
     launcher.write_text('''import json,sys
 sys.path.insert(0,sys.argv.pop(1))
-import fetch_filing as ff
+import filing_fetch.jobs.fetch_filing as ff
 from filing_fetch.adapters import transport as ff_transport
-import ff_process_transport as transport
+import filing_fetch.transport.ff_process_transport as transport
 payload_file=sys.argv.pop(1)
 real=transport.run_bounded_json
 seen=[]
@@ -95,7 +95,7 @@ ff_transport._run_bounded_json=routed
 raise SystemExit(ff.main(sys.argv[1:]))
 ''',encoding='utf-8')
     result = subprocess.run([sys.executable, '-B', '-X', 'utf8', str(launcher),
-        str(Path(ff.__file__).parent), str(payload_file),
+        str(Path(ff.__file__).resolve().parents[2]), str(payload_file),
         '--request-file', str(target), '--config', str(config), '--source-ref-v2', '--timeout-seconds', '20'],
         capture_output=True, timeout=30, check=False)
     assert result.returncode == 2, result.stderr.decode()
@@ -122,9 +122,9 @@ raise SystemExit(ff.main(sys.argv[1:]))
     {'local_read_limits': {'max_candidates': 64, 'max_bytes': 134217728, 'timeout_seconds': 2**2048}},
 ])
 def test_optional_observation_rejects_unsafe_or_wrong_type_without_replacing_safe_cause(change):
-    from ff_local_preparation_observation import local_preparation_observation, validated_local_preparation_observation
-    from ff_v2_envelope import error_envelope
-    from ff_provider_cause import source_condition
+    from filing_fetch.jobs.ff_local_preparation_observation import local_preparation_observation, validated_local_preparation_observation
+    from filing_fetch.transport.ff_v2_envelope import error_envelope
+    from filing_fetch.transport.ff_provider_cause import source_condition
     limits = {'max_candidates': 64, 'max_bytes': 128*1024*1024, 'timeout_seconds': 10}
     valid = local_preparation_observation(receipt(), limits)
     invalid = {**valid, **change}
@@ -147,7 +147,7 @@ def test_optional_observation_rejects_unsafe_or_wrong_type_without_replacing_saf
 
 
 def test_unknown_owner_machine_diagnostic_is_preserved_without_new_business_enum():
-    from ff_local_preparation_observation import local_preparation_observation
+    from filing_fetch.jobs.ff_local_preparation_observation import local_preparation_observation
     payload = receipt()
     payload['reason'] = 'future_owner_bound'
     payload['operations'].append({'schema_version': 'future-owner-observation/1',
@@ -160,9 +160,9 @@ def test_unknown_owner_machine_diagnostic_is_preserved_without_new_business_enum
 
 
 def test_native_local_budget_operation_is_verbatim_and_is_not_provider_usage():
-    from ff_local_preparation_observation import local_preparation_observation
-    from ff_v2_envelope import error_envelope
-    from ff_provider_cause import source_condition
+    from filing_fetch.jobs.ff_local_preparation_observation import local_preparation_observation
+    from filing_fetch.transport.ff_v2_envelope import error_envelope
+    from filing_fetch.transport.ff_provider_cause import source_condition
     operation = {'schema_version': 'local-read-budget/1', 'operation': 'local_read_budget',
         'usage_scope': 'local_original_verification', 'phase': 'original_read',
         'reason': 'budget_exceeded',
@@ -195,9 +195,9 @@ def test_native_local_budget_operation_is_verbatim_and_is_not_provider_usage():
     'file:/C:/Users/example/raw.pdf', 'FiLe:/tmp/raw.pdf', 'file:/1',
 ])
 def test_nested_schema_is_a_machine_identifier_not_a_physical_address(schema):
-    from ff_local_preparation_observation import local_preparation_observation
-    from ff_v2_envelope import error_envelope
-    from ff_provider_cause import source_condition
+    from filing_fetch.jobs.ff_local_preparation_observation import local_preparation_observation
+    from filing_fetch.transport.ff_v2_envelope import error_envelope
+    from filing_fetch.transport.ff_provider_cause import source_condition
     payload = receipt()
     payload['operations'].append({'schema_version': schema})
     observed = local_preparation_observation(payload,
@@ -214,7 +214,7 @@ def test_nested_schema_is_a_machine_identifier_not_a_physical_address(schema):
     'future-owner', 'urn:owner:v2', 'owner+namespace/3-beta', 'urn:owner:budget/2',
     'owner/schema/1'])
 def test_unknown_schema_machine_identifiers_remain_verbatim(schema):
-    from ff_local_preparation_observation import local_preparation_observation
+    from filing_fetch.jobs.ff_local_preparation_observation import local_preparation_observation
     payload = receipt()
     payload['operations'].append({'schema_version': schema, 'future_counter': 7,
         'reason': 'file:missing'})

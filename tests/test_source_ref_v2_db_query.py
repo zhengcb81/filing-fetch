@@ -11,8 +11,8 @@ from support import bounded_side_effect
 
 import pytest
 
-import fetch_filing
-from filing_contracts import FilingFetchError
+import filing_fetch.jobs.fetch_filing as fetch_filing
+from filing_fetch.transport.filing_contracts import FilingFetchError
 import filing_fetch.domain.identity as ff_identity  # noqa: E402
 
 
@@ -361,7 +361,7 @@ def test_query_status_fails_closed_without_legacy_resolve(
     if rc:
         # An error receipt belongs to this exact normalized public request,
         # rather than the historical fixture's unrelated placeholder digest.
-        from ff_source_failure import source_request_id
+        from filing_fetch.transport.ff_source_failure import source_request_id
         payload["request_id"] = source_request_id({
             "entity": "Advanced Micro Devices, Inc.", "market": "US", "security_id": "AMD",
             "document_kind": "annual_report", "fiscal_year": 2025, "as_of_date": "2026-07-18",

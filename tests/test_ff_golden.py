@@ -11,10 +11,10 @@ from unittest.mock import patch
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import fetch_filing
+import filing_fetch.jobs.fetch_filing as fetch_filing
 from filing_fetch.cli import short_filing
 from filing_fetch.usecases import complete as ff_complete
-from filing_contracts import FilingFetchError
+from filing_fetch.transport.filing_contracts import FilingFetchError
 
 
 GOLDEN_DIR = Path(__file__).parent / "golden"

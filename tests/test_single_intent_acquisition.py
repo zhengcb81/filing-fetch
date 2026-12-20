@@ -12,7 +12,7 @@ from support import bounded_side_effect
 @pytest.mark.parametrize("expiry", [None, "2000-01-01T00:00:00Z"])
 @pytest.mark.parametrize("producer_gap", [False, True])
 def test_legacy_scope_uses_one_ensure_and_cleans_scope_file(tmp_path, expiry, producer_gap):
-    from fetch_filing import resolve_filing
+    from filing_fetch.jobs.fetch_filing import resolve_filing
     from test_fc802_gap_orchestration import Fc802GapTests
 
     fixture = Fc802GapTests()

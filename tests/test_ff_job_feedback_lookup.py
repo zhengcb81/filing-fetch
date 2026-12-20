@@ -12,13 +12,13 @@ from unittest.mock import patch
 
 import pytest
 
-import ff_job_feedback as feedback
+import filing_fetch.jobs.ff_job_feedback as feedback
 from test_ff_job_facade import _CANDIDATE_HANDLE, _FETCH_REQUEST, _observation, _submit
 from test_feedback_ordinary_failures import cli, packets
 from test_selective_installation import _directory_link, _remove_directory_link
-from ff_job_feedback import _lookup_job
-from ff_job_runner import run_job
-from ff_job_store import JobStore
+from filing_fetch.jobs.ff_job_feedback import _lookup_job
+from filing_fetch.jobs.ff_job_runner import run_job
+from filing_fetch.jobs.ff_job_store import JobStore
 
 ROOT = Path(__file__).resolve().parents[1]
 OWNER = "filing-fetch"
@@ -329,7 +329,7 @@ def test_native_result_and_original_usage_are_read_without_configuration(tmp_pat
         "source_ref": _CANDIDATE_HANDLE["source_ref"],
         "acquisition_observation": _observation(provider_started=True, usage_complete=True, cost_usd=provider_fee),
     }
-    with patch("ff_job_engines.run_filing", return_value=(envelope, {"calls": 2, "downloads": 1})):
+    with patch("filing_fetch.jobs.ff_job_engines.run_filing", return_value=(envelope, {"calls": 2, "downloads": 1})):
         landed, executed = run_job(store, job["owner_job_id"], config_path=None, timeout_seconds=120)
     assert executed and landed["status"] == "succeeded"
     observation = json.loads(sidecar.read_text(encoding="utf-8").splitlines()[-1])
@@ -381,8 +381,8 @@ def test_missing_job_and_attempt_mismatch_never_start_recovery(tmp_path):
 
 
 def test_configured_lookup_is_pure_before_explicit_read_only_reconciliation(tmp_path):
-    from ff_job_engines import OwnerRecoverySources
-    from ff_job_runner import reconcile
+    from filing_fetch.jobs.ff_job_engines import OwnerRecoverySources
+    from filing_fetch.jobs.ff_job_runner import reconcile
 
     jobs = tmp_path / "jobs"
     store = JobStore(jobs)
@@ -401,7 +401,7 @@ def test_configured_lookup_is_pure_before_explicit_read_only_reconciliation(tmp_
     readonly = Namespace(jobs_dir=jobs, config=None, timeout_seconds=10.0)
     configured = Namespace(jobs_dir=jobs, config=tmp_path / "lookup-only.json", timeout_seconds=10.0)
     before = _snapshot(jobs)
-    with patch("ff_job_recovery.query_recovery", return_value=("succeeded", None, {})) as query:
+    with patch("filing_fetch.jobs.ff_job_recovery.query_recovery", return_value=("succeeded", None, {})) as query:
         assert _lookup_job(readonly, request) == {"state": "unknown"}
         assert _lookup_job(configured, request) == {"state": "unknown"}
         query.assert_not_called()

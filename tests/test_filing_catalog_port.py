@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import test_fetch_filing
 
-from ff_errors import FilingFetchError
+from filing_fetch.transport.ff_errors import FilingFetchError
 
 
 def test_catalog_only_use_case_works_without_transport_or_deployment():
@@ -105,7 +105,7 @@ def test_filing_domain_and_catalog_workflow_import_without_runtime(tmp_path):
     import sys
     from textwrap import dedent
 
-    script = Path(__file__).resolve().parents[1] / "scripts"
+    script = Path(__file__).resolve().parents[1] / "src"
     code = dedent("""
         import json
         import sys
@@ -117,8 +117,10 @@ def test_filing_domain_and_catalog_workflow_import_without_runtime(tmp_path):
 
         denied = (
             "filing_fetch.adapters", "filing_fetch.cli", "filing_fetch.composition",
-            "fetch_filing", "ff_configuration", "ff_process_transport", "ff_job_store",
-            "transcript_tool_transport", "sqlite3", "requests", "urllib.request", "httpx",
+            "filing_fetch.jobs.fetch_filing", "filing_fetch.transport.ff_configuration",
+            "filing_fetch.transport.ff_process_transport", "filing_fetch.jobs.ff_job_store",
+            "filing_fetch.transcripts.transcript_tool_transport", "sqlite3", "requests",
+            "urllib.request", "httpx",
         )
         sys.path.insert(0, sys.argv[1])
         sys.meta_path.insert(0, BlockRuntime())
@@ -166,7 +168,7 @@ def test_filing_domain_and_catalog_workflow_import_without_runtime(tmp_path):
 
 
 def test_package_keeps_the_published_python_model_and_cli_symbols():
-    import fetch_filing
+    import filing_fetch.jobs.fetch_filing as fetch_filing
     import filing_fetch
     from filing_fetch.adapters.catalog import WikiCatalogAdapter
     from filing_fetch.usecases.catalog_port import CatalogPort
@@ -230,7 +232,7 @@ def test_short_filing_validates_and_routes_one_request_once(tmp_path, monkeypatc
     import json
     import sys
 
-    import fetch_filing
+    import filing_fetch.jobs.fetch_filing as fetch_filing
     from filing_fetch import composition
     from filing_fetch.domain import filing_request
     from test_source_ref_v2_db_query import _identity, _query, _v2_request

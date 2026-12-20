@@ -206,8 +206,8 @@ import os
 import sys
 
 sys.path.insert(0, sys.argv.pop(1))
-import ff_job
-import ff_job_store
+import filing_fetch.jobs.ff_job as ff_job
+import filing_fetch.jobs.ff_job_store as ff_job_store
 
 write = ff_job_store._atomic_write_json
 def stop_before_record(path, value):
@@ -222,7 +222,7 @@ raise SystemExit(ff_job.main())
             jobs_dir = str(Path(tmp) / "ff_jobs")
             body = _submit_body(key="interrupted", command_id="cmd-retry")
             crashed = subprocess.run(
-                [sys.executable, "-B", "-c", child, str(SKILL_ROOT / "scripts"),
+                [sys.executable, "-B", "-c", child, str(SKILL_ROOT / "src"),
                  "--jobs-dir", jobs_dir, "submit"],
                 input=json.dumps(body), capture_output=True, text=True, timeout=10, check=False,
             )
@@ -250,9 +250,9 @@ import sys
 sys.path.insert(0, sys.argv.pop(1))
 mode = sys.argv.pop(1)
 ready = Path(sys.argv.pop(1))
-import ff_job
-from ff_job_store import JobStore
-from ff_job_contracts import FFJobError
+import filing_fetch.jobs.ff_job as ff_job
+from filing_fetch.jobs.ff_job_store import JobStore
+from filing_fetch.jobs.ff_job_contracts import FFJobError
 
 if mode == "park":
     original = JobStore.write_locked
@@ -270,7 +270,7 @@ else:
     JobStore.acquire_lock = lambda self, job, timeout_seconds: acquire(
         self, job, min(timeout_seconds, 0.3),
     )
-    import ff_job_runner
+    import filing_fetch.jobs.ff_job_runner as ff_job_runner
     def engine(*args, **kwargs):
         raise FFJobError("test engine was invoked", code="upstream_error")
     ff_job_runner.ff_job_engines.run_filing = engine
@@ -285,7 +285,7 @@ raise SystemExit(ff_job.main())
             self.assertIsNotNone(queued)
             job_id = queued["owner_job_id"]
             ready = root / "ready"
-            command = [sys.executable, "-B", "-c", child, str(SKILL_ROOT / "scripts")]
+            command = [sys.executable, "-B", "-c", child, str(SKILL_ROOT / "src")]
             args = [str(ready), "--jobs-dir", jobs_dir, "run", "--owner-job-id", job_id]
             with subprocess.Popen([*command, "park", *args], stdin=subprocess.PIPE,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as first:

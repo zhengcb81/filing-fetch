@@ -8,12 +8,13 @@ from pathlib import Path
 import subprocess
 import sys
 
-from ff_runtime_log import RuntimeLogWriter
+from filing_fetch.transport.ff_runtime_log import RuntimeLogWriter
 from tools.anti_trick_gate_spec.compliance_rollover import assert_rollover_durability
 from tools.anti_trick_gate_spec.fixtures import assert_no_new_console_windows
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
+SRC = ROOT / "src"
 
 
 def _writer_factory(log_path: Path, max_bytes: int):
@@ -27,7 +28,7 @@ def _worker_cmd_factory(worker_idx: int, log_dir: Path, events: int) -> list[str
         "import os, sys\n"
         "from pathlib import Path\n"
         "sys.path.insert(0, sys.argv[1])\n"
-        "from ff_runtime_log import RuntimeLogWriter\n"
+        "from filing_fetch.transport.ff_runtime_log import RuntimeLogWriter\n"
         "writer = RuntimeLogWriter(Path(sys.argv[2]), max_bytes=2048, backup_count=30)\n"
         "pid = os.getpid()\n"
         "for seq in range(int(sys.argv[3])):\n"
@@ -41,7 +42,7 @@ def _worker_cmd_factory(worker_idx: int, log_dir: Path, events: int) -> list[str
         "-B",
         "-c",
         code,
-        str(SCRIPTS),
+        str(SRC),
         str(log_path),
         str(events),
         str(worker_idx),

@@ -15,7 +15,7 @@ copy results; ``runtime_byte_complete`` says only whether owned bytes match the
 current canonical package. Fresh-process execution is always NOT_EVALUATED here.
 Outside-scope read errors stay diagnostic and never become a new copy gate.
 Pass ``--check-orphans`` (or call ``detect_orphan_files``) to explicitly report
-retired files in owned ``scripts/`` and ``references/`` subtrees that are no
+retired files in owned ``src/``, ``scripts/`` and ``references/`` subtrees that are no
 longer in the canonical manifest, without reading their bytes or touching user
 configuration or credentials.
 """
@@ -39,7 +39,7 @@ import uuid
 SKILL = "filing-fetch"
 CANONICAL = Path(__file__).resolve().parents[1]
 ROOT_FILES = ("SKILL.md", "CHANGELOG.md")
-ROOT_DIRS = ("references", "scripts")
+ROOT_DIRS = ("references", "scripts", "src")
 CONFIG_FILES = ("config/company_wiki.json",)
 IGNORED_DIRS = {
     "__pycache__",
@@ -182,7 +182,7 @@ def _lstat_link_or_reparse(path: Path) -> tuple[bool, os.stat_result | None]:
 def _scan_owned_subtree_orphans(
     root: Path, expected_manifest: set[str]
 ) -> tuple[list[str], list[dict[str, str]]]:
-    """Detect files in owned scripts/ & references/ subtrees absent from current manifest.
+    """Detect files in owned src/, scripts/ & references/ subtrees absent from current manifest.
 
     Pure read-only path scan: never reads file bytes, never enters config/ or
     credential files, never follows symlinks/reparse points, never deletes files.
@@ -273,7 +273,7 @@ def _scan_owned_subtree_orphans(
 
 
 def detect_orphan_files(destination: Path, *, canonical: Path | None = None) -> list[str]:
-    """Report files under owned scripts/ & references/ absent from canonical manifest."""
+    """Report files under owned src/, scripts/ & references/ absent from canonical manifest."""
     source_root = CANONICAL if canonical is None else canonical
     expected = {path.relative_to(source_root).as_posix() for path in installable(source_root)}
     root = (destination / SKILL).resolve()
@@ -605,7 +605,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--check-orphans",
         action="store_true",
-        help="detect retired files under owned scripts/ & references/ not in canonical manifest (read-only)",
+        help="detect retired files under owned src/, scripts/ & references/ not in canonical manifest (read-only)",
     )
     parser.add_argument("--json", action="store_true", help="exactly one structured stdout value")
     args = parser.parse_args(argv)

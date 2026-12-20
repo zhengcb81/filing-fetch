@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import ff_process_transport as transport  # noqa: E402
+import filing_fetch.transport.ff_process_transport as transport  # noqa: E402
 import filing_fetch.adapters.transport as ff_transport  # noqa: E402
 
 DIAGNOSTIC_CAP = 64 * 1024
@@ -146,7 +146,7 @@ def test_stderr_flood_does_not_mask_a_nonzero_child_failure():
 
 
 def test_incomplete_stdout_still_fails_as_invalid_json_under_a_stderr_flood():
-    import fetch_filing
+    import filing_fetch.jobs.fetch_filing as fetch_filing
 
     command = _command(_flood_after_stdout(b'{"status":"source_candidate"'))
     with pytest.raises(fetch_filing.FilingFetchError, match="not JSON"):
@@ -293,7 +293,7 @@ def test_partial_utf8_trim_handles_both_cut_ends():
 
 def test_truncated_et_usage_stays_unknown_not_zero():
     """ET usage/cost stays honest: complete receipt unchanged, lost receipt null."""
-    from transcript_tool_transport import _provider_usage
+    from filing_fetch.transcripts.transcript_tool_transport import _provider_usage
 
     receipt = {
         "schema_version": "earnings-retrieval-usage/1",

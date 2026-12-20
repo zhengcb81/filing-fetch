@@ -117,7 +117,7 @@ def _ledger(root, runs, jobs=(), *, current=None, last=None, corrupt=()):
 
 def _offered(run, root, tmp_path, monkeypatch, check_id):
     """One row the native publisher already offered for this slot, read from an isolated outbox."""
-    from ff_refresh_feedback import _refresh_item, _refresh_summary
+    from filing_fetch.refresh.ff_refresh_feedback import _refresh_item, _refresh_summary
 
     out = tmp_path / "outbox"
     monkeypatch.setenv("RESEARCH_FEEDBACK_DIR", str(out))
@@ -389,8 +389,8 @@ def test_unfinished_dispatch_or_stale_zero_cannot_settle_a_slot(tmp_path, monkey
 
 
 def test_ff_job_reference_keeps_its_established_lookup_beside_slot_records(tmp_path, monkeypatch):
-    from ff_job_runner import run_job
-    from ff_job_store import JobStore
+    from filing_fetch.jobs.ff_job_runner import run_job
+    from filing_fetch.jobs.ff_job_store import JobStore
 
     jobs = tmp_path / "state"
     store = JobStore(jobs)
@@ -400,7 +400,7 @@ def test_ff_job_reference_keeps_its_established_lookup_beside_slot_records(tmp_p
     envelope = {"status": "source_candidate", "source_ref": _CANDIDATE_HANDLE["source_ref"],
                 "acquisition_observation": _observation(provider_started=True, usage_complete=True,
                                                         cost_usd="0.35")}
-    with patch("ff_job_engines.run_filing", return_value=(envelope, {"calls": 2, "downloads": 1})):
+    with patch("filing_fetch.jobs.ff_job_engines.run_filing", return_value=(envelope, {"calls": 2, "downloads": 1})):
         landed, executed = run_job(store, job["owner_job_id"], config_path=None, timeout_seconds=120)
     assert executed and landed["status"] == "succeeded"
     observation = json.loads(sidecar.read_text(encoding="utf-8").splitlines()[-1])

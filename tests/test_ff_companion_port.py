@@ -7,7 +7,7 @@ from textwrap import dedent
 
 
 def test_complete_filing_with_only_the_companion_protocol(tmp_path):
-    scripts = Path(__file__).resolve().parents[1] / "scripts"
+    src = Path(__file__).resolve().parents[1] / "src"
     program = dedent("""
         import sys
         class DenyOwners:
@@ -17,8 +17,10 @@ def test_complete_filing_with_only_the_companion_protocol(tmp_path):
 
         denied = (
             "filing_fetch.adapters", "filing_fetch.composition", "filing_fetch.cli",
-            "ff_company_wiki_connection", "ff_configuration", "ff_job_store",
-            "transcript_tool_transport", "sqlite3", "requests", "urllib.request", "httpx",
+            "filing_fetch.transport.ff_company_wiki_connection",
+            "filing_fetch.transport.ff_configuration", "filing_fetch.jobs.ff_job_store",
+            "filing_fetch.transcripts.transcript_tool_transport", "sqlite3", "requests",
+            "urllib.request", "httpx",
         )
         sys.path.insert(0, sys.argv[1])
         sys.meta_path.insert(0, DenyOwners())
@@ -74,7 +76,7 @@ def test_complete_filing_with_only_the_companion_protocol(tmp_path):
         assert not set(denied).intersection(sys.modules)
     """)
     completed = subprocess.run(
-        [sys.executable, "-I", "-B", "-c", program, str(scripts)],
+        [sys.executable, "-I", "-B", "-c", program, str(src)],
         cwd=tmp_path, capture_output=True, check=False, timeout=30,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )

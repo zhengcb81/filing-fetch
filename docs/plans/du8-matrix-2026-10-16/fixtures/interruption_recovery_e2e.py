@@ -20,8 +20,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[4]
 TOOLS = ROOT / "tools/offline_contract_matrix"
-sys.path[:0] = [str(TOOLS), str(ROOT / "scripts")]
-import ff_process_transport as transport  # noqa: E402
+sys.path[:0] = [str(TOOLS), str(ROOT / "src")]
+import filing_fetch.transport.ff_process_transport as transport  # noqa: E402
 from case_specs import case_specs  # noqa: E402
 
 

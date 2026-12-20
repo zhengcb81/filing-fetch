@@ -1,7 +1,7 @@
 """FF-S3: the filing-fetch install surface is explicit, minimal and clean.
 
-The manifest must contain only what the skill needs to run - scripts, the
-skill docs and the one public config template - and must never sweep in a
+The manifest must contain only what the skill needs to run - the ``src`` package,
+scripts, the skill docs and the one public config template - and must never sweep in a
 credential, a local ``.env``, the test suite, a cache or a run log.  Writing
 to the shared ``.agents`` / ``.claude`` / ``.codex`` roots is an explicit
 action; neither a bare invocation nor the pre-push gate may do it.
@@ -22,7 +22,7 @@ import pre_push_gate  # noqa: E402
 import sync_installs_b3  # noqa: E402
 
 PUBLIC_CONFIG = {"config/company_wiki.json"}
-RUNTIME_PREFIXES = ("scripts/", "references/")
+RUNTIME_PREFIXES = ("src/", "scripts/", "references/")
 RUNTIME_FILES = {"SKILL.md", "CHANGELOG.md"}
 
 

@@ -45,13 +45,14 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_FILING_CONFIG = SKILL_ROOT / "config" / "company_wiki.json"
 
 SCRIPTS = SKILL_ROOT / "scripts"
-if importlib.util.find_spec("ff_configuration") is None and SCRIPTS.is_dir():
-    site.addsitedir(str(SCRIPTS))
-from ff_configuration import expand_config_path, read_json_object  # noqa: E402
-from fetch_filing import load_company_wiki_root  # noqa: E402
-from ff_company_wiki_connection import WikiConnection, WikiEndpoint  # noqa: E402
-from ff_redaction import redact_text  # noqa: E402
-from filing_contracts import FilingFetchError  # noqa: E402
+SRC = SKILL_ROOT / "src"
+if importlib.util.find_spec("filing_fetch") is None and SRC.is_dir():
+    site.addsitedir(str(SRC))
+from filing_fetch.transport.ff_configuration import expand_config_path, read_json_object  # noqa: E402
+from filing_fetch.jobs.fetch_filing import load_company_wiki_root  # noqa: E402
+from filing_fetch.transport.ff_company_wiki_connection import WikiConnection, WikiEndpoint  # noqa: E402
+from filing_fetch.transport.ff_redaction import redact_text  # noqa: E402
+from filing_fetch.transport.filing_contracts import FilingFetchError  # noqa: E402
 
 _LOGGER = logging.getLogger("filing_fetch.tools.config_doctor")
 

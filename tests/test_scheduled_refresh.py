@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from ff_refresh_policy import due_slot, validate_settings
+from filing_fetch.refresh.ff_refresh_policy import due_slot, validate_settings
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "ff_scheduled_refresh.py"
@@ -103,8 +103,8 @@ def test_enabled_schedule_needs_explicit_company_scope(roster):
 
 
 def test_status_projects_live_pending_from_legacy_in_progress_state_without_mutating_disk(tmp_path):
-    from ff_persistence import atomic_write_json
-    from ff_refresh_store import RefreshStore, summarize_run
+    from filing_fetch.transport.ff_persistence import atomic_write_json
+    from filing_fetch.refresh.ff_refresh_store import RefreshStore, summarize_run
 
     jobs = tmp_path / "ff-jobs"
     store = RefreshStore(jobs)
@@ -142,9 +142,9 @@ def test_status_projects_live_pending_from_legacy_in_progress_state_without_muta
 
 
 def test_status_populates_next_check_at_only_when_windows_task_is_registered(tmp_path, monkeypatch):
-    import ff_scheduled_refresh as control
-    import ff_scheduled_windows as win_sched
-    from ff_refresh_store import RefreshStore
+    import filing_fetch.refresh.ff_scheduled_refresh as control
+    import filing_fetch.refresh.ff_scheduled_windows as win_sched
+    from filing_fetch.refresh.ff_refresh_store import RefreshStore
 
     jobs = tmp_path / "ff-jobs"
     store = RefreshStore(jobs)

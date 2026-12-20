@@ -9,9 +9,9 @@ from unittest.mock import patch
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import fetch_filing
-import ff_process_transport as transport
-import ff_provider_cause as cause
+import filing_fetch.jobs.fetch_filing as fetch_filing
+import filing_fetch.transport.ff_process_transport as transport
+import filing_fetch.transport.ff_provider_cause as cause
 import filing_fetch.adapters.transport as ff_transport  # noqa: E402
 import filing_fetch.domain.operations as ff_operations  # noqa: E402
 
@@ -188,7 +188,7 @@ def operation_gap(diag=None):
 
 
 def test_returned_failure_gap_keeps_status_and_safe_cause_in_public_v2_envelope():
-    from ff_v2_envelope import success_envelope
+    from filing_fetch.transport.ff_v2_envelope import success_envelope
     payload = operation_gap(diagnostic(usage_complete=False))
     result = ff_operations.interpret_pathless_operation(payload, operation="ensure", request={}, company_identity={})
     assert result["status"] == "gap"
@@ -207,7 +207,7 @@ def test_returned_failure_gap_keeps_status_and_safe_cause_in_public_v2_envelope(
 @pytest.mark.parametrize("diag", [None, diagnostic(schema_version="invalid"),
                                   {**diagnostic(), "physical_path": "secret"}])
 def test_normal_or_malformed_diagnostic_gap_stays_a_normal_gap(diag):
-    from ff_v2_envelope import success_envelope
+    from filing_fetch.transport.ff_v2_envelope import success_envelope
     result = ff_operations.interpret_pathless_operation(operation_gap(diag), operation="ensure", request={}, company_identity={})
     envelope = success_envelope({}, result, {}, {"calls": 2, "downloads": 0})
     assert envelope["status"] == "gap"
@@ -235,7 +235,7 @@ def test_returned_unavailable_attaches_safe_diagnostic_without_retry_upgrade():
 
 
 def test_public_gap_serializer_ignores_an_unvalidated_cause():
-    from ff_v2_envelope import success_envelope
+    from filing_fetch.transport.ff_v2_envelope import success_envelope
     result = ff_operations.interpret_pathless_operation(operation_gap(), operation="ensure", request={}, company_identity={})
     result["upstream_cause"] = {"code": "secret"}
     envelope = success_envelope({}, result, {}, {"calls": 2, "downloads": 0})

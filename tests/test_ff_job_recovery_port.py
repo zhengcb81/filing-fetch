@@ -7,13 +7,16 @@ from textwrap import dedent
 
 
 def test_cold_recovery_policy_only_needs_the_read_port(tmp_path):
-    source = Path(__file__).resolve().parents[1] / "scripts"
+    source = Path(__file__).resolve().parents[1] / "src"
     program = dedent("""
         import sys
 
         blocked = {
-            "ff_job_runner", "ff_job_engines", "ff_job_store", "ff_process_transport",
-            "ff_configuration", "ff_financial_statements", "ff_transcript_entrypoint", "sqlite3",
+            "filing_fetch.jobs.ff_job_runner", "filing_fetch.jobs.ff_job_engines",
+            "filing_fetch.jobs.ff_job_store", "filing_fetch.transport.ff_process_transport",
+            "filing_fetch.transport.ff_configuration",
+            "filing_fetch.statements.ff_financial_statements",
+            "filing_fetch.transcripts.ff_transcript_entrypoint", "sqlite3",
             "filing_fetch.composition", "filing_fetch.adapters",
         }
 
@@ -25,7 +28,7 @@ def test_cold_recovery_policy_only_needs_the_read_port(tmp_path):
         sys.path.insert(0, sys.argv[1])
         sys.meta_path.insert(0, RuntimeBlock())
 
-        from ff_job_recovery import query_recovery
+        from filing_fetch.jobs.ff_job_recovery import query_recovery
 
         class ExistingSources:
             def __init__(self):

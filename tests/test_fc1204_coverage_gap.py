@@ -17,8 +17,8 @@ FILING_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FILING_ROOT / "scripts"))
 
 from filing_fetch.adapters.catalog_wire import legacy_download_options, source_arguments  # noqa: E402
-from fetch_filing import resolve_filing  # noqa: E402
-from filing_contracts import (  # noqa: E402
+from filing_fetch.jobs.fetch_filing import resolve_filing  # noqa: E402
+from filing_fetch.transport.filing_contracts import (  # noqa: E402
     FilingFetchError,
     validate_handle,
     validate_request,

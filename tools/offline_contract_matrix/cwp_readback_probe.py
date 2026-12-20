@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from runtime import Deadline, _short_path, redact_text, run_process, process_transport
-from ff_company_wiki_connection import command_for
+from filing_fetch.transport.ff_company_wiki_connection import command_for
 from matrix_outcome import source_ref
 
 

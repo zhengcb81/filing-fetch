@@ -226,7 +226,7 @@ def test_d2_non_text_environment_values_are_rejected_in_a_real_child(
     with LoopbackAcquisition(tmp_path / "wiki") as provider:
         wiki = provider.wiki
         environment = cli_environment(wiki)
-        environment["PYTHONPATH"] = str(SCRIPTS)
+        environment["PYTHONPATH"] = str(SCRIPTS.parent / "src")
         process = run_quiet(
             [
                 sys.executable,

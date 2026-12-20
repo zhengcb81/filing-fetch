@@ -23,6 +23,7 @@ from tools.anti_trick_gate_spec.static_scan import scan_v2
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = (
+    "src",
     "scripts",
     "tools/ci_tests.py",
     "tools/cli_bootstrap.py",
@@ -36,14 +37,14 @@ SOURCES = (
     "tools/verify_plan_claims.py",
 )
 MACHINE_ENTRYPOINTS = (
-    "scripts/fetch_filing.py",
-    "scripts/fetch_statements.py",
-    "scripts/ff_job.py",
-    "scripts/ff_job_feedback.py",
-    "scripts/ff_scheduled_refresh.py",
-    "scripts/ff_scheduled_windows.py",
-    "scripts/ff_t3_receipt.py",
-    "scripts/filing_fetch/cli/short_filing.py",
+    "src/filing_fetch/jobs/fetch_filing.py",
+    "src/filing_fetch/statements/fetch_statements.py",
+    "src/filing_fetch/jobs/ff_job.py",
+    "src/filing_fetch/jobs/ff_job_feedback.py",
+    "src/filing_fetch/refresh/ff_scheduled_refresh.py",
+    "src/filing_fetch/refresh/ff_scheduled_windows.py",
+    "src/filing_fetch/transcripts/ff_t3_receipt.py",
+    "src/filing_fetch/cli/short_filing.py",
 )
 LOG_SINKS = (
     "warn_diagnostic_unavailable",
@@ -53,8 +54,8 @@ LOG_SINKS = (
 )
 BOOTSTRAP_FNS = ("cli_exit", "cli_bootstrap")
 STORAGE_OWNERS = (
-    "scripts/ff_refresh_store.py",
-    "scripts/ff_job_store.py",
+    "src/filing_fetch/refresh/ff_refresh_store.py",
+    "src/filing_fetch/jobs/ff_job_store.py",
 )
 
 
@@ -75,7 +76,8 @@ def test_anti_trick_baseline_covers_real_filing_fetch_sources() -> None:
         enforce_entrypoints=True,
     )
     expected = (
-        {path.relative_to(ROOT).as_posix() for path in (ROOT / "scripts").rglob("*.py")}
+        {path.relative_to(ROOT).as_posix() for path in (ROOT / "src").rglob("*.py")}
+        | {path.relative_to(ROOT).as_posix() for path in (ROOT / "scripts").rglob("*.py")}
         | {
             path.relative_to(ROOT).as_posix()
             for path in (ROOT / "tools/offline_contract_matrix").rglob("*.py")

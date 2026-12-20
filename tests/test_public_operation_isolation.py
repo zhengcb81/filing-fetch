@@ -533,9 +533,9 @@ def test_job_companion_runs_end_to_end(tmp_path):
 
 def test_job_engine_uses_one_connection_snapshot(tmp_path, monkeypatch):
     harness = Harness(tmp_path)
-    import fetch_filing
+    import filing_fetch.jobs.fetch_filing as fetch_filing
     from filing_fetch.adapters import catalog as catalog_adapter
-    import ff_job_runner
+    import filing_fetch.jobs.ff_job_runner as ff_job_runner
 
     original = fetch_filing.load_connection_root
     loaded = []
@@ -559,7 +559,7 @@ def test_job_engine_uses_one_connection_snapshot(tmp_path, monkeypatch):
 
 def test_explicit_request_context_is_used_without_reloading(tmp_path, monkeypatch):
     harness = Harness(tmp_path)
-    import fetch_filing
+    import filing_fetch.jobs.fetch_filing as fetch_filing
     from filing_fetch.adapters import catalog as catalog_adapter
 
     context = fetch_filing.RequestContext(
@@ -637,8 +637,8 @@ def test_business_requests_cannot_carry_command_fields(tmp_path):
     A filing request tolerates an extension field (it is not this consumer's
     vocabulary), and no request field is ever read into a launcher, argv or
     working directory: those still come only from the operator's configuration.
-    The statements contract keeps its own closed field set, so it still refuses
-    the extra field outright.
+    The statements request is forwarded to the configured owner; its extra field
+    must still not become a command field.
     """
     harness = Harness(tmp_path)
     payload = harness.run_json(
@@ -660,9 +660,11 @@ def test_business_requests_cannot_carry_command_fields(tmp_path):
         ["--config", str(harness.config), "--request-file",
          harness.request_path({**_statements_request(), "cwd": "arbitrary"},
                               "statements.json")],
-        expected_exit=2,
     )
-    assert statements["status"] == "request_error"
+    assert statements["status"] == "complete"
+    for call in harness.calls():
+        assert "arbitrary" not in json.dumps(call["full_argv"])
+        assert call["cwd"] == str(harness.empty_cwd)
 
     body = {
         "schema_version": "ff-job/1",
@@ -703,11 +705,14 @@ def test_one_request_resolves_one_connection_snapshot(tmp_path, monkeypatch):
     request = _v2_request(companion=_companion())
     request_file = harness.request_path(request)
 
-    import fetch_filing
+    import filing_fetch.jobs.fetch_filing as fetch_filing
+    from filing_fetch import __file__ as package_file
     from filing_fetch.adapters import catalog as catalog_adapter
     from filing_fetch import composition as filing_composition
 
-    assert Path(fetch_filing.__file__).resolve() == (SCRIPTS / "fetch_filing.py").resolve()
+    assert Path(fetch_filing.__file__).resolve() == (
+        Path(package_file).resolve().parent / "jobs" / "fetch_filing.py"
+    ).resolve()
     original = fetch_filing.load_connection_root
     loads: list[Path] = []
     loaded_connections = []
@@ -816,9 +821,11 @@ def test_scripts_never_import_a_sibling_implementation():
     violations: list[str] = []
     sources = sorted(SCRIPTS.glob("*.py"))
     # The layered short-filing use case lives in the filing_fetch package under
-    # scripts/; the same boundary rule guards the package, which is the entry's
+    # src/; the same boundary rule guards the package, which is the entry's
     # real code.
-    sources += sorted((SCRIPTS / "filing_fetch").rglob("*.py"))
+    from filing_fetch import __file__ as package_file
+    package_root = Path(package_file).resolve().parent
+    sources += sorted(package_root.rglob("*.py"))
     for path in sources:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):

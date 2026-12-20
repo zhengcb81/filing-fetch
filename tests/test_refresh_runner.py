@@ -5,11 +5,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from ff_refresh_owners import Deployment, OwnerUnavailable
-from ff_refresh_runner import run_tick
-from ff_refresh_store import RefreshStore
+from filing_fetch.refresh.ff_refresh_owners import Deployment, OwnerUnavailable
+from filing_fetch.refresh.ff_refresh_runner import run_tick
+from filing_fetch.refresh.ff_refresh_store import RefreshStore
 from test_scheduled_refresh import configure_body
-from ff_refresh_policy import due_slot, validate_settings, work_scope
+from filing_fetch.refresh.ff_refresh_policy import due_slot, validate_settings, work_scope
 
 
 TIME = datetime(2026, 11, 23, 9, tzinfo=timezone.utc)
@@ -496,8 +496,10 @@ from pathlib import Path
 import sys
 
 blocked = {
-    "ff_refresh_owners", "ff_job_feedback", "ff_job_store", "ff_job_runner",
-    "ff_job_engines", "ff_transcript_entrypoint", "ff_company_wiki_connection",
+    "filing_fetch.refresh.ff_refresh_owners", "filing_fetch.jobs.ff_job_feedback",
+    "filing_fetch.jobs.ff_job_store", "filing_fetch.jobs.ff_job_runner",
+    "filing_fetch.jobs.ff_job_engines", "filing_fetch.transcripts.ff_transcript_entrypoint",
+    "filing_fetch.transport.ff_company_wiki_connection",
 }
 class Isolate(MetaPathFinder):
     def find_spec(self, name, *args):
@@ -506,16 +508,16 @@ class Isolate(MetaPathFinder):
         return None
 sys.meta_path.insert(0, Isolate())
 try:
-    import ff_job_runner
+    import filing_fetch.jobs.ff_job_runner as ff_job_runner
 except AssertionError as exc:
-    assert str(exc) == "RUNTIME_IMPORTED:ff_job_runner"
+    assert str(exc) == "RUNTIME_IMPORTED:filing_fetch.jobs.ff_job_runner"
 else:
     raise AssertionError("Job runtime blocker is ineffective")
 
-from ff_refresh_runner import run_tick
-from ff_refresh_contracts import Deployment
-from ff_refresh_policy import default_settings, validate_settings
-from ff_refresh_store import RefreshStore
+from filing_fetch.refresh.ff_refresh_runner import run_tick
+from filing_fetch.refresh.ff_refresh_contracts import Deployment
+from filing_fetch.refresh.ff_refresh_policy import default_settings, validate_settings
+from filing_fetch.refresh.ff_refresh_store import RefreshStore
 
 class Roster:
     requests = 0
@@ -541,7 +543,7 @@ assert store.load()["last_run"] == saved and roster.requests == 1
 assert not blocked.intersection(sys.modules)
 """
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(root / "scripts")
+    env["PYTHONPATH"] = str(root / "src")
     done = subprocess.run(
         [sys.executable, "-B", "-c", script, str(tmp_path)],
         cwd=tmp_path, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
@@ -554,8 +556,8 @@ def test_native_slot_diagnostic_uses_static_version_without_reading_source_tree(
     from pathlib import Path
     import re
 
-    import ff_refresh_store
-    from ff_runtime_feedback import implementation_version
+    import filing_fetch.refresh.ff_refresh_store as ff_refresh_store
+    from filing_fetch.transport.ff_runtime_feedback import implementation_version
 
     source = Path(ff_refresh_store.__file__)
     monkeypatch.chdir(tmp_path)
@@ -584,8 +586,10 @@ from importlib.abc import MetaPathFinder
 import sys
 
 blocked = {
-    "ff_refresh_store", "ff_refresh_feedback", "ff_runtime_feedback",
-    "ff_process_transport", "ff_refresh_owners", "ff_job_runner", "ff_scheduled_refresh",
+    "filing_fetch.refresh.ff_refresh_store", "filing_fetch.refresh.ff_refresh_feedback",
+    "filing_fetch.transport.ff_runtime_feedback", "filing_fetch.transport.ff_process_transport",
+    "filing_fetch.refresh.ff_refresh_owners", "filing_fetch.jobs.ff_job_runner",
+    "filing_fetch.refresh.ff_scheduled_refresh",
 }
 assert not blocked.intersection(sys.modules)
 
@@ -596,8 +600,8 @@ class DenyOwners(MetaPathFinder):
         return None
 
 sys.meta_path.insert(0, DenyOwners())
-from ff_refresh_contracts import Deployment
-from ff_refresh_policy import default_settings
+from filing_fetch.refresh.ff_refresh_contracts import Deployment
+from filing_fetch.refresh.ff_refresh_policy import default_settings
 from filing_fetch.usecases.scheduled_refresh import run_tick
 
 settings = default_settings()
@@ -669,6 +673,7 @@ def test_scheduled_failure_survives_native_stop_at_first_feedback_offer(tmp_path
 
     root = Path(__file__).resolve().parents[1]
     scripts = root / "scripts"
+    src = root / "src"
     jobs = tmp_path / "jobs"
     feedback_dir = tmp_path / "feedback"
     calls = tmp_path / "owner-calls.txt"
@@ -683,10 +688,10 @@ import os
 from pathlib import Path
 import sys
 
-import ff_refresh_feedback
-from ff_refresh_contracts import Deployment, OwnerUnavailable
-from ff_refresh_runner import run_tick
-from ff_refresh_store import RefreshStore
+import filing_fetch.refresh.ff_refresh_feedback as ff_refresh_feedback
+from filing_fetch.refresh.ff_refresh_contracts import Deployment, OwnerUnavailable
+from filing_fetch.refresh.ff_refresh_runner import run_tick
+from filing_fetch.refresh.ff_refresh_store import RefreshStore
 
 class Roster:
     def roster(self, *args, **kwargs):
@@ -704,7 +709,7 @@ ff_refresh_feedback._refresh_item = stop
 run_tick(RefreshStore(Path(sys.argv[1])), Roster(), Deployment(),
          now=datetime(2026, 11, 23, 9, tzinfo=timezone.utc))
 """
-    env = {**os.environ, "PYTHONPATH": str(scripts)}
+    env = {**os.environ, "PYTHONPATH": str(src)}
     child = subprocess.run(
         [sys.executable, "-B", "-c", command, str(jobs), str(calls)],
         cwd=tmp_path, env=env, capture_output=True, text=True, timeout=20, check=False,
@@ -736,7 +741,7 @@ run_tick(RefreshStore(Path(sys.argv[1])), Roster(), Deployment(),
     detail = feedback_command("get-diagnostic", observed["details_ref"])
     assert [frame["type"] for frame in detail["causes"]] == ["OwnerUnavailable", "TimeoutError"]
     from hashlib import sha256
-    scheduler = scripts / "filing_fetch/usecases/scheduled_refresh.py"
+    scheduler = src / "filing_fetch/usecases/scheduled_refresh.py"
     assert any(frame["file"] == scheduler.name
                and frame.get("source_sha256") == sha256(scheduler.read_bytes()).hexdigest()
                for frame in detail["causes"][0]["frames"])
@@ -970,7 +975,7 @@ def test_out_of_window_published_candidates_are_skipped_without_poisoning_waterm
 
 
 def test_per_kind_watermark_advances_for_succeeded_kinds_when_another_kind_fails(tmp_path):
-    from ff_refresh_contracts import stable_key
+    from filing_fetch.refresh.ff_refresh_contracts import stable_key
 
     store = RefreshStore(tmp_path)
     store.configure(
@@ -1296,7 +1301,7 @@ def test_resumed_pre_d2_mid_pagination_partial_discovery_fails_closed_on_waterma
 def test_discovery_coverage_and_kind_coverage_contradictions_fail_closed(
     tmp_path, coverage, kind_coverage, expect_annual_watermark,
 ):
-    from ff_refresh_contracts import stable_key
+    from filing_fetch.refresh.ff_refresh_contracts import stable_key
 
     store = RefreshStore(tmp_path)
     store.configure(
@@ -1444,7 +1449,7 @@ def test_acquire_executes_normally_on_small_tick_and_respects_threshold_boundary
 
 def test_load_deployment_validates_lookback_days_by_kind_and_status_limits(tmp_path):
     import json
-    from ff_refresh_deployment import load_deployment
+    from filing_fetch.refresh.ff_refresh_deployment import load_deployment
 
     plain = tmp_path / "plain.json"
     plain.write_text(json.dumps({"schema_version": "ff-scheduled-refresh-deployment/1"}), encoding="utf-8")
@@ -1491,7 +1496,7 @@ def test_load_deployment_validates_lookback_days_by_kind_and_status_limits(tmp_p
 ])
 def test_load_deployment_rejects_invalid_lookback_days_by_kind(tmp_path, bad_value):
     import json
-    from ff_refresh_deployment import load_deployment
+    from filing_fetch.refresh.ff_refresh_deployment import load_deployment
 
     config = tmp_path / "bad.json"
     config.write_text(json.dumps({
@@ -1503,7 +1508,7 @@ def test_load_deployment_rejects_invalid_lookback_days_by_kind(tmp_path, bad_val
 
 
 def test_per_kind_lookback_splits_prospectus_backfill_then_collapses_once_watermarked(tmp_path):
-    from ff_refresh_contracts import stable_key
+    from filing_fetch.refresh.ff_refresh_contracts import stable_key
 
     store = RefreshStore(tmp_path)
     kinds = ["annual_report", "semi_annual_report", "quarterly_report", "prospectus"]
@@ -1626,7 +1631,7 @@ def test_adding_prospectus_to_watermarked_periodic_kinds_keeps_periodic_overlap_
 
 
 def test_per_kind_discovery_group_cursor_resumes_across_ticks_without_bucket_shift(tmp_path):
-    from ff_refresh_contracts import stable_key
+    from filing_fetch.refresh.ff_refresh_contracts import stable_key
 
     store = RefreshStore(tmp_path)
     settings = _settings(
@@ -1682,9 +1687,9 @@ def test_per_kind_discovery_group_cursor_resumes_across_ticks_without_bucket_shi
 
 
 def test_prospectus_candidate_flows_end_to_end_through_request_wire_operation_and_reading(tmp_path):
-    from ff_errors import FilingFetchError
-    from ff_job_contracts import FF_JOB_SCHEMA_VERSION, build_result_view, validate_submit_body
-    import ff_v2_envelope
+    from filing_fetch.transport.ff_errors import FilingFetchError
+    from filing_fetch.jobs.ff_job_contracts import FF_JOB_SCHEMA_VERSION, build_result_view, validate_submit_body
+    import filing_fetch.transport.ff_v2_envelope as ff_v2_envelope
     from filing_fetch.adapters.catalog_wire import source_arguments
     from filing_fetch.domain.filing_request import validate_request
     from filing_fetch.domain.operations import interpret_pathless_operation
@@ -1873,7 +1878,7 @@ def test_prospectus_candidate_flows_end_to_end_through_request_wire_operation_an
 
 
 def test_discover_owner_unavailable_advances_to_next_group_without_skipping_member(tmp_path):
-    from ff_refresh_contracts import stable_key
+    from filing_fetch.refresh.ff_refresh_contracts import stable_key
 
     store = RefreshStore(tmp_path)
     periodic = ["annual_report", "semi_annual_report", "quarterly_report"]
@@ -1917,7 +1922,7 @@ def test_discover_owner_unavailable_advances_to_next_group_without_skipping_memb
 
 
 def test_discover_tick_deadline_yields_without_skipping_group_or_member(tmp_path, monkeypatch):
-    from ff_refresh_contracts import stable_key
+    from filing_fetch.refresh.ff_refresh_contracts import stable_key
 
     store = RefreshStore(tmp_path)
     periodic = ["annual_report", "semi_annual_report", "quarterly_report"]
@@ -1983,7 +1988,7 @@ def test_discover_tick_deadline_yields_without_skipping_group_or_member(tmp_path
 
 def test_load_deployment_rejects_excessive_lookback_and_overlap_days(tmp_path):
     import json
-    from ff_refresh_deployment import MAX_LOOKBACK_DAYS, load_deployment
+    from filing_fetch.refresh.ff_refresh_deployment import MAX_LOOKBACK_DAYS, load_deployment
 
     valid = tmp_path / "max.json"
     valid.write_text(json.dumps({
@@ -2055,7 +2060,7 @@ def test_programmatic_huge_lookback_clamps_to_date_min_without_overflow(tmp_path
 
 
 def test_legacy_mid_cursor_resumption_ignores_lookback_days_by_kind_and_resets_group_index(tmp_path):
-    from ff_refresh_contracts import stable_key
+    from filing_fetch.refresh.ff_refresh_contracts import stable_key
 
     store = RefreshStore(tmp_path)
     kinds = ["annual_report", "prospectus"]
@@ -2181,7 +2186,7 @@ def test_discover_consuming_tick_yields_at_acquire_tail_then_next_tick_acquires_
 
 
 def test_discover_yields_cleanly_at_tick_tail_between_members(tmp_path, monkeypatch):
-    from ff_refresh_contracts import stable_key
+    from filing_fetch.refresh.ff_refresh_contracts import stable_key
 
     store = RefreshStore(tmp_path)
     store.configure(
@@ -2246,7 +2251,7 @@ def test_discover_yields_cleanly_at_tick_tail_between_members(tmp_path, monkeypa
 
 
 def test_discover_yields_cleanly_at_tick_tail_between_groups(tmp_path, monkeypatch):
-    from ff_refresh_contracts import stable_key
+    from filing_fetch.refresh.ff_refresh_contracts import stable_key
 
     store = RefreshStore(tmp_path)
     periodic = ["annual_report", "semi_annual_report", "quarterly_report"]
@@ -2790,7 +2795,7 @@ def test_reading_small_tick_runs_at_exact_threshold_and_yields_below(
 
 def test_load_deployment_accepts_summary_reading_limits_and_batches_two_sources(tmp_path):
     import json
-    from ff_refresh_deployment import load_deployment
+    from filing_fetch.refresh.ff_refresh_deployment import load_deployment
 
     deployment_path = tmp_path / "scheduled_refresh.json"
     deployment_path.write_text(

@@ -14,7 +14,7 @@ from e2e_support.cwp_runtime import cwp_checkout, run_quiet
 ROOT = Path(__file__).resolve().parents[1]
 GUARD = ROOT / "tools" / "host_assumption_guard.py"
 BASELINE = ROOT / "tests" / "contract" / "host_assumption_baseline.json"
-ROOTS = ("tests", "tools", "scripts", "e2e")
+ROOTS = ("src", "tests", "tools", "scripts", "e2e")
 
 
 def test_fc1307a_the_repository_has_no_new_host_assumptions():

@@ -7,10 +7,12 @@
     "tools/ci_tests.py"
   ],
   "source_roots": [
+    "src",
     "scripts",
     "tools"
   ],
   "mypy_targets": [
+    "src",
     "scripts",
     "tools"
   ],

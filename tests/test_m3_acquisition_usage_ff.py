@@ -16,10 +16,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import fetch_filing as fetch  # noqa: E402
+import filing_fetch.jobs.fetch_filing as fetch  # noqa: E402
 from filing_fetch.adapters.transport import run_catalog_request  # noqa: E402
-import ff_provider_cause as cause  # noqa: E402
-import ff_v2_envelope as envelope  # noqa: E402
+import filing_fetch.transport.ff_provider_cause as cause  # noqa: E402
+import filing_fetch.transport.ff_v2_envelope as envelope  # noqa: E402
 import filing_fetch.domain.operations as ff_operations  # noqa: E402
 
 

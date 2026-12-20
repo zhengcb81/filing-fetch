@@ -41,8 +41,8 @@ from test_du11_transcript_reuse_support import (
     frozen_archive,
 )
 
-from transcript_companion import resolve_companion_transcript
-from transcript_tool_transport import EarningsTranscriptsTransport
+from filing_fetch.transcripts.transcript_companion import resolve_companion_transcript
+from filing_fetch.transcripts.transcript_tool_transport import EarningsTranscriptsTransport
 
 pytestmark = pytest.mark.e2e_offline
 

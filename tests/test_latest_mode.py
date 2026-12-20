@@ -41,7 +41,7 @@ def _request(mode: str | None, fiscal_year: object = 2025) -> dict:
 @pytest.fixture()
 def contracts():
     sys.path.insert(0, str(FILING_ROOT / "scripts"))
-    import filing_contracts
+    import filing_fetch.transport.filing_contracts as filing_contracts
 
     return filing_contracts
 

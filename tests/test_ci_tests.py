@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 import yaml
-import fetch_filing
+import filing_fetch.jobs.fetch_filing as fetch_filing
 from filing_fetch.adapters import catalog as catalog_adapter
 
 

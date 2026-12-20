@@ -6,10 +6,10 @@ import json
 
 import pytest
 
-from ff_errors import FilingFetchError
-from ff_job_runner import run_job
-from ff_job_store import JobStore
-from ff_short_feedback import USAGE_CHECK, observation_rows
+from filing_fetch.transport.ff_errors import FilingFetchError
+from filing_fetch.jobs.ff_job_runner import run_job
+from filing_fetch.jobs.ff_job_store import JobStore
+from filing_fetch.transport.ff_short_feedback import USAGE_CHECK, observation_rows
 from test_ff_job_facade import _FETCH_REQUEST, _observation, _submit
 from test_ff_runtime_lifecycle import Case, _feedback_request
 

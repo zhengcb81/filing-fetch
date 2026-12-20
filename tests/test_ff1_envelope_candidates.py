@@ -12,11 +12,11 @@ import json
 
 import pytest
 
-import fetch_filing as ff
+import filing_fetch.jobs.fetch_filing as ff
 from filing_fetch.cli import short_filing
-from filing_contracts import FilingFetchError
-from ff_job_contracts import FFJobError, build_job_view, error_view_from_exception
-from ff_v2_envelope import error_envelope
+from filing_fetch.transport.filing_contracts import FilingFetchError
+from filing_fetch.jobs.ff_job_contracts import FFJobError, build_job_view, error_view_from_exception
+from filing_fetch.transport.ff_v2_envelope import error_envelope
 from test_source_ref_v2_db_query import _operation_v2
 import filing_fetch.domain.operations as ff_operations  # noqa: E402
 
@@ -598,8 +598,8 @@ class TestC3JobErrorView:
     def test_runner_lands_failed_job_with_candidates_in_error(self, tmp_path):
         from unittest.mock import patch
 
-        from ff_job_runner import run_job
-        from ff_job_store import JobStore
+        from filing_fetch.jobs.ff_job_runner import run_job
+        from filing_fetch.jobs.ff_job_store import JobStore
 
         store = JobStore(tmp_path / "jobs")
         record, _created = store.create_job(

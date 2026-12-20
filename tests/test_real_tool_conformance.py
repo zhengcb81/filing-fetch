@@ -22,7 +22,7 @@ import pytest
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 
-from fetch_filing import load_company_wiki_root  # noqa: E402
+from filing_fetch.jobs.fetch_filing import load_company_wiki_root  # noqa: E402
 
 
 def _wiki_available() -> bool:

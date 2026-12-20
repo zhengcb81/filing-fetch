@@ -20,7 +20,7 @@ from unittest import mock
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-import fetch_filing  # noqa: E402
+import filing_fetch.jobs.fetch_filing as fetch_filing  # noqa: E402
 from filing_fetch.adapters import transport as ff_transport  # noqa: E402
 from filing_fetch.adapters.catalog import WikiCatalogAdapter  # noqa: E402
 

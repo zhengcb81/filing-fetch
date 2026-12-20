@@ -18,16 +18,16 @@ TOOLS = REPO / "tools"
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
 
-import fetch_statements as fetch_statements_cli  # noqa: E402
-import ff_direct_run  # noqa: E402
-import ff_financial_statements  # noqa: E402
-import ff_job  # noqa: E402
-import ff_job_runner  # noqa: E402
-import ff_process_transport  # noqa: E402
+import filing_fetch.statements.fetch_statements as fetch_statements_cli  # noqa: E402
+import filing_fetch.jobs.ff_direct_run as ff_direct_run  # noqa: E402
+import filing_fetch.statements.ff_financial_statements as ff_financial_statements  # noqa: E402
+import filing_fetch.jobs.ff_job as ff_job  # noqa: E402
+import filing_fetch.jobs.ff_job_runner as ff_job_runner  # noqa: E402
+import filing_fetch.transport.ff_process_transport as ff_process_transport  # noqa: E402
 import pre_push_gate  # noqa: E402
 import sync_installs_b3 as installer  # noqa: E402
-from ff_errors import FilingFetchError  # noqa: E402
-from ff_et_configuration import TranscriptToolSettings  # noqa: E402
+from filing_fetch.transport.ff_errors import FilingFetchError  # noqa: E402
+from filing_fetch.transcripts.ff_et_configuration import TranscriptToolSettings  # noqa: E402
 from filing_fetch import clock, composition  # noqa: E402
 from filing_fetch.adapters.catalog import load_company_wiki_root  # noqa: E402
 from filing_fetch.cli import short_filing  # noqa: E402
@@ -48,7 +48,7 @@ def _make_canonical(tmp_path: Path) -> Path:
         "CHANGELOG.md": b"# changes\n",
         "config/company_wiki.json": b'{"schema_version": "1.0", "company_wiki_root": "${USER_PROFILE}/wiki"}\n',
         "scripts/fetch_filing.py": b"print('fetch')\n",
-        "scripts/filing_fetch/domain/settings.py": b"DEFAULT = 900.0\n",
+        "src/filing_fetch/domain/settings.py": b"DEFAULT = 900.0\n",
         "references/identity.md": b"identity\n",
     }
     for rel, content in files.items():
@@ -209,7 +209,7 @@ def test_orphan_drift_detection_reports_retired_owned_files_and_preserves_user_s
     # Retired canonical files inside owned subtrees.
     retired_files = [
         "references/retired_spec.md",
-        "scripts/filing_fetch/domain/obsolete_module.py",
+        "src/filing_fetch/domain/obsolete_module.py",
         "scripts/retired_old_script.py",
     ]
     for rel in retired_files:
@@ -797,7 +797,7 @@ def test_ff_settings_wired_into_resolve_jobs_and_statements(
         "actions": [],
     }
     reconcile_store = DummyStore(unknown_record)
-    with patch("ff_job_recovery.query_recovery", side_effect=RuntimeError("stop-after-lock")):
+    with patch("filing_fetch.jobs.ff_job_recovery.query_recovery", side_effect=RuntimeError("stop-after-lock")):
         with pytest.raises(RuntimeError, match="stop-after-lock"):
             job_actions.reconcile(
                 cast(Any, reconcile_store),
@@ -894,14 +894,14 @@ def test_ff_settings_env_vars_honored_dynamically_end_to_end(
     assert ff_process_transport.configured_cap("FF_MAX_STDOUT_BYTES", 4096) == 4096
     import_env = dict(os.environ)
     import_env["FF_MAX_STDOUT_BYTES"] = "9" * 5000
-    import_env["PYTHONPATH"] = str(REPO / "scripts")
+    import_env["PYTHONPATH"] = str(REPO / "src")
     import_env["PYTHONDONTWRITEBYTECODE"] = "1"
     probe_import = subprocess.run(
         [
             sys.executable,
             "-B",
             "-c",
-            "import ff_process_transport; print(ff_process_transport.MAX_JSON_OUTPUT_BYTES)",
+            "import filing_fetch.transport.ff_process_transport as ff_process_transport; print(ff_process_transport.MAX_JSON_OUTPUT_BYTES)",
         ],
         env=import_env,
         capture_output=True,
@@ -1043,7 +1043,7 @@ def test_ff_settings_env_vars_honored_dynamically_end_to_end(
         "request": filing_req,
         "actions": [],
     }
-    with patch("ff_job_recovery.query_recovery", side_effect=RuntimeError("stop")):
+    with patch("filing_fetch.jobs.ff_job_recovery.query_recovery", side_effect=RuntimeError("stop")):
         with pytest.raises(RuntimeError, match="stop"):
             job_actions.reconcile(
                 cast(Any, EnvDummyStore(unk_rec)),
@@ -1192,7 +1192,7 @@ def test_ff_settings_env_vars_honored_dynamically_end_to_end(
     assert captured_tool == [custom_tool]
 
     # 6. P2-03: ff_direct_run fingerprints include ff_configuration.py for both surfaces.
-    cfg_src = (REPO / "scripts" / "ff_configuration.py").resolve()
+    cfg_src = (REPO / "src" / "filing_fetch" / "transport" / "ff_configuration.py").resolve()
     original_read = Path.read_bytes
     seen_fingerprinted: set[Path] = set()
 

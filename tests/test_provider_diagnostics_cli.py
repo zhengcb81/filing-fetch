@@ -24,8 +24,8 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 sys.path.insert(0, str(SKILL_ROOT / "tests"))
 
-import fetch_filing  # noqa: E402
-from fetch_filing import FilingFetchError  # noqa: E402
+import filing_fetch.jobs.fetch_filing as fetch_filing  # noqa: E402
+from filing_fetch.jobs.fetch_filing import FilingFetchError  # noqa: E402
 from filing_fetch.cli import short_filing  # noqa: E402
 from filing_fetch.usecases import complete  # noqa: E402
 

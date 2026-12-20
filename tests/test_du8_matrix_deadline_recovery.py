@@ -33,7 +33,7 @@ TOOLS = ROOT / "tools" / "offline_contract_matrix"
 sys.path[:0] = [str(TOOLS), str(ROOT / "scripts")]
 
 import runtime  # noqa: E402
-import ff_process_transport as transport  # noqa: E402
+import filing_fetch.transport.ff_process_transport as transport  # noqa: E402
 import cli_main  # noqa: E402
 from report import CaseResult  # noqa: E402
 

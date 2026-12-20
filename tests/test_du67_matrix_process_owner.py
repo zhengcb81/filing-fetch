@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools/offline_contract_matrix"), str(ROOT / "scripts")]
 import runtime  # noqa: E402
-import ff_process_transport as transport  # noqa: E402
+import filing_fetch.transport.ff_process_transport as transport  # noqa: E402
 
 
 def test_matrix_delegates_exact_bytes_and_remaining_absolute_deadline(tmp_path, monkeypatch):

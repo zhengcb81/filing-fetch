@@ -14,9 +14,9 @@ import pytest
 SKILL_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 
-import ff_financial_statements  # noqa: E402
-import ff_statement_usecase  # noqa: E402
-from filing_contracts import FilingFetchError  # noqa: E402
+import filing_fetch.statements.ff_financial_statements as ff_financial_statements  # noqa: E402
+import filing_fetch.statements.ff_statement_usecase as ff_statement_usecase  # noqa: E402
+from filing_fetch.transport.filing_contracts import FilingFetchError  # noqa: E402
 
 ENVELOPE = {
     "schema_version": "financial-statements-response/1",
@@ -220,7 +220,7 @@ class TestCliMain:
             )
             argv += ["--request-file", str(request_file)]
             stdin_text = None
-        from fetch_statements import main
+        from filing_fetch.statements.fetch_statements import main
 
         buffer = io.StringIO()
         with patch.object(
@@ -265,7 +265,7 @@ class TestReviewFixRegressions:
             "status": "request_error",
             "error": "unknown request fields: ['bogus']",
         }
-        from ff_process_transport import ChildFailed
+        from filing_fetch.transport.ff_process_transport import ChildFailed
 
         failure = ChildFailed(
             "child exited 2", returncode=2,
@@ -283,9 +283,9 @@ class TestReviewFixRegressions:
     def test_main_exit_two_for_pass_through_request_error(self, tmp_path):
         import io
 
-        from ff_process_transport import ChildFailed
+        from filing_fetch.transport.ff_process_transport import ChildFailed
 
-        from fetch_statements import main
+        from filing_fetch.statements.fetch_statements import main
 
         refusal = {
             "schema_version": "financial-statements-response/1",

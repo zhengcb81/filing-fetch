@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from ff_persistence import owner_io_path
+from filing_fetch.transport.ff_persistence import owner_io_path
 from test_ff_runtime_lifecycle import Case, _feedback_request
 from test_scheduled_refresh import configure_body
 from test_scheduled_refresh_public_e2e import _PUBLIC_OWNER

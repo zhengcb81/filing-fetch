@@ -8,11 +8,11 @@ import sys
 
 import pytest
 
-import fetch_filing
+import filing_fetch.jobs.fetch_filing as fetch_filing
 from filing_fetch.adapters import transport as ff_transport
 from filing_fetch.cli import short_filing
 from filing_fetch.usecases import complete as ff_complete
-from filing_contracts import FilingFetchError, validate_request
+from filing_fetch.transport.filing_contracts import FilingFetchError, validate_request
 
 
 SOURCE_REF = {
@@ -110,7 +110,7 @@ def test_v2_no_companion_is_pathless_and_calls_no_transcript(
         return _filing()
     monkeypatch.setattr(short_filing, "resolve_prepared_filing", fake_resolve)
     monkeypatch.setattr(
-        "transcript_companion.resolve_companion_transcript",
+        "filing_fetch.transcripts.transcript_companion.resolve_companion_transcript",
         lambda **kwargs: pytest.fail("unrequested transcript must not be called"),
     )
     rc, output = run_main(monkeypatch, request(), args=["--allow-download"])
@@ -130,7 +130,7 @@ def test_fy_only_companion_is_period_unresolved_without_network(
 ) -> None:
     monkeypatch.setattr(short_filing, "resolve_prepared_filing", lambda **kwargs: _filing())
     monkeypatch.setattr(
-        "transcript_companion.resolve_companion_transcript",
+        "filing_fetch.transcripts.transcript_companion.resolve_companion_transcript",
         lambda **kwargs: pytest.fail("FY-only must not call ET or CWP importer"),
     )
     rc, output = run_main(monkeypatch, request(companion={
@@ -298,7 +298,7 @@ def test_pure_filing_contracts_load_without_legacy_handle_or_transport(tmp_path)
     import subprocess
     import sys
 
-    scripts = Path(__file__).resolve().parents[1] / 'scripts'
+    src = Path(__file__).resolve().parents[1] / 'src'
     program = """
 import sys
 
@@ -338,7 +338,7 @@ prepared = validate_resolution_envelope({
 assert prepared['bundle_status'] == 'unavailable'
 
 from filing_fetch.domain.transcripts import TranscriptScope
-from transcript_companion import validate_standalone_transcript_request
+from filing_fetch.transcripts.transcript_companion import validate_standalone_transcript_request
 
 companion = {
     'identity': {'canonical_name': 'Representative issuer', 'market': 'US', 'security_id': 'EX'},
@@ -355,7 +355,7 @@ validate_standalone_transcript_request({
 })
 """
     result = subprocess.run(
-        [sys.executable, '-I', '-S', '-B', '-c', program, str(scripts)],
+        [sys.executable, '-I', '-S', '-B', '-c', program, str(src)],
         cwd=tmp_path, capture_output=True, text=True, encoding='utf-8', timeout=25,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )

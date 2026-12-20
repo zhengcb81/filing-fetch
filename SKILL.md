@@ -400,9 +400,9 @@ Choose exactly one action. A repeated `--file` selects only those package
 files, and `--json` prints one machine-readable result:
 
 ```bash
-python tools/sync_installs_b3.py --plan --json --file SKILL.md --file scripts/fetch_filing.py --file scripts/filing_contracts.py
-python tools/sync_installs_b3.py --install --json --file SKILL.md --file scripts/fetch_filing.py --file scripts/filing_contracts.py
-python tools/sync_installs_b3.py --check --json --file SKILL.md --file scripts/fetch_filing.py --file scripts/filing_contracts.py
+python tools/sync_installs_b3.py --plan --json --file SKILL.md --file scripts/fetch_filing.py --file src/filing_fetch/transport/filing_contracts.py
+python tools/sync_installs_b3.py --install --json --file SKILL.md --file scripts/fetch_filing.py --file src/filing_fetch/transport/filing_contracts.py
+python tools/sync_installs_b3.py --check --json --file SKILL.md --file scripts/fetch_filing.py --file src/filing_fetch/transport/filing_contracts.py
 ```
 
 The three-file commands above illustrate a delta on an otherwise current
@@ -416,7 +416,7 @@ the defaults are the `.agents/.claude/.codex` skill parents. Aliases are
 coalesced into one physical target. `--plan` and `--check` never create a
 directory or write files; a missing installation is reported as drift.
 Without `--file`, `--install` initializes or updates the package-owned
-runtime surface (`scripts/`, `references/`, `SKILL.md`, `CHANGELOG.md`).
+runtime surface (`src/`, `scripts/`, `references/`, `SKILL.md`, `CHANGELOG.md`).
 The public config template initializes only a missing configuration.
 Existing configuration, credentials, `.env`, output, caches and unknown
 files are preserved; no installed-tree cleanup is performed.

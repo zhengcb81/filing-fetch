@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 import pytest
-import ff_process_transport as fpt
+import filing_fetch.transport.ff_process_transport as fpt
 
 PROBE = Path(__file__).parent / "support/p5_process_probe.py"
 
@@ -304,7 +304,7 @@ def test_native_cleanup_reaps_and_preserves_primary_timeout(monkeypatch, cleanup
 
     if cleanup_stage == "job_close":
         import json
-        import ff_runtime_feedback as feedback
+        import filing_fetch.transport.ff_runtime_feedback as feedback
 
         for env_name in (feedback.OUT_ENV, feedback.DIR_ENV, feedback.RUN_ENV, feedback.ATTEMPT_ENV):
             monkeypatch.delenv(env_name, raising=False)
@@ -388,7 +388,7 @@ def test_windows_spawn_launches_command_directly_with_create_suspended(monkeypat
 
 def test_resume_windows_process_wraps_missing_handle_or_api_as_oserror(monkeypatch):
     from types import SimpleNamespace
-    import ff_process_tree as tree
+    import filing_fetch.transport.ff_process_tree as tree
 
     monkeypatch.setattr(tree.sys, "platform", "win32")
     monkeypatch.setattr(tree.ctypes, "WinDLL", lambda *a, **kw: SimpleNamespace(), raising=False)

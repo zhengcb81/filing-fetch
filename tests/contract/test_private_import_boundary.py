@@ -23,6 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
+SRC = ROOT / "src"
 
 
 def _is_private(name: str) -> bool:
@@ -54,9 +55,10 @@ def _scan_source(relative: str, source: str) -> list[str]:
 
 def _scan() -> list[str]:
     found: list[str] = []
-    for path in sorted(SCRIPTS.rglob("*.py")):
-        relative = path.relative_to(ROOT).as_posix()
-        found.extend(_scan_source(relative, path.read_text(encoding="utf-8")))
+    for base in (SCRIPTS, SRC):
+        for path in sorted(base.rglob("*.py")):
+            relative = path.relative_to(ROOT).as_posix()
+            found.extend(_scan_source(relative, path.read_text(encoding="utf-8")))
     return found
 
 
@@ -87,7 +89,7 @@ def test_private_import_scanner_catches_absolute_and_relative_violations() -> No
 
 def test_adapters_package_does_not_eagerly_import_the_catalog() -> None:
     """``adapters.catalog`` imports ``adapters.transport``; an eager re-export cycles."""
-    source = (SCRIPTS / "filing_fetch" / "adapters" / "__init__.py").read_text(encoding="utf-8")
+    source = (SRC / "filing_fetch" / "adapters" / "__init__.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     eager = [
         node
@@ -107,16 +109,16 @@ def test_adapters_package_does_not_eagerly_import_the_catalog() -> None:
 def test_promoted_helpers_keep_their_public_names() -> None:
     """The published names must exist as real definitions, not as private aliases."""
     expected = {
-        "scripts/filing_fetch/domain/identity.py": (
+        "src/filing_fetch/domain/identity.py": (
             "resolved_company_identity",
             "resolved_source_identity",
             "same_issuer_identity",
         ),
-        "scripts/filing_fetch/domain/requests.py": ("download_intent", "use_source_query"),
-        "scripts/filing_fetch/domain/resolutions.py": ("resolution_trace", "source_candidate"),
-        "scripts/filing_fetch/domain/stats.py": ("normalize_stats", "record_download_events"),
-        "scripts/filing_fetch/adapters/legacy_resolution.py": ("handle_from_resolution",),
-        "scripts/filing_fetch/adapters/catalog.py": ("run_source_query", "run_legacy_filing_command"),
+        "src/filing_fetch/domain/requests.py": ("download_intent", "use_source_query"),
+        "src/filing_fetch/domain/resolutions.py": ("resolution_trace", "source_candidate"),
+        "src/filing_fetch/domain/stats.py": ("normalize_stats", "record_download_events"),
+        "src/filing_fetch/adapters/legacy_resolution.py": ("handle_from_resolution",),
+        "src/filing_fetch/adapters/catalog.py": ("run_source_query", "run_legacy_filing_command"),
     }
     for relative, names in expected.items():
         tree = ast.parse((ROOT / relative).read_text(encoding="utf-8"))

@@ -4,7 +4,7 @@ from time import monotonic
 from types import SimpleNamespace
 
 from filing_fetch.adapters import catalog
-from ff_company_wiki_connection import WikiConnection
+from filing_fetch.transport.ff_company_wiki_connection import WikiConnection
 
 
 def test_catalog_uses_only_declared_process_operations(tmp_path, monkeypatch):

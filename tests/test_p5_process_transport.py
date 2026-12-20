@@ -19,14 +19,14 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-import ff_process_transport as fpt  # noqa: E402
-import fetch_filing  # noqa: E402
-import transcript_tool_transport as ttt  # noqa: E402
+import filing_fetch.transport.ff_process_transport as fpt  # noqa: E402
+import filing_fetch.jobs.fetch_filing as fetch_filing  # noqa: E402
+import filing_fetch.transcripts.transcript_tool_transport as ttt  # noqa: E402
 import filing_fetch.adapters.transport as ff_transport  # noqa: E402
 
 
 class BoundedTransportUnitTests(unittest.TestCase):
-    """ff_process_transport.run_bounded core behaviour."""
+    """filing_fetch.transport.ff_process_transport.run_bounded core behaviour."""
 
     def test_stdout_counted_in_utf8_bytes_not_chars(self):
         # 1000 CJK chars == 3000 UTF-8 bytes; a 2500-byte cap must fail even

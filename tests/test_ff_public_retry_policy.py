@@ -10,12 +10,13 @@ from support import no_provider_observation
 
 
 def test_public_retry_constants_and_deadline_have_no_host_imports(tmp_path):
-    scripts = Path(__file__).resolve().parents[1] / "scripts"
+    src = Path(__file__).resolve().parents[1] / "src"
     program = """
 import sys
 blocked = ("filing_fetch.adapters", "filing_fetch.composition", "filing_fetch.cli",
-           "filing_fetch.host", "ff_process_transport", "ff_runtime_feedback",
-           "ff_owner_paths", "ff_configuration")
+           "filing_fetch.host", "filing_fetch.transport.ff_process_transport",
+           "filing_fetch.transport.ff_runtime_feedback",
+           "filing_fetch.transport.ff_owner_paths", "filing_fetch.transport.ff_configuration")
 class BlockHost:
     def find_spec(self, fullname, path=None, target=None):
         if any(fullname == name or fullname.startswith(name + ".") for name in blocked):
@@ -29,12 +30,12 @@ from filing_fetch import (CATALOG_LOCKED_BACKOFF_JITTER, CATALOG_LOCKED_BACKOFF_
                           filing_operation_deadline)
 assert (CATALOG_LOCKED_BACKOFF_SECONDS, CATALOG_LOCKED_BACKOFF_MAX_SECONDS,
         CATALOG_LOCKED_BACKOFF_MULTIPLIER, CATALOG_LOCKED_BACKOFF_JITTER) == (5.0, 60.0, 2.0, 0.2)
-assert "filing_operation_deadline" in vars(api)
+assert "filing_operation_deadline" in api.__all__
 assert callable(filing_operation_deadline)
 assert not set(blocked).intersection(sys.modules)
 """
     result = subprocess.run(
-        [sys.executable, "-I", "-B", "-c", program, str(scripts)], cwd=tmp_path,
+        [sys.executable, "-I", "-B", "-c", program, str(src)], cwd=tmp_path,
         capture_output=True, text=True, check=False, timeout=30,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
@@ -45,7 +46,7 @@ assert not set(blocked).intersection(sys.modules)
 def test_catalog_retry_wait_uses_time_after_the_producer_refusal(monkeypatch, tmp_path, end, expected):
     import json
 
-    from ff_errors import FilingFetchError
+    from filing_fetch.transport.ff_errors import FilingFetchError
     from filing_fetch.adapters import transport
     from filing_fetch import clock as _clock
 

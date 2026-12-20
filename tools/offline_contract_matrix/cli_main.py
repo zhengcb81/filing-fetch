@@ -504,9 +504,9 @@ def main(argv: list[str] | None = None) -> int:
         source_commits = _manifest_source_commits(ff_root)
         for repo, root, modules in (
             ("ff", ff_root, [
-                "scripts/fetch_filing.py", "scripts/transcript_tool_transport.py",
-                "scripts/transcript_companion.py", "scripts/transcript_reuse_selection.py",
-                "scripts/filing_fetch/domain/transcripts.py",
+                "src/filing_fetch/jobs/fetch_filing.py", "src/filing_fetch/transcripts/transcript_tool_transport.py",
+                "src/filing_fetch/transcripts/transcript_companion.py", "src/filing_fetch/transcripts/transcript_reuse_selection.py",
+                "src/filing_fetch/domain/transcripts.py",
             ]),
             ("cwp", cwp_root, ["src/company_wiki/source_catalog/source_reader.py", "src/company_wiki/source_catalog/service.py", "src/company_wiki/source_catalog/config.py"]),
             ("et", et_root, ["transcript_tool.py", "transcript_api.py", "retrieval_runtime.py"]),

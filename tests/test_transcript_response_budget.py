@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-import transcript_tool_transport as module
+import filing_fetch.transcripts.transcript_tool_transport as module
 
 
 @pytest.mark.parametrize("raw_limit,body_limit", [(1024, 1024), (128 * 1024 * 1024, 128 * 1024 * 1024)])
@@ -70,7 +70,7 @@ def test_post_fetch_import_failures_keep_measured_usage_and_never_retry(tmp_path
 
     def import_result(*ignored, **ignored_kwargs):
         if failure == "child":
-            from ff_process_transport import ChildFailed
+            from filing_fetch.transport.ff_process_transport import ChildFailed
             raise ChildFailed("rejected", returncode=2, stdout=b'{"status":"rejected"}')
         if failure == "rejected":
             return {"schema_version": "company-wiki-transcript-import-response/3",

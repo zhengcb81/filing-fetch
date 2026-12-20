@@ -21,7 +21,7 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 sys.path.insert(0, str(SKILL_ROOT / "tests"))
 
-from fetch_filing import FilingFetchError, load_company_wiki_root, main, resolve_filing  # noqa: E402
+from filing_fetch.jobs.fetch_filing import FilingFetchError, load_company_wiki_root, main, resolve_filing  # noqa: E402
 from filing_fetch.adapters.transport import _classify_wiki_error, _run_company_wiki_json  # noqa: E402
 from filing_fetch.adapters.catalog_wire import source_arguments  # noqa: E402
 from filing_fetch.domain.requests import has_acquisition_identity  # noqa: E402
@@ -1229,7 +1229,7 @@ class FilingFetchTests(unittest.TestCase):
                 sys.stdin = io.StringIO(request)
                 sys.stdout = io.StringIO()
                 try:
-                    exit_code = __import__("fetch_filing").main(argv)
+                    exit_code = __import__("filing_fetch.jobs.fetch_filing").main(argv)
                     output = sys.stdout.getvalue()
                 finally:
                     sys.stdin, sys.stdout = original_stdin, original_stdout
@@ -1747,7 +1747,7 @@ class FilingFetchTests(unittest.TestCase):
                 sys.stdin = io.StringIO(request)
                 sys.stdout = io.StringIO()
                 try:
-                    exit_code = __import__("fetch_filing").main(argv)
+                    exit_code = __import__("filing_fetch.jobs.fetch_filing").main(argv)
                 finally:
                     sys.stdin, sys.stdout = original_stdin, original_stdout
             self.assertEqual(exit_code, 0)  # should succeed with valid timeout
@@ -1871,7 +1871,7 @@ class FilingFetchTests(unittest.TestCase):
         sys.stdin = _io.StringIO("[]")
         sys.stdout = _io.StringIO()
         try:
-            exit_code = __import__("fetch_filing").main(argv)
+            exit_code = __import__("filing_fetch.jobs.fetch_filing").main(argv)
             self.assertNotEqual(exit_code, 0)
         finally:
             sys.stdin, sys.stdout = original_stdin, original_stdout
@@ -1886,7 +1886,7 @@ class FilingFetchTests(unittest.TestCase):
         sys.stdin = _io.StringIO(request)
         sys.stdout = _io.StringIO()
         try:
-            exit_code = __import__("fetch_filing").main(argv)
+            exit_code = __import__("filing_fetch.jobs.fetch_filing").main(argv)
             self.assertNotEqual(exit_code, 0)
         finally:
             sys.stdin, sys.stdout = original_stdin, original_stdout
@@ -1902,7 +1902,7 @@ class FilingFetchTests(unittest.TestCase):
             sys.stdin = _io.StringIO(request)
             sys.stdout = _io.StringIO()
             try:
-                exit_code = __import__("fetch_filing").main(argv)
+                exit_code = __import__("filing_fetch.jobs.fetch_filing").main(argv)
                 self.assertEqual(exit_code, 1)
             finally:
                 sys.stdin, sys.stdout = original_stdin, original_stdout
@@ -2608,7 +2608,7 @@ class FilingFetchTests(unittest.TestCase):
                 with patch(
                     "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
                 ) as run:
-                    exit_code = __import__("fetch_filing").main(["--config", str(config_path)])
+                    exit_code = __import__("filing_fetch.jobs.fetch_filing").main(["--config", str(config_path)])
                 output = sys.stdout.getvalue()
             finally:
                 sys.stdin, sys.stdout = original_stdin, original_stdout
@@ -2767,7 +2767,7 @@ class FilingFetchTests(unittest.TestCase):
     def test_upstream_subprocess_timeout_is_upstream_error(self) -> None:
         """A bounded-subprocess timeout (attempt outlived the deadline budget)
         must classify as upstream_error, not fatal (Phase 3 E2E scenario 12)."""
-        from ff_process_transport import ChildTimeout
+        from filing_fetch.transport.ff_process_transport import ChildTimeout
 
         with TemporaryDirectory() as temporary:
             root = self._wiki_root(Path(temporary), "company-wiki")
@@ -2895,7 +2895,7 @@ class FilingFetchTests(unittest.TestCase):
                     "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
                 ):
                     with patch("filing_fetch.adapters.transport.random.uniform", return_value=0.0):
-                        exit_code = __import__("fetch_filing").main(["--config", str(config_path)])
+                        exit_code = __import__("filing_fetch.jobs.fetch_filing").main(["--config", str(config_path)])
                 output = sys.stdout.getvalue()
             finally:
                 sys.stdin, sys.stdout = original_stdin, original_stdout
@@ -2948,7 +2948,7 @@ class FilingFetchTests(unittest.TestCase):
                     patch("filing_fetch.clock.time.sleep", side_effect=advance) as sleep,
                     patch_filing_clock(side_effect=lambda: now),
                 ):
-                    exit_code = __import__("fetch_filing").main(
+                    exit_code = __import__("filing_fetch.jobs.fetch_filing").main(
                         ["--config", str(config_path), "--timeout-seconds", "8"]
                     )
                 self.assertEqual(sleep.call_args_list, [call(5.0), call(3.0)])
@@ -3086,7 +3086,7 @@ class FilingFetchTests(unittest.TestCase):
                     stderr="",
                 )
                 with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect([ok_identity, not_found])):
-                    exit_code = __import__("fetch_filing").main(["--config", str(config_path)])
+                    exit_code = __import__("filing_fetch.jobs.fetch_filing").main(["--config", str(config_path)])
                 output = sys.stdout.getvalue()
             finally:
                 sys.stdin, sys.stdout = original_stdin, original_stdout
@@ -3289,7 +3289,7 @@ class FilingFetchTests(unittest.TestCase):
                 with patch(
                     "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
                 ):
-                    exit_code = __import__("fetch_filing").main(
+                    exit_code = __import__("filing_fetch.jobs.fetch_filing").main(
                         ["--config", str(config_path), "--request-file", str(request_file)]
                     )
                 output = sys.stdout.getvalue()
@@ -3308,7 +3308,7 @@ class FilingFetchTests(unittest.TestCase):
             sys.stdin = _io.StringIO("")
             sys.stdout = _io.StringIO()
             try:
-                exit_code = __import__("fetch_filing").main(["--request-file", str(request_file)])
+                exit_code = __import__("filing_fetch.jobs.fetch_filing").main(["--request-file", str(request_file)])
                 output = sys.stdout.getvalue()
             finally:
                 sys.stdin, sys.stdout = original_stdin, original_stdout
@@ -3324,7 +3324,7 @@ class FilingFetchTests(unittest.TestCase):
         sys.stdin = _io.StringIO("")
         sys.stdout = _io.StringIO()
         try:
-            exit_code = __import__("fetch_filing").main([])
+            exit_code = __import__("filing_fetch.jobs.fetch_filing").main([])
             output = sys.stdout.getvalue()
         finally:
             sys.stdin, sys.stdout = original_stdin, original_stdout
@@ -3365,7 +3365,7 @@ class FilingFetchTests(unittest.TestCase):
                 with patch(
                     "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
                 ) as run:
-                    exit_code = __import__("fetch_filing").main(
+                    exit_code = __import__("filing_fetch.jobs.fetch_filing").main(
                         ["--config", str(config_path), "--allow-download"]
                     )
             finally:
@@ -3380,7 +3380,7 @@ class FilingFetchTests(unittest.TestCase):
     def test_validate_handle_accepts_configured_allowed_root(self) -> None:
         """A handle inside a configured allowed root (e.g. the dayu portfolio)
         passes the path fence."""
-        from filing_contracts import validate_handle
+        from filing_fetch.transport.filing_contracts import validate_handle
 
         with TemporaryDirectory() as temporary:
             parent = Path(temporary)
@@ -3405,7 +3405,7 @@ class FilingFetchTests(unittest.TestCase):
 
     def test_validate_handle_rejects_outside_configured_allowance(self) -> None:
         """A handle outside every configured allowed root is rejected."""
-        from filing_contracts import validate_handle
+        from filing_fetch.transport.filing_contracts import validate_handle
 
         with TemporaryDirectory() as temporary:
             parent = Path(temporary)

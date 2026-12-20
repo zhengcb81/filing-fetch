@@ -26,10 +26,10 @@ sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 sys.path.insert(0, str(SKILL_ROOT / "tests"))
 
 from filing_fetch.adapters.transport import run_catalog_request  # noqa: E402
-from fetch_filing import FilingFetchError  # noqa: E402
+from filing_fetch.jobs.fetch_filing import FilingFetchError  # noqa: E402
 from filing_fetch.adapters.transport import _run_company_wiki_json  # noqa: E402
 from support import bounded_response, no_provider_observation, patch_filing_clock  # noqa: E402
-import ff_process_transport as ff_process_transport  # noqa: E402
+import filing_fetch.transport.ff_process_transport as ff_process_transport  # noqa: E402
 
 
 def _wiki_root(parent: Path, name: str = "company-wiki") -> Path:
@@ -361,7 +361,7 @@ def test_catalog_contention_still_auto_retries_within_the_shared_deadline() -> N
 # ---------------------------------------------------------------------------
 
 def test_published_cause_and_exception_share_catalog_contention_policy(monkeypatch) -> None:
-    from ff_provider_cause import diagnose_stderr
+    from filing_fetch.transport.ff_provider_cause import diagnose_stderr
     from filing_fetch.domain.catalog_retry import catalog_contention
 
     # Substitute a narrower policy at its owner to expose drift across consumers.
@@ -393,7 +393,7 @@ def test_no_replay_when_the_shared_contention_policy_excludes_producer_code(monk
     sleep.assert_not_called()
 
 def test_diagnose_stderr_direct_contract() -> None:
-    import ff_provider_cause
+    import filing_fetch.transport.ff_provider_cause as ff_provider_cause
 
     ff_code, cause = ff_provider_cause.diagnose_stderr(
         "close-gap", _structured("legacy_evidence_archived")
@@ -407,7 +407,7 @@ def test_diagnose_stderr_direct_contract() -> None:
 
 
 def test_builder_rejects_open_vocabulary() -> None:
-    import ff_provider_cause
+    import filing_fetch.transport.ff_provider_cause as ff_provider_cause
 
     with pytest.raises(ValueError):
         ff_provider_cause.build_cause("ensure", "definitely not a real code")
@@ -416,7 +416,7 @@ def test_builder_rejects_open_vocabulary() -> None:
 
 
 def test_validated_cause_rejects_tampered_shapes() -> None:
-    import ff_provider_cause
+    import filing_fetch.transport.ff_provider_cause as ff_provider_cause
 
     ok = ff_provider_cause.build_cause("ensure", "fatal")
     assert ff_provider_cause.validated_cause(ok) == ok

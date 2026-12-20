@@ -18,7 +18,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tests"))
 sys.path.insert(0, str(REPO / "scripts"))
 from e2e_support.isolated_wiki import IsolatedWiki, _synthetic_security_master  # noqa: E402
-from ff_process_transport import run_bounded  # noqa: E402
+from filing_fetch.transport.ff_process_transport import run_bounded  # noqa: E402
 
 SHA = "d64c410832f22f5127277bad6dc357c664aede523561af99150c494857fd3aa5"
 

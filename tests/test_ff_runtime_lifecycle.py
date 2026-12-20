@@ -87,7 +87,10 @@ class Case:
         }), encoding="utf-8")
         self.env = {name: value for name, value in os.environ.items()
                     if not name.startswith("RESEARCH_FEEDBACK_")}
-        self.env.update(RESEARCH_FEEDBACK_DIR=str(self.inbox), PYTHONUTF8="1")
+        self.env.update(
+            RESEARCH_FEEDBACK_DIR=str(self.inbox), PYTHONUTF8="1",
+            PYTHONPATH=str(SCRIPTS.parent / "src"),
+        )
 
     def argv(self, script, *args):
         return [sys.executable, "-B", str(self.scripts / script), *args]
@@ -165,8 +168,8 @@ def _undelivered_original(root, label):
 
 
 def test_concurrent_public_flush_keeps_each_owner_replay_target(tmp_path, monkeypatch, capsys):
-    import ff_job_observation
-    from ff_job_feedback import main
+    import filing_fetch.jobs.ff_job_observation as ff_job_observation
+    from filing_fetch.jobs.ff_job_feedback import main
 
     first, original_a, receipt_a, frozen_a = _undelivered_original(tmp_path / "alpha", "alpha")
     second, original_b, receipt_b, frozen_b = _undelivered_original(tmp_path / "beta", "beta")
@@ -452,12 +455,14 @@ def test_short_filing_cold_run_has_original_input_and_version(tmp_path):
 
 
 def test_direct_statement_delivery_reoffered_from_receipt_without_repeat(tmp_path):
-    from ff_persistence import owner_io_path
+    from filing_fetch.transport.ff_persistence import owner_io_path
 
     case = Case(tmp_path, "hold")
     # Scope the fallback native directory to this owner fixture.
     case.scripts = tmp_path / "scripts"
     shutil.copytree(SCRIPTS, case.scripts, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(SCRIPTS.parent / "src", tmp_path / "src",
+                    ignore=shutil.ignore_patterns("__pycache__"))
     argv = case.argv("fetch_statements.py", "--config", str(case.config), "--timeout-seconds", "20")
     child = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              env=case.env, cwd=tmp_path, creationflags=NO_WINDOW)
@@ -517,6 +522,8 @@ def test_direct_trace_survives_two_unavailable_outboxes(tmp_path):
     case = Case(tmp_path, "ok")
     case.scripts = tmp_path / "scripts"
     shutil.copytree(SCRIPTS, case.scripts, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(SCRIPTS.parent / "src", tmp_path / "src",
+                    ignore=shutil.ignore_patterns("__pycache__"))
     case.env.update(RESEARCH_FEEDBACK_RUN_ID="held-by-caller", RESEARCH_FEEDBACK_ATTEMPT_ID="original")
     case.inbox.write_text("occupied", encoding="utf-8")
     native = tmp_path / ".ff_jobs" / "observations"
@@ -575,6 +582,8 @@ def test_flush_recovers_unoffered_start_after_hard_stop_without_inventing_outcom
     case = Case(tmp_path, "park")
     case.scripts = tmp_path / "scripts"
     shutil.copytree(SCRIPTS, case.scripts, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(SCRIPTS.parent / "src", tmp_path / "src",
+                    ignore=shutil.ignore_patterns("__pycache__"))
     jobs = tmp_path / ".ff_jobs"
     jobs.mkdir()
     native = jobs / "observations"
@@ -691,7 +700,7 @@ def test_killed_job_cold_reads_observed_process_loss(tmp_path, recovery):
 
 def test_job_version_uses_fast_static_hex_token_without_walking_packages(tmp_path, monkeypatch):
     import re
-    from ff_runtime_feedback import implementation_version
+    from filing_fetch.transport.ff_runtime_feedback import implementation_version
 
     entry = tmp_path / "ff_job_runner.py"
     monkeypatch.setattr(Path, "read_bytes", lambda self: (_ for _ in ()).throw(AssertionError("unexpected disk read")))

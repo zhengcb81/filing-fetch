@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from transcript_reuse_selection import (
+from filing_fetch.transcripts.transcript_reuse_selection import (
     GAP_PUBLICATION_AFTER_AS_OF,
     GAP_PUBLICATION_INVALID,
     GAP_PUBLICATION_UNKNOWN,

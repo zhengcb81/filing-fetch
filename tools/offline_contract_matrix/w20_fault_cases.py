@@ -36,10 +36,10 @@ from case_registry import resolve_spec  # noqa: E402
 from cwp_readback_probe import probe_catalog, probe_exact_source  # noqa: E402
 from matrix_outcome import source_ref  # noqa: E402
 from matrix_context import Context, CASE_TIMEOUT  # noqa: E402
-from ff_process_transport import held_windows_command  # noqa: E402
+from filing_fetch.transport.ff_process_transport import held_windows_command  # noqa: E402
 from report import CaseResult, sha256_file  # noqa: E402
 from fixture_builder import CN, HK, US, Identity  # noqa: E402
-import ff_process_tree  # noqa: E402  (FF's own owned-tree semantics, read-only)
+import filing_fetch.transport.ff_process_tree as ff_process_tree  # noqa: E402  (FF's own owned-tree semantics, read-only)
 
 _LOGGER = logging.getLogger("filing_fetch.offline_matrix.w20_fault_cases")
 

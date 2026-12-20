@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import pytest
-from filing_contracts import FilingFetchError, validate_request
+from filing_fetch.transport.filing_contracts import FilingFetchError, validate_request
 
 
 def _request(version):

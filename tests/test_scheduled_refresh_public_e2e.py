@@ -11,8 +11,8 @@ from xml.etree import ElementTree
 
 import pytest
 
-from ff_persistence import atomic_write_json
-import ff_refresh_owners as owners
+from filing_fetch.transport.ff_persistence import atomic_write_json
+import filing_fetch.refresh.ff_refresh_owners as owners
 from test_scheduled_refresh import SCRIPT, configure_body
 
 
@@ -132,8 +132,8 @@ def test_status_reads_original_state_across_windows_publication_sharing(tmp_path
     from ctypes import wintypes
     from threading import Timer
 
-    from ff_persistence import owner_io_path
-    from ff_refresh_store import RefreshStore
+    from filing_fetch.transport.ff_persistence import owner_io_path
+    from filing_fetch.refresh.ff_refresh_store import RefreshStore
 
     store = RefreshStore(tmp_path)
     store.root.mkdir()
@@ -207,7 +207,7 @@ def test_native_scheduled_job_requires_the_requested_accession(accession, tmp_pa
 @pytest.mark.skipif(sys.platform != "win32", reason="requires the native Windows process or scheduler")
 @pytest.mark.parametrize("encoding", ["oem", "utf-16"])
 def test_windows_query_accepts_task_xml_from_redirected_native_command(tmp_path, monkeypatch, encoding):
-    import ff_scheduled_windows as launcher
+    import filing_fetch.refresh.ff_scheduled_windows as launcher
 
     name = "FilingRefresh résumé 财报".encode(encoding, errors="replace").decode(encoding)
     definition = launcher.task_definition(
@@ -234,7 +234,7 @@ def test_windows_query_accepts_task_xml_from_redirected_native_command(tmp_path,
 def test_windows_task_mutation_keeps_its_stdout_for_the_json_receipt(
     tmp_path, monkeypatch, capsys, operation, registered,
 ):
-    import ff_scheduled_windows as launcher
+    import filing_fetch.refresh.ff_scheduled_windows as launcher
 
     name, sid = "FilingRefresh-fixture", "S-1-5-21-123"
     task = ElementTree.fromstring(launcher.task_definition(

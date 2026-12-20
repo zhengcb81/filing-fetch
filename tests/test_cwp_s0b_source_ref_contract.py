@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from ff_v2_envelope import _reference, success_envelope
-from filing_contracts import FilingFetchError
+from filing_fetch.transport.ff_v2_envelope import _reference, success_envelope
+from filing_fetch.transport.filing_contracts import FilingFetchError
 
 
 GOLDEN = Path(__file__).parent / "fixtures" / "cwp_source_v2"

@@ -40,10 +40,10 @@ from matrix_outcome import count, source_ref
 from source_proofs import PROOF_SCHEMA, proves_reference
 from w20_case_specs import get_w20_spec, w20_case_specs as _supplemental_case_specs
 
-_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-if importlib.util.find_spec("ff_redaction") is None and _SCRIPTS.is_dir():
-    site.addsitedir(str(_SCRIPTS))
-from ff_redaction import redact_text  # noqa: E402
+_SRC = Path(__file__).resolve().parents[2] / "src"
+if importlib.util.find_spec("filing_fetch") is None and _SRC.is_dir():
+    site.addsitedir(str(_SRC))
+from filing_fetch.transport.ff_redaction import redact_text  # noqa: E402
 
 _LOGGER = logging.getLogger("filing_fetch.offline_matrix.oracle")
 

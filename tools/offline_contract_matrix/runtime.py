@@ -16,10 +16,11 @@ from typing import cast
 
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-if importlib.util.find_spec("ff_process_transport") is None and SCRIPTS.is_dir():
-    site.addsitedir(str(SCRIPTS))
-import ff_process_transport as process_transport  # noqa: E402
-from ff_redaction import redact_text as redact_text  # noqa: E402
+SRC = Path(__file__).resolve().parents[2] / "src"
+if importlib.util.find_spec("filing_fetch") is None and SRC.is_dir():
+    site.addsitedir(str(SRC))
+import filing_fetch.transport.ff_process_transport as process_transport  # noqa: E402
+from filing_fetch.transport.ff_redaction import redact_text as redact_text  # noqa: E402
 
 _LOGGER = logging.getLogger("filing_fetch.offline_matrix.runtime")
 

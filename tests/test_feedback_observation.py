@@ -25,8 +25,8 @@ PY = sys.executable
 OPERATIONS = ("catalog", "query", "local_prepare", "open", "transcript_import")
 
 sys.path.insert(0, str(SCRIPTS))
-import fetch_filing  # noqa: E402
-import ff_short_feedback  # noqa: E402
+import filing_fetch.jobs.fetch_filing as fetch_filing  # noqa: E402
+import filing_fetch.transport.ff_short_feedback as ff_short_feedback  # noqa: E402
 
 LIMITS = {"max_bytes": 5_000_000, "timeout_seconds": 60, "max_cost_usd": "1.00"}
 
@@ -875,4 +875,4 @@ def test_install_manifest_publishes_the_short_adapter():
     import sync_installs_b3
 
     manifest = sync_installs_b3.manifest(sync_installs_b3.CANONICAL)
-    assert "scripts/ff_short_feedback.py" in manifest
+    assert "src/filing_fetch/transport/ff_short_feedback.py" in manifest

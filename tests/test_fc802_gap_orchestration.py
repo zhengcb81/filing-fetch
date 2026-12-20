@@ -21,8 +21,8 @@ from support import bounded_side_effect
 
 import test_fetch_filing as filing_fixtures
 
-from fetch_filing import FilingFetchError, resolve_filing  # noqa: E402
-from filing_contracts import validate_request  # noqa: E402
+from filing_fetch.jobs.fetch_filing import FilingFetchError, resolve_filing  # noqa: E402
+from filing_fetch.transport.filing_contracts import validate_request  # noqa: E402
 
 
 class Fc802GapTests(unittest.TestCase):
@@ -371,7 +371,7 @@ class Fc802GapTests(unittest.TestCase):
         import io
         from contextlib import redirect_stdout
 
-        import fetch_filing
+        import filing_fetch.jobs.fetch_filing as fetch_filing
 
         request_file = self.parent / "gap-request.json"
         request_file.write_text(

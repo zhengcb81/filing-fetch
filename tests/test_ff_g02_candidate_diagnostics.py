@@ -21,12 +21,12 @@ import sys
 
 import pytest
 
-import fetch_filing as ff
+import filing_fetch.jobs.fetch_filing as ff
 from filing_fetch.cli import short_filing
-from filing_contracts import FilingFetchError
-from ff_job_contracts import build_job_view, error_view_from_exception
-from ff_source_candidate import projected_error_candidates
-from ff_v2_envelope import error_envelope
+from filing_fetch.transport.filing_contracts import FilingFetchError
+from filing_fetch.jobs.ff_job_contracts import build_job_view, error_view_from_exception
+from filing_fetch.jobs.ff_source_candidate import projected_error_candidates
+from filing_fetch.transport.ff_v2_envelope import error_envelope
 from test_source_ref_v2_db_query import _operation_v2
 import filing_fetch.domain.operations as ff_operations  # noqa: E402
 
@@ -450,7 +450,9 @@ def test_durable_candidate_projection_drops_nested_private_data():
 
 
 def test_nullable_candidate_metadata_remains_optional_on_public_subprocess(tmp_path):
-    _assert_public_candidate_cli(tmp_path, [sys.executable, "-B", str(Path(ff.__file__).resolve())])
+    _assert_public_candidate_cli(tmp_path, [sys.executable, "-B", str(
+        Path(ff.__file__).resolve().parents[3] / "scripts" / "fetch_filing.py"
+    )])
 
 
 def _assert_public_candidate_cli(

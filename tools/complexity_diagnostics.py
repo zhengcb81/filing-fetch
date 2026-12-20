@@ -17,6 +17,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+SRC = Path(__file__).resolve().parents[1] / "src"
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 HISTORICAL_REFERENCES = {"fetch_filing.py": 34, "filing_contracts.py": 39}
 HISTORICAL_NEW_FILE_REFERENCE = 10
@@ -66,7 +67,7 @@ def measure(inputs: list[Path]) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("paths", nargs="*", type=Path, default=[SCRIPTS])
+    parser.add_argument("paths", nargs="*", type=Path, default=[SRC, SCRIPTS])
     report = measure(parser.parse_args(argv).paths)
     # stdout is a JSON protocol, including on legacy Windows consoles. ASCII
     # escapes preserve decoded paths while remaining valid UTF-8 under any

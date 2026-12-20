@@ -7,9 +7,9 @@ import time
 
 import pytest
 
-from ff_company_wiki_connection import WikiConnection
-from ff_errors import FilingFetchError
-from ff_source_failure import source_request_id
+from filing_fetch.transport.ff_company_wiki_connection import WikiConnection
+from filing_fetch.transport.ff_errors import FilingFetchError
+from filing_fetch.transport.ff_source_failure import source_request_id
 from filing_fetch.adapters.catalog import WikiCatalogAdapter
 
 

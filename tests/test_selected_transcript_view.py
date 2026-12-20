@@ -6,12 +6,12 @@ from pathlib import Path
 import time
 from unittest.mock import Mock
 
-from ff_company_wiki_connection import WikiConnection
-from ff_job_contracts import build_result_view
-from ff_run_input import replay_input
+from filing_fetch.transport.ff_company_wiki_connection import WikiConnection
+from filing_fetch.jobs.ff_job_contracts import build_result_view
+from filing_fetch.transcripts.ff_run_input import replay_input
 from filing_fetch.domain.filing_request import validate_companion_request
-from transcript_companion import resolve_standalone_transcript, validate_standalone_transcript_request
-from transcript_tool_transport import EarningsTranscriptsTransport
+from filing_fetch.transcripts.transcript_companion import resolve_standalone_transcript, validate_standalone_transcript_request
+from filing_fetch.transcripts.transcript_tool_transport import EarningsTranscriptsTransport
 
 
 RECORD_KEY = "fmp-record/1:" + "a" * 64

@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest  # noqa: E402
 
-from filing_contracts import FilingFetchError, validate_handle  # noqa: E402
+from filing_fetch.transport.filing_contracts import FilingFetchError, validate_handle  # noqa: E402
 
 
 def _policy_snapshot(roots=None):
@@ -182,8 +182,8 @@ def test_no_independent_allowlist_in_config_schema(tmp_path):
     allowlist in the config schema)."""
     import json as _json
 
-    from fetch_filing import load_company_wiki_root
-    from filing_contracts import FilingFetchError
+    from filing_fetch.jobs.fetch_filing import load_company_wiki_root
+    from filing_fetch.transport.filing_contracts import FilingFetchError
 
     # a REAL temp wiki root so only the schema rejection can fire
     root = tmp_path / "company-wiki"

@@ -22,7 +22,7 @@ import pytest
 FILING_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FILING_ROOT / "scripts"))
 
-from filing_contracts import (  # noqa: E402
+from filing_fetch.transport.filing_contracts import (  # noqa: E402
     FilingFetchError,
     validate_resolution_envelope,
 )

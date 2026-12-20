@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from transcript_tool_transport import EarningsTranscriptsTransport
+from filing_fetch.transcripts.transcript_tool_transport import EarningsTranscriptsTransport
 
 
 @pytest.fixture

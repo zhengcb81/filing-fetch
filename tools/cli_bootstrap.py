@@ -12,17 +12,19 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
+SRC_DIR = REPO_ROOT / "src"
 _LOGGER = logging.getLogger("filing_fetch.tools.cli_bootstrap")
 
 
 def ensure_scripts_on_path() -> None:
-    """Expose sibling scripts/ when running a tool from an uninstalled source checkout."""
-    if importlib.util.find_spec("ff_redaction") is None and SCRIPTS_DIR.is_dir():
-        site.addsitedir(str(SCRIPTS_DIR))
+    """Expose src/ (and legacy scripts/) when running a tool from an uninstalled source checkout."""
+    for module_name, directory in (("filing_fetch", SRC_DIR), ("ff_redaction", SCRIPTS_DIR)):
+        if importlib.util.find_spec(module_name) is None and directory.is_dir():
+            site.addsitedir(str(directory))
 
 
 ensure_scripts_on_path()
-from ff_redaction import redact_text as redact_text  # noqa: E402
+from filing_fetch.transport.ff_redaction import redact_text as redact_text  # noqa: E402
 
 
 def configure_utf8_streams() -> None:

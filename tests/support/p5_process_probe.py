@@ -10,8 +10,8 @@ import threading
 import time
 
 sys.stdin.buffer.read(1)  # Outer watchdog assigns its job before allowing children.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-import ff_process_transport as fpt  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+import filing_fetch.transport.ff_process_transport as fpt  # noqa: E402
 
 case, root_text = sys.argv[1:3]
 root = Path(root_text)

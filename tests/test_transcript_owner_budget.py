@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-import transcript_tool_transport as module
+import filing_fetch.transcripts.transcript_tool_transport as module
 
 
 @pytest.mark.parametrize('timeout,remaining,expected',[(120,180,120),(120,100,97),(10,30,10)])
@@ -71,7 +71,7 @@ def test_et_encoded_response_uses_the_operation_allocation(tmp_path,monkeypatch)
 @pytest.mark.parametrize('channel',['stdout','stderr'])
 def test_explicit_process_channel_quota_still_bounds_real_read(channel):
     import sys
-    import ff_process_transport as process
+    import filing_fetch.transport.ff_process_transport as process
     command=[sys.executable,'-B','-c',"import sys;sys."+channel+".write('x'*1025)"]
     kwargs={'stdout_cap_bytes':1024,'stderr_cap_bytes':None}
     if channel=='stderr':

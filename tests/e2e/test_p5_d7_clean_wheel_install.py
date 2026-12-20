@@ -112,6 +112,11 @@ def installed_venv(tmp_path_factory: pytest.TempPathFactory) -> Path:
         source / "scripts",
         ignore=shutil.ignore_patterns("__pycache__", "*.egg-info", "*.pyc"),
     )
+    shutil.copytree(
+        FF_ROOT / "src",
+        source / "src",
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
     dist = root / "dist"
     dist.mkdir()
     environment = build_environment()

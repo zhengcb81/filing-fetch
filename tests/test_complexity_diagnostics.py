@@ -87,7 +87,7 @@ def test_missing_input_fails_instead_of_silently_reporting_zero(tmp_path):
 
 
 def test_current_sources_are_measurable_without_score_thresholds():
-    report = _tool().measure([ROOT / "scripts"])
+    report = _tool().measure([ROOT / "src", ROOT / "scripts"])
     assert report["diagnostic_only"] is True
     assert report["errors"] == []
     assert report["files"]

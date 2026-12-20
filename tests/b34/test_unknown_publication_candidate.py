@@ -6,9 +6,9 @@ from unittest.mock import patch
 
 import pytest
 
-import fetch_filing
-from ff_source_candidate import validate_source_candidate
-from filing_contracts import FilingFetchError, validate_handle, validate_handle_metadata
+import filing_fetch.jobs.fetch_filing as fetch_filing
+from filing_fetch.jobs.ff_source_candidate import validate_source_candidate
+from filing_fetch.transport.filing_contracts import FilingFetchError, validate_handle, validate_handle_metadata
 from support import bounded_side_effect
 from test_bundle_compat import _base_handle
 from test_source_ref_v2_db_query import (

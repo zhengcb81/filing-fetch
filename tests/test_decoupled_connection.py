@@ -8,8 +8,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from ff_configuration import load_connection_root  # noqa: E402
-from ff_company_wiki_connection import command_for, connection_cwd  # noqa: E402
+from filing_fetch.transport.ff_configuration import load_connection_root  # noqa: E402
+from filing_fetch.transport.ff_company_wiki_connection import command_for, connection_cwd  # noqa: E402
 
 
 def test_external_connection_has_no_catalog_layout_requirement(tmp_path):
@@ -35,7 +35,7 @@ def test_missing_operation_never_falls_back_to_an_unconfigured_producer(tmp_path
 
 
 def test_discovery_uses_the_configured_provider_routes_without_download_intent(tmp_path):
-    from ff_company_wiki_connection import WikiConnection
+    from filing_fetch.transport.ff_company_wiki_connection import WikiConnection
 
     config = tmp_path / "custom acquisition.yaml"
     endpoint = WikiConnection(tmp_path, {"catalog": ("catalog-command",)}, config)
@@ -48,9 +48,9 @@ def test_discovery_uses_the_configured_provider_routes_without_download_intent(t
 
 
 def test_transcript_and_statements_use_same_connection(tmp_path, monkeypatch):
-    from ff_company_wiki_connection import WikiConnection
-    from transcript_tool_transport import EarningsTranscriptsTransport
-    from ff_financial_statements import build_cwp_command
+    from filing_fetch.transport.ff_company_wiki_connection import WikiConnection
+    from filing_fetch.transcripts.transcript_tool_transport import EarningsTranscriptsTransport
+    from filing_fetch.statements.ff_financial_statements import build_cwp_command
     endpoint = WikiConnection(tmp_path, {"query": ("external-query",),
         "open": ("external-open",), "transcript_import": ("external-import",),
         "financial_statements": ("external-statements",)})
@@ -67,7 +67,7 @@ def test_transcript_and_statements_use_same_connection(tmp_path, monkeypatch):
 def test_legacy_root_binds_native_owner_without_exporting_pythonpath(tmp_path, monkeypatch):
     import subprocess
 
-    from ff_company_wiki_connection import connection_environment, legacy_handle_root
+    from filing_fetch.transport.ff_company_wiki_connection import connection_environment, legacy_handle_root
 
     checkout = tmp_path / "owner checkout"
     pkg = checkout / "src" / "company_wiki" / "source_catalog"
@@ -105,7 +105,7 @@ def test_data_root_uses_selected_python_user_install_without_importing_data(tmp_
     import os
     import subprocess
 
-    from ff_company_wiki_connection import connection_environment
+    from filing_fetch.transport.ff_company_wiki_connection import connection_environment
 
     monkeypatch.setenv("PYTHONUSERBASE", str(tmp_path / "user_install"))
     monkeypatch.delenv("PYTHONNOUSERSITE", raising=False)

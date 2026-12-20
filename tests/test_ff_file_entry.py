@@ -6,6 +6,7 @@ import sys
 
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+SRC = Path(__file__).resolve().parents[1] / "src"
 
 
 def _run(args, cwd):
@@ -22,7 +23,7 @@ def test_old_file_launch_and_owner_import_are_independent(tmp_path):
     check = """
 import sys
 sys.path.insert(0, sys.argv[1])
-import fetch_filing as entry
+import filing_fetch.jobs.fetch_filing as entry
 from filing_fetch.composition import complete_filing_v2, identify_company, resolve_filing
 from filing_fetch.cli.short_filing import main
 assert {k for k in vars(entry) if k.startswith('_') and not k.startswith('__')} == set()
@@ -32,5 +33,5 @@ assert entry.identify_company is identify_company
 assert entry.resolve_filing is resolve_filing
 assert entry.main is main
 """
-    cold = _run(["-I", "-c", check, str(SCRIPTS)], tmp_path)
+    cold = _run(["-I", "-c", check, str(SRC)], tmp_path)
     assert cold.returncode == 0, cold.stderr

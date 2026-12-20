@@ -13,6 +13,7 @@ import pytest
 from feedback_sink_faults import append_fault, assert_sink_failures, mkdir_fault
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+SRC = Path(__file__).resolve().parents[1] / "src"
 
 
 def cli(tmp, script, args=(), body="", **env):
@@ -332,7 +333,7 @@ def test_native_config_failure_and_usage_read_same_owner_attempt_without_replay(
 
 
 def test_failed_job_and_unknown_cost_remain_two_independent_observations(tmp_path, monkeypatch):
-    from ff_job_feedback import publish_job_observation
+    from filing_fetch.jobs.ff_job_feedback import publish_job_observation
 
     monkeypatch.setenv("RESEARCH_FEEDBACK_DIR", str(tmp_path))
     monkeypatch.delenv("RESEARCH_FEEDBACK_OUT", raising=False)
@@ -355,9 +356,9 @@ def test_failed_job_and_unknown_cost_remain_two_independent_observations(tmp_pat
 
 
 def test_typed_budget_refusal_is_visible_without_mislabeling_unknown_provider_cost(tmp_path):
-    from ff_short_feedback import observation_rows
+    from filing_fetch.transport.ff_short_feedback import observation_rows
     from test_feedback_observation import _identity
-    from ff_provider_cause import validated_acquisition_failure
+    from filing_fetch.transport.ff_provider_cause import validated_acquisition_failure
 
     receipt = {
         "schema_version": "acquisition-failure/1",
@@ -501,9 +502,10 @@ def test_killed_native_job_is_recovered_by_cold_status_without_another_execution
 import pathlib,sys
 sys.path.insert(0,sys.argv.pop(1))
 marker=pathlib.Path(sys.argv.pop(1))
-import ff_job, ff_job_runner
+import filing_fetch.jobs.ff_job as ff_job
+import filing_fetch.jobs.ff_job_runner as ff_job_runner
 def parked(*args, **kwargs):
-    from ff_persistence import atomic_write_text
+    from filing_fetch.transport.ff_persistence import atomic_write_text
     atomic_write_text(marker, "1")
     sys.stdin.buffer.read(1)
     raise RuntimeError("test process should have terminated first")
@@ -520,7 +522,7 @@ raise SystemExit(ff_job.main())
             "utf8",
             "-c",
             worker,
-            str(SCRIPTS),
+            str(SRC),
             str(signal),
             "--jobs-dir",
             str(jobs),
@@ -583,8 +585,8 @@ def test_login_launcher_reports_missing_interpreter_without_registering_a_task(t
 
 
 def test_external_owners_never_inherit_filing_fetch_delivery_paths(tmp_path, monkeypatch):
-    from ff_company_wiki_connection import connection_environment
-    from ff_runtime_feedback import owner_child_environment
+    from filing_fetch.transport.ff_company_wiki_connection import connection_environment
+    from filing_fetch.transport.ff_runtime_feedback import owner_child_environment
 
     private = (
         "RESEARCH_FEEDBACK_OUT",
@@ -642,9 +644,9 @@ def test_unavailable_transport_is_repaired_from_existing_native_job_on_cold_read
 
 def test_multiple_outstanding_slots_survive_restart_and_replay_independently(tmp_path, monkeypatch):
     from datetime import timedelta
-    from ff_refresh_owners import Deployment
-    from ff_refresh_runner import run_tick
-    from ff_refresh_store import RefreshStore
+    from filing_fetch.refresh.ff_refresh_owners import Deployment
+    from filing_fetch.refresh.ff_refresh_runner import run_tick
+    from filing_fetch.refresh.ff_refresh_store import RefreshStore
     from test_refresh_runner import Owners, TIME, _settings
 
     jobs = tmp_path / "jobs"

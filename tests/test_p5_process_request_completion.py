@@ -10,10 +10,10 @@ import time
 import pytest
 
 from e2e_support.cwp_runtime import isolated_environment, run_quiet
-from ff_company_wiki_connection import WikiConnection
-from ff_errors import FilingFetchError
-from ff_financial_statements import fetch_statements
-from ff_process_transport import ChildFailed
+from filing_fetch.transport.ff_company_wiki_connection import WikiConnection
+from filing_fetch.transport.ff_errors import FilingFetchError
+from filing_fetch.statements.ff_financial_statements import fetch_statements
+from filing_fetch.transport.ff_process_transport import ChildFailed
 from filing_fetch.adapters.catalog import WikiCatalogAdapter
 from test_local_source_prepare import _prepared
 from test_source_ref_v2_db_query import _query

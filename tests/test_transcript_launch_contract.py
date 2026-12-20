@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import transcript_tool_transport as transport_module  # noqa: E402
+import filing_fetch.transcripts.transcript_tool_transport as transport_module  # noqa: E402
 
 SENTINEL = "w07-synthetic-credential-never-public"
 
@@ -169,8 +169,8 @@ def test_configured_relative_file_resolves_against_selected_config_not_cwd(tmp_p
 
 @pytest.mark.parametrize("started", [None, False, True])
 def test_usage_started_survives_companion_and_public_v2_serializer(started):
-    from transcript_companion import resolve_companion_transcript
-    from ff_v2_envelope import success_envelope
+    from filing_fetch.transcripts.transcript_companion import resolve_companion_transcript
+    from filing_fetch.transport.ff_v2_envelope import success_envelope
     from test_transcript_companion_transport import _request as companion_request, _filing
     class Port:
         def lookup_exact(self, **kwargs):
@@ -193,7 +193,7 @@ def test_usage_started_survives_companion_and_public_v2_serializer(started):
 
 
 def test_real_ff_config_loader_accepts_only_additive_credential_source_path(tmp_path):
-    from fetch_filing import load_company_wiki_root
+    from filing_fetch.jobs.fetch_filing import load_company_wiki_root
     wiki = tmp_path / "wiki"
     (wiki / "config").mkdir(parents=True)
     (wiki / "config" / "source_catalog.yaml").write_text("fixture", encoding="utf-8")
@@ -205,8 +205,8 @@ def test_real_ff_config_loader_accepts_only_additive_credential_source_path(tmp_
 
 @pytest.mark.parametrize("invalid", [None, {}, "", "  "])
 def test_real_ff_config_loader_rejects_malformed_source_without_reading_keys(tmp_path, invalid):
-    from fetch_filing import load_company_wiki_root
-    from filing_contracts import FilingFetchError
+    from filing_fetch.jobs.fetch_filing import load_company_wiki_root
+    from filing_fetch.transport.filing_contracts import FilingFetchError
     config = tmp_path / "company_wiki.json"
     config.write_text(json.dumps({"schema_version": "1.0", "company_wiki_root": str(tmp_path),
                                  "fmp_api_key_file": invalid}), encoding="utf-8")
@@ -248,7 +248,7 @@ def test_config_doctor_and_runtime_accept_the_same_optional_source_field(tmp_pat
     ("unavailable", "provider_credentials_rejected"),
     ("provider_error", "provider_credentials_leaked")])
 def test_wire_validator_accepts_typed_capability_and_credential_failures(status, reason):
-    from et_v2_contract import normalize_et_v2_result
+    from filing_fetch.transcripts.et_v2_contract import normalize_et_v2_result
     result = {"schema_version": "earnings-transcript-result/2", "request_id": "w07",
               "status": status, "error_code": reason, "provider": "fmp"}
     request = {"schema_version": "earnings-transcript-request/1", "request_id": "w07", "provider": "fmp"}
@@ -428,7 +428,7 @@ def test_bad_persistent_tool_has_measured_pre_http_zero(tmp_path, monkeypatch, t
 
 def test_public_loader_and_doctor_accept_persistent_tool_without_reading_key(tmp_path):
     import importlib.util
-    from fetch_filing import load_company_wiki_root
+    from filing_fetch.jobs.fetch_filing import load_company_wiki_root
     wiki, _, config = _persistent_launch_config(tmp_path)
     assert load_company_wiki_root(config_path=config) == wiki.resolve()
     spec=importlib.util.spec_from_file_location("main_launch_doctor",
@@ -442,8 +442,8 @@ def test_public_loader_and_doctor_accept_persistent_tool_without_reading_key(tmp
 
 @pytest.mark.parametrize("invalid", [None, {}, "", "  "])
 def test_public_loader_rejects_malformed_persistent_tool(tmp_path, invalid):
-    from fetch_filing import load_company_wiki_root
-    from filing_contracts import FilingFetchError
+    from filing_fetch.jobs.fetch_filing import load_company_wiki_root
+    from filing_fetch.transport.filing_contracts import FilingFetchError
     wiki, _, config = _persistent_launch_config(tmp_path)
     payload=json.loads(config.read_text(encoding="utf-8"))
     payload["earnings_transcripts_tool"]=invalid
@@ -592,21 +592,22 @@ import os
 from pathlib import Path
 import sys
 
-blocked = {"ff_company_wiki_connection", "company_wiki", "ff_job_runner"}
+blocked = {"filing_fetch.transport.ff_company_wiki_connection", "company_wiki",
+           "filing_fetch.jobs.ff_job_runner"}
 class Boundary(MetaPathFinder):
     def find_spec(self, name, *args):
-        if name.split('.')[0] in blocked:
+        if name in blocked or any(name.startswith(item + ".") for item in blocked):
             raise AssertionError("CWP_OR_RUNNER_IMPORTED:" + name)
         return None
 sys.meta_path.insert(0, Boundary())
 try:
-    import ff_company_wiki_connection
+    import filing_fetch.transport.ff_company_wiki_connection as ff_company_wiki_connection
 except AssertionError as exc:
-    assert str(exc) == "CWP_OR_RUNNER_IMPORTED:ff_company_wiki_connection"
+    assert str(exc) == "CWP_OR_RUNNER_IMPORTED:filing_fetch.transport.ff_company_wiki_connection"
 else:
     raise AssertionError("The import blocker did not execute")
 
-from ff_et_process import TranscriptProcess
+from filing_fetch.transcripts.ff_et_process import TranscriptProcess
 
 process = TranscriptProcess(
     tool_location=(Path(sys.argv[1]), "transcript_tool_unavailable"),
@@ -625,7 +626,7 @@ assert not blocked.intersection(sys.modules)
     monkeypatch.delenv("FMP_API_KEY", raising=False)
     monkeypatch.delenv("FMP_API_KEY_FILE", raising=False)
     environment = os.environ.copy()
-    environment["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "scripts")
+    environment["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
     result = subprocess.run(
         [sys.executable, "-B", "-c", script, str(child)],
         cwd=tmp_path, env=environment, stdin=subprocess.DEVNULL, capture_output=True,

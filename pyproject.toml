@@ -11,91 +11,27 @@ dependencies = ["tzdata; sys_platform == 'win32'"]
 
 [project.scripts]
 filing-fetch = "filing_fetch.cli:console_main"
-ff-statements = "fetch_statements:console_main"
-ff-job = "ff_job:console_main"
-ff-job-feedback = "ff_job_feedback:console_main"
-ff-scheduled-refresh = "ff_scheduled_refresh:console_main"
-ff-scheduled-windows = "ff_scheduled_windows:console_main"
-ff-t3-receipt = "ff_t3_receipt:console_main"
+ff-statements = "filing_fetch.statements.fetch_statements:console_main"
+ff-job = "filing_fetch.jobs.ff_job:console_main"
+ff-job-feedback = "filing_fetch.jobs.ff_job_feedback:console_main"
+ff-scheduled-refresh = "filing_fetch.refresh.ff_scheduled_refresh:console_main"
+ff-scheduled-windows = "filing_fetch.refresh.ff_scheduled_windows:console_main"
+ff-t3-receipt = "filing_fetch.transcripts.ff_t3_receipt:console_main"
 
 [tool.setuptools]
 # One installed copy of the existing owner runtime and file entry modules.
-package-dir = {"" = "scripts"}
+package-dir = {"" = "src"}
 packages = [
     "filing_fetch",
     "filing_fetch.adapters",
     "filing_fetch.cli",
     "filing_fetch.domain",
     "filing_fetch.usecases",
-]
-py-modules = [
-    "et_v2_contract",
-    "fetch_filing",
-    "fetch_statements",
-    "ff_catalog_retry",
-    "ff_company_wiki_connection",
-    "ff_configuration",
-    "ff_deployment_files",
-    "ff_direct_run",
-    "ff_errors",
-    "ff_et_configuration",
-    "ff_et_process",
-    "ff_feedback_cli",
-    "ff_feedback_context",
-    "ff_feedback_delivery",
-    "ff_feedback_diagnostic",
-    "ff_feedback_packets",
-    "ff_financial_statements",
-    "ff_job",
-    "ff_job_contracts",
-    "ff_job_feedback",
-    "ff_job_observation",
-    "ff_job_engines",
-    "ff_job_errors",
-    "ff_job_recovery",
-    "ff_job_runner",
-    "ff_job_spend_contract",
-    "ff_job_store",
-    "ff_local_preparation_observation",
-    "ff_local_source_prepare",
-    "ff_operation_usage",
-    "ff_owner_paths",
-    "ff_pathless_payload",
-    "ff_persistence",
-    "ff_process_transport",
-    "ff_process_tree",
-    "ff_provider_cause",
-    "ff_redaction",
-    "ff_request_diagnostic_contract",
-    "ff_refresh_contracts",
-    "ff_refresh_deployment",
-    "ff_refresh_feedback",
-    "ff_refresh_owners",
-    "ff_refresh_policy",
-    "ff_refresh_runner",
-    "ff_refresh_store",
-    "ff_request_context",
-    "ff_run_input",
-    "ff_runtime_feedback",
-    "ff_runtime_log",
-    "ff_scheduled_refresh",
-    "ff_scheduled_windows",
-    "ff_short_feedback",
-    "ff_source_candidate",
-    "ff_source_failure",
-    "ff_source_ref",
-    "ff_statement_feedback",
-    "ff_statement_usecase",
-    "ff_t3_native",
-    "ff_t3_receipt",
-    "ff_t3_workspace",
-    "ff_transcript_entrypoint",
-    "ff_v2_envelope",
-    "filing_contracts",
-    "transcript_companion",
-    "transcript_reuse_selection",
-    "transcript_tool_transport",
-    "transcript_view_transport",
+    "filing_fetch.jobs",
+    "filing_fetch.refresh",
+    "filing_fetch.statements",
+    "filing_fetch.transcripts",
+    "filing_fetch.transport",
 ]
 
 [tool.ruff]
@@ -105,7 +41,7 @@ target-version = "py313"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-m 'not live'"
-pythonpath = [".", "scripts", "tests"]
+pythonpath = [".", "src", "scripts", "tests"]
 markers = [
   "unit: isolated component behavior",
   "contract: public interface behavior",
@@ -117,7 +53,7 @@ markers = [
 ]
 
 [tool.coverage.run]
-source = ["scripts"]
+source = ["src"]
 omit = ["tests/*"]
 concurrency = ["multiprocessing"]
 parallel = true
@@ -132,9 +68,9 @@ fail_under = 90
 # The whole installed source tree and repository tools (excluding the frozen vendored gate spec)
 # are checked so every published console script and repository tool is covered.
 platform = "linux"
-mypy_path = ["scripts", "tools/offline_contract_matrix"]
+mypy_path = ["src", "scripts", "tools/offline_contract_matrix"]
 explicit_package_bases = true
-files = ["scripts", "tools"]
+files = ["src", "scripts", "tools"]
 exclude = ["^tools[/\\\\]anti_trick_gate_spec[/\\\\]"]
 warn_unused_ignores = true
 

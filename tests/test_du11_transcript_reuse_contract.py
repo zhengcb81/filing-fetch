@@ -15,9 +15,9 @@ from typing import Any
 
 import pytest
 
-from transcript_companion import resolve_companion_transcript
-import transcript_tool_transport
-from transcript_tool_transport import EarningsTranscriptsTransport
+from filing_fetch.transcripts.transcript_companion import resolve_companion_transcript
+import filing_fetch.transcripts.transcript_tool_transport as transcript_tool_transport
+from filing_fetch.transcripts.transcript_tool_transport import EarningsTranscriptsTransport
 
 AS_OF = "2026-09-30"
 REQUEST_ID = "urn:company-wiki:source-request:sha256:" + "c" * 64
@@ -827,7 +827,7 @@ def test_explicit_local_source_mismatch_does_not_trigger_acquisition(monkeypatch
 def test_the_public_v2_envelope_keeps_the_real_provider_and_measured_zero(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: Path
 ) -> None:
-    from ff_v2_envelope import _transcript_result
+    from filing_fetch.transport.ff_v2_envelope import _transcript_result
 
     fake = FakeCWP(queries=[query_found(LOCAL_RAW)])
     transport = build(monkeypatch, fake, tool)
@@ -879,7 +879,7 @@ def test_an_et_timeout_is_a_retryable_provider_timeout_without_a_second_download
     failure: str,
 ) -> None:
     """FF-G06: a stopped child is an unnamed outcome, never an oversized result."""
-    from ff_process_transport import ChildTimeout
+    from filing_fetch.transport.ff_process_transport import ChildTimeout
     import subprocess
 
     raised = (

@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from textwrap import dedent
 
-from ff_runtime_feedback import FeedbackRouting, identity, publish
+from filing_fetch.transport.ff_runtime_feedback import FeedbackRouting, identity, publish
 
 
 def test_real_native_packet_cold_read_without_loading_runtime(tmp_path):
@@ -19,14 +19,16 @@ def test_real_native_packet_cold_read_without_loading_runtime(tmp_path):
     ready, = root.glob("*.ready")
     before = {path.name: path.read_bytes() for path in root.iterdir() if path.is_file()}
 
-    source = Path(__file__).resolve().parents[1] / "scripts"
+    source = Path(__file__).resolve().parents[1] / "src"
     program = dedent("""
         from pathlib import Path
         import json
         import sys
 
-        banned = {"ff_runtime_feedback", "ff_job_runner", "ff_job_store", "ff_configuration",
-                  "ff_process_transport", "ff_scheduled_refresh", "sqlite3"}
+        banned = {"filing_fetch.transport.ff_runtime_feedback", "filing_fetch.jobs.ff_job_runner",
+                  "filing_fetch.jobs.ff_job_store", "filing_fetch.transport.ff_configuration",
+                  "filing_fetch.transport.ff_process_transport",
+                  "filing_fetch.refresh.ff_scheduled_refresh", "sqlite3"}
 
         class NoOwnerRuntime:
             def find_spec(self, fullname, path=None, target=None):
@@ -35,7 +37,7 @@ def test_real_native_packet_cold_read_without_loading_runtime(tmp_path):
 
         sys.path.insert(0, sys.argv[1])
         sys.meta_path.insert(0, NoOwnerRuntime())
-        from ff_feedback_packets import read_native_diagnostic
+        from filing_fetch.transport.ff_feedback_packets import read_native_diagnostic
 
         detail, unreadable = read_native_diagnostic(sys.argv[3], [Path(sys.argv[2])])
         assert unreadable is None and not banned.intersection(sys.modules)

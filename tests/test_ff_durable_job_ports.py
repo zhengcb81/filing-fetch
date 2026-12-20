@@ -7,15 +7,18 @@ from textwrap import dedent
 
 
 def test_durable_job_preserves_original_outcome_when_delivery_fails(tmp_path):
-    source = Path(__file__).resolve().parents[1] / "scripts"
+    source = Path(__file__).resolve().parents[1] / "src"
     program = dedent("""
         from copy import deepcopy
         import sys
 
         denied = {
-            "ff_job_store", "ff_job_engines", "ff_job_observation", "ff_process_transport",
-            "ff_runtime_feedback", "ff_runtime_log", "ff_persistence", "ff_configuration",
-            "ff_financial_statements", "ff_transcript_entrypoint", "sqlite3",
+            "filing_fetch.jobs.ff_job_store", "filing_fetch.jobs.ff_job_engines",
+            "filing_fetch.jobs.ff_job_observation", "filing_fetch.transport.ff_process_transport",
+            "filing_fetch.transport.ff_runtime_feedback", "filing_fetch.transport.ff_runtime_log",
+            "filing_fetch.transport.ff_persistence", "filing_fetch.transport.ff_configuration",
+            "filing_fetch.statements.ff_financial_statements",
+            "filing_fetch.transcripts.ff_transcript_entrypoint", "sqlite3",
             "filing_fetch.composition", "filing_fetch.adapters",
         }
         class DenyHosts:
@@ -141,15 +144,15 @@ def test_durable_job_preserves_original_outcome_when_delivery_fails(tmp_path):
 def test_durable_runner_uses_stable_64_hex_static_version_without_tree_hash(tmp_path):
     import re
 
-    scripts = Path(__file__).resolve().parents[1] / "scripts"
+    src = Path(__file__).resolve().parents[1] / "src"
     program = (
         "import sys; sys.path.insert(0, sys.argv[1]); "
-        "import ff_job_runner; print(ff_job_runner._RUNNER_VERSION)"
+        "import filing_fetch.jobs.ff_job_runner as ff_job_runner; print(ff_job_runner._RUNNER_VERSION)"
     )
 
     def fingerprint():
         result = subprocess.run(
-            [sys.executable, "-I", "-S", "-B", "-c", program, str(scripts)],
+            [sys.executable, "-I", "-S", "-B", "-c", program, str(src)],
             cwd=tmp_path, capture_output=True, text=True, timeout=20,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
