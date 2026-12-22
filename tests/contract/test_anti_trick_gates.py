@@ -43,7 +43,6 @@ MACHINE_ENTRYPOINTS = (
     "src/filing_fetch/jobs/ff_job_feedback.py",
     "src/filing_fetch/refresh/ff_scheduled_refresh.py",
     "src/filing_fetch/refresh/ff_scheduled_windows.py",
-    "src/filing_fetch/transcripts/ff_t3_receipt.py",
     "src/filing_fetch/cli/short_filing.py",
 )
 LOG_SINKS = (

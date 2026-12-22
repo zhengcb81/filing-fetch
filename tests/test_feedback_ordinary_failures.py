@@ -54,7 +54,6 @@ def runtime_rows(directory):
 @pytest.mark.parametrize(("script", "args", "body", "code", "reason"), [
     ("ff_job", ("--jobs-dir", "state", "submit"), "[]", 2, "request_error"),
     ("ff_job_feedback", ("reconcile", "--jobs-dir", "state"), "{", 1, "reconcile_failed"),
-    ("ff_t3_receipt", ("--receipts-dir", "bad-receipts", "get", "--latest"), "", 1, "receipt_io_failed"),
 ])
 def test_public_cli_failure_lands_native_rotating_diagnostic_without_wire_noise(
     tmp_path, script, args, body, code, reason,
@@ -97,7 +96,7 @@ def test_runtime_log_fallback_keeps_the_original_job_json_and_stderr(tmp_path):
     assert record["run_id"] == "runtime-fallback"
 
 
-@pytest.mark.parametrize("script", ["ff_job_feedback", "ff_t3_receipt"])
+@pytest.mark.parametrize("script", ["ff_job_feedback"])
 def test_control_cli_argument_refusal_uses_local_log_only(tmp_path, script):
     outbox = tmp_path / "outbox"
     result = cli(tmp_path, script, ["--private-marker"], "", RESEARCH_FEEDBACK_DIR=str(outbox),

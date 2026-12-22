@@ -44,7 +44,6 @@ def _deployment_root() -> Path | None:
 OWNER_ROOT = _deployment_root()
 DEFAULT_JOBS_DIR = None if OWNER_ROOT is None else OWNER_ROOT / ".ff_jobs"
 DEFAULT_CONFIG = None if OWNER_ROOT is None else OWNER_ROOT / "config" / "company_wiki.json"
-DEFAULT_T3_DIR = None if OWNER_ROOT is None else OWNER_ROOT / ".ff_t3_assurance"
 
 
 

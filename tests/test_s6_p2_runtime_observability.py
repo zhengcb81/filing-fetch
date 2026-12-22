@@ -57,7 +57,6 @@ def rows(root, name="runtime-errors.jsonl"):
     ("ff_job", ["--" + TOKEN], False),
     ("ff_scheduled_refresh", ["--" + TOKEN], False),
     ("ff_scheduled_windows", ["--" + TOKEN], False),
-    ("ff_t3_receipt", ["--" + TOKEN], True),
     ("ff_job_feedback", ["get-diagnostic", TOKEN], True),
     ("ff_job_feedback", ["get-direct-run", "--run-id", TOKEN], True),
     ("ff_job_feedback", ["get-report", TOKEN], True),

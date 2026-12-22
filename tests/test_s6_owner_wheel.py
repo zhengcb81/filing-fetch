@@ -60,7 +60,6 @@ def test_clean_wheel_exposes_existing_owner_commands(tmp_path):
         "ff-job-feedback": "filing_fetch.jobs.ff_job_feedback",
         "ff-scheduled-refresh": "filing_fetch.refresh.ff_scheduled_refresh",
         "ff-scheduled-windows": "filing_fetch.refresh.ff_scheduled_windows",
-        "ff-t3-receipt": "filing_fetch.transcripts.ff_t3_receipt",
     }
     for command, module in commands.items():
         executable = bin_dir / (command + suffix)
@@ -75,7 +74,6 @@ def test_clean_wheel_exposes_existing_owner_commands(tmp_path):
         ("ff-statements", [], b"{", 2),
         ("ff-job", ["--jobs-dir", str(jobs), "list_jobs"], b"", 0),
         ("ff-scheduled-refresh", ["--jobs-dir", str(jobs), "status"], b"", 0),
-        ("ff-t3-receipt", ["--receipts-dir", str(receipts), "get", "--run-id", "missing"], b"", 2),
     )
     env["RESEARCH_FEEDBACK_DIR"] = str(empty / "feedback")
     for command, args, data, expected in cases:

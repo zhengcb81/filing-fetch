@@ -16,7 +16,6 @@ ff-job = "filing_fetch.jobs.ff_job:console_main"
 ff-job-feedback = "filing_fetch.jobs.ff_job_feedback:console_main"
 ff-scheduled-refresh = "filing_fetch.refresh.ff_scheduled_refresh:console_main"
 ff-scheduled-windows = "filing_fetch.refresh.ff_scheduled_windows:console_main"
-ff-t3-receipt = "filing_fetch.transcripts.ff_t3_receipt:console_main"
 
 [tool.setuptools]
 # One installed copy of the existing owner runtime and file entry modules.
