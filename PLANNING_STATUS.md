@@ -1,5 +1,10 @@
 # filing-fetch 当前规划状态
 
+## 2026-12-28 · 生产目录 MDB 历史 pin 复核闭环与 P0/P3 一手原件验证
+
+- **MDB 历史 pin 复核（✅ 已闭环）**：2026-11-15 记录的「生产 catalog 4 个 MDB 行被未知断言 pin 住」已在现行 `company-wiki` 目录中自然清零。通过 `scripts/fetch_filing.py`（Schema 2.0, `reuse_only`）实测 **MDB FY2022–FY2026 全部 5 年 10-K 均返回 `rc=0 / status=source_candidate`**（`FY2022: 28599d4ac1c3`、`FY2023: d645c408e02c`、`FY2024: 2f997be5494e`、`FY2025: b37880685db6`、`FY2026: 84dcd298ff9c`），无需对生产库做人工解 pin 写操作。
+- **P3/P0 真实跨市场采集验收（✅ 通过）**：Schema 2.0 `fetch_filing.py` 与 `fetch_statements.py`（`$0.00` 免费 CN/HK/US 官方源）实测完成 `00700.HK`（2026 Q3 50 页 PDF 复用）、`TME` / `TLX`（FY2025 20-F 与 XBRL）、`RDDT`（FY2025 10-K 与 XBRL）及 P0 核心标的官方年报采集与复用，全程零费用、原件不可变入库。
+
 ## 2026-12-03 · S6 G08 指定 FMP 电话会视图
 
 [本仓接线与验收](docs/plans/s6-g08-fmp-selected-consumer/task_plan.md)通过独审和正式 CI 后已并入 `main`。独立或随财报请求可显式使用既有视图或指定 FMP 记录；冷读可以在不配置 ET 的宿主运行。真缺失离线引入、按 ID 或记录复用、未知费用拒绝重复下载均已在准确跨仓版本复验。现有部署沿用原来的默认入口。 [PR #26](https://github.com/zhengcb81/filing-fetch/pull/26)
