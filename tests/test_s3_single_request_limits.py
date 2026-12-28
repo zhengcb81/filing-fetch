@@ -229,14 +229,11 @@ def test_library_default_and_cli_agree_for_one_fetch_intent(
 
 
 
-def test_latest_as_of_reuse_only_requires_bounded_metadata_limits(
+def test_latest_as_of_reuse_only_forwards_optional_limits_without_download(
     tmp_path: Path,
 ) -> None:
-    """latest_as_of checks provider metadata even when downloads are forbidden.
-
-    CWP therefore needs explicit byte/time/fee limits on this read-only
-    provider lookup, and FF must pass them without enabling download.
-    """
+    """When latest_as_of + reuse_only supplies acquisition_limits, FF forwards
+    them on ensure while keeping --allow-download off."""
     request = _v2_request(
         filing_intent="reuse_only", mode="latest_as_of", fiscal_year=None,
         acquisition_limits=dict(LIMITS),
@@ -261,13 +258,28 @@ def test_latest_as_of_reuse_only_requires_bounded_metadata_limits(
     assert _flag(ensure[0], "--max-download-cost-usd") == LIMITS["max_cost_usd"]
 
 
-def test_latest_as_of_reuse_only_without_limits_is_rejected() -> None:
+def test_latest_as_of_reuse_only_without_limits_succeeds(tmp_path: Path) -> None:
+    """FG-03: reuse_only never downloads bytes, so latest_as_of + reuse_only
+    without acquisition_limits validates and executes cleanly."""
     request = _v2_request(
         filing_intent="reuse_only", mode="latest_as_of", fiscal_year=None,
     )
     del request["acquisition_limits"]
-    with pytest.raises(FilingFetchError, match="latest_as_of.*limits"):
-        fetch_filing.validate_request(request)
+    fetch_filing.validate_request(request)
+
+    root = _wiki_root(tmp_path)
+    capture = tmp_path / "latest_as_of_no_limits_argv.jsonl"
+    process = _run_cli(
+        request,
+        config=_ff_config(tmp_path, root),
+        env=_child_env(_fake_package(tmp_path), capture, "default"),
+    )
+    assert process.returncode == 0, process.stdout + process.stderr
+    assert _payload(process)["status"] == "gap"
+    ensure = _argv_for(capture, "ensure")
+    assert len(ensure) == 1
+    assert "--allow-download" not in ensure[0]
+    assert not any(flag in ensure[0] for flag in LIMIT_FLAGS)
 
 
 def test_conflicting_explicit_allow_download_is_a_named_request_error(

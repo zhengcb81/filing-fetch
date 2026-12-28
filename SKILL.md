@@ -28,7 +28,8 @@ are described in [Scheduled document refresh](docs/scheduled-refresh.md).
 
 | The task needs | Entry point |
 |---|---|
-| The **original filing document** (PDF/HTML annual, quarterly, regulatory filing, transcripts) or its narrative | `scripts/fetch_filing.py` (this file's main command) |
+| The **original filing document** (PDF/HTML annual, quarterly, regulatory filing) or its narrative | `scripts/fetch_filing.py` (this file's main command) |
+| **Standalone exact-period earnings-call transcript** (`reuse_only` local-first, `$0`, decoupled from filing fetch) | `scripts/fetch_transcript.py` (see the standalone transcript section below) |
 | **Historical financial statement VALUES** for a company (`CN`/`US`/`HK` — income statement / balance sheet / cash flow rows across periods) | `scripts/fetch_statements.py` (see the section below) |
 
 A company task that needs both calls each entry point once, independently —
@@ -83,12 +84,14 @@ budget.
 
 ## Acquisition limits
 
-`filing_intent: "fetch_if_missing"` **requires** `acquisition_limits`, and
-`reuse_only` **forbids** it (except bounded metadata discovery for
-`latest_as_of`). Legacy 1.1/1.2 can also supply this object when explicitly
+`filing_intent: "fetch_if_missing"` **requires** `acquisition_limits`.
+Any `reuse_only` request — both `mode: "exact"` and `mode: "latest_as_of"` —
+**may omit** `acquisition_limits` (because reuse never downloads original
+bytes); if supplied on `reuse_only`, its shape is still validated so one
+caller payload can serve both intents. Legacy 1.1/1.2 can also supply this object when explicitly
 acquiring. Explicit limits are never widened. Old schema 1.2 scopes without
 this object retain their supplied byte cap, the remaining FF request deadline,
-and a zero provider-fee cap; schema 2.0 always requires the complete object:
+and a zero provider-fee cap; schema 2.0 `fetch_if_missing` always requires the complete object:
 
 | Field | Rule |
 |---|---|
@@ -163,7 +166,7 @@ Precise fields. Unknown fields are rejected.
 | `company_query` | yes | Fuzzy name / brand / ticker; `entity` + `security_id` are *forbidden* |
 | `document_kind` | yes | `annual_report`, `semi_annual_report`, `quarterly_report`, … |
 | `as_of_date` | yes | `YYYY-MM-DD` |
-| `filing_intent` | yes | `reuse_only` (no `acquisition_limits`) or `fetch_if_missing` (requires them) |
+| `filing_intent` | yes | `reuse_only` (`acquisition_limits` optional for both `exact` and `latest_as_of`) or `fetch_if_missing` (requires `acquisition_limits`) |
 | `mode` | no | `exact` (needs `fiscal_year`) or `latest_as_of` (forbids `fiscal_year`) |
 | `fiscal_year` | no | Integer (rejects bool) |
 | `market`, `exchange` | no | Hints only — identity stays verified/active |
@@ -174,8 +177,35 @@ Precise fields. Unknown fields are rejected.
 ### Companion transcript (`companion_transcript`)
 
 The filing and the earnings-call transcript are **independent results**: a
-transcript failure never rolls back a successful filing, and a filing `gap`
-marks the transcript `not_applicable`.
+transcript failure never rolls back a successful filing, and a non-fatal filing
+outcome (`gap`, `not_found`, `ambiguous`) never drops a requested `reuse_only`
+companion transcript lookup when verified company identity is already
+available. On `provider_unavailable` (including `provider_entitlement_required`),
+a clear non-leaky `hint` notes that local company-wiki reuse was checked first
+(`$0`) and external provider entitlement is missing, so downstream callers can
+record `latest_earnings_call: not_available` cleanly without treating it as a
+crash.
+
+### Standalone transcript lookup (`scripts/fetch_transcript.py`)
+
+Query or reuse an exact-period earnings-call transcript directly without
+bundling a filing request. Local `company-wiki` reuse (`$0`) is always checked
+first; `intent` defaults to `reuse_only` (no `acquisition_limits` required),
+and `acquisition_limits` is required only when `intent == "fetch_if_missing"`.
+
+```bash
+# Direct CLI flags (local-first reuse_only, $0):
+python scripts/fetch_transcript.py --company-query SPGI --market US --fiscal-year 2026 --fiscal-quarter 3 --as-of-date 2026-12-28
+
+# JSON stdin (schema ff-transcript-query/1):
+echo '{"company_query":"SPGI","market":"US","fiscal_year":2026,"fiscal_quarter":3,"as_of_date":"2026-12-28"}' \
+  | python scripts/fetch_transcript.py
+```
+
+Business statuses (`reused`, `downloaded`, `unknown_publication`, `not_found`,
+`provider_unavailable`, `provider_timeout`, `ambiguous`, `contract_pending`)
+exit `0`; `request_error` / `config_error` / `identity_error` / `upstream_error`
+exit `2`; unexpected fatal crashes exit `1`.
 
 | Field | Required | Notes |
 |---|---|---|
@@ -361,8 +391,8 @@ point-in-time evidence for backtests.
   ineffective modifiers).
 - An explicit `entity`/`security_id` without `company_query` is rejected —
   every request must go through verified-active identity.
-- A v2 `fetch_if_missing` request without all three ceilings, or a v2
-  `reuse_only` request carrying them, is rejected.
+- A v2 `fetch_if_missing` request without all three ceilings, or a malformed
+  `acquisition_limits` block on `reuse_only`, is rejected.
 - An `allow_download` argument that contradicts a v2 `filing_intent` is
   rejected instead of silently winning.
 - A handle whose `canonical_path` escapes the `companies/` subtree, whose

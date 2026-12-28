@@ -29,13 +29,17 @@ from filing_fetch.transport.ff_runtime_feedback import (
 )
 from filing_fetch.transport.ff_runtime_log import redact_text
 from filing_fetch.transport.ff_v2_envelope import error_envelope
-from filing_fetch.composition import complete_filing_v2, resolve_prepared_filing
+from filing_fetch.composition import (
+    complete_companion_reuse_v2,
+    complete_filing_v2,
+    resolve_prepared_filing,
+)
 from filing_fetch.domain.filing_protocol import (
     FILING_RESPONSE_SCHEMA_VERSION,
     FILING_V2_REQUEST_SCHEMA_VERSION,
 )
 from filing_fetch.domain.settings import DEFAULT_SETTINGS, FFSettings
-from filing_fetch.usecases.resolve import prepare_filing_execution
+from filing_fetch.usecases.resolve import FilingExecution, prepare_filing_execution
 
 _LOGGER = logging.getLogger("filing_fetch.cli.short_filing")
 
@@ -87,6 +91,8 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
     request: dict[str, Any] | None = None
     stats: dict[str, int] | None = None
     allow_download: bool | None = None
+    execution: FilingExecution | None = None
+    resolved_context: dict[str, RequestContext] = {}
     observation: ff_short_feedback.ShortObservation | None = None
 
     def emit(output: Any, exit_code: int, error: BaseException | None = None) -> int:
@@ -154,7 +160,6 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         allow_download = execution.allow_download
         if stats is None:
             stats = {"calls": 0, "downloads": 0}
-        resolved_context: dict[str, RequestContext] = {}
         if observation is not None:
             observation.dispatching()
         handle = resolve_prepared_filing(
@@ -186,6 +191,28 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         return emit(output, 0)
     except FilingFetchError as exc:
         if v2_response:
+            companion_result: dict[str, Any] | None = None
+            if (
+                exc.code in {"not_found", "ambiguous"}
+                and request is not None
+                and execution is not None
+                and isinstance(request.get("companion_transcript"), dict)
+                and request["companion_transcript"].get("intent") == "reuse_only"
+                and isinstance(exc.company_identity, dict)
+                and exc.company_identity.get("verified") is True
+                and exc.company_identity.get("active") is True
+            ):
+                if stats is None:
+                    stats = {"calls": 0, "downloads": 0}
+                companion_result = complete_companion_reuse_v2(
+                    request=request,
+                    company_identity=exc.company_identity,
+                    config_path=args.config,
+                    deadline=execution.deadline,
+                    stats=stats,
+                    request_context=resolved_context.get("context"),
+                    settings=settings,
+                )
             output = error_envelope(
                 exc.code,
                 redact_text(str(exc)),
@@ -201,6 +228,7 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
                 producer_exit_code=exc.producer_exit_code,
                 local_preparation_observation=exc.local_preparation_observation,
                 candidates=exc.candidates,
+                transcript=companion_result,
             )
             return emit(output, 2, exc)
         error_response: dict[str, Any] = {

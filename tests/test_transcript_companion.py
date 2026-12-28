@@ -122,10 +122,12 @@ def test_provider_unavailable_is_separate_child_result() -> None:
     result = resolve_companion_transcript(
         request=request(), filing_handle=filing(), transport=transport,
     )
-    assert result == {
-        "status": "provider_unavailable", "reason": "entitlement_required",
-        "retryable": False,
-    }
+    assert result["status"] == "provider_unavailable"
+    assert result["reason"] == "entitlement_required"
+    assert result["retryable"] is False
+    assert "company-wiki" in result["hint"]
+    assert "entitlement" in result["hint"]
+    assert "not_available" in result["hint"]
     assert [name for name, _ in transport.calls] == ["lookup", "acquire"]
 
 

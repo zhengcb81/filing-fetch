@@ -8,7 +8,6 @@ REQUEST_DIAGNOSTIC_SCHEMA = "filing-request-diagnostic/1"
 REQUEST_DIAGNOSTIC_PATHS = {
     "exact_requires_fiscal_year": frozenset({"fiscal_year"}),
     "latest_forbids_fiscal_year": frozenset({"fiscal_year"}),
-    "latest_reuse_requires_acquisition_limits": frozenset({"acquisition_limits"}),
     "acquisition_limits_invalid": frozenset({
         "acquisition_limits", "acquisition_limits.max_bytes",
         "acquisition_limits.timeout_seconds", "acquisition_limits.max_cost_usd",

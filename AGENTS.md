@@ -14,9 +14,10 @@
 
 ## 稳定公开入口（100% 向后兼容）
 
-- **7 个薄 CLI 入口（`scripts/`）** 与对应 `pyproject.toml` console scripts：
+- **8 个薄 CLI 入口（`scripts/`）** 与对应 `pyproject.toml` console scripts：
   - `scripts/fetch_filing.py` (`filing-fetch`)
   - `scripts/fetch_statements.py` (`ff-statements`)
+  - `scripts/fetch_transcript.py` (`ff-transcript`)
   - `scripts/ff_financial_statements.py`（兼容模块入口）
   - `scripts/ff_job.py` (`ff-job`)
   - `scripts/ff_job_feedback.py` (`ff-job-feedback`)

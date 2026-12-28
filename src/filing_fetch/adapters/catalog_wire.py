@@ -36,9 +36,10 @@ def _limit_arguments(request: dict[str, Any]) -> list[str]:
     """Return ceilings for bounded provider work declared by the request.
 
     They ride every argv built from this request - ``ensure`` and
-    ``close-gap`` both. Ordinary reuse_only and legacy v1 requests contribute
-    nothing; latest_as_of + reuse_only carries limits for metadata discovery
-    while still omitting ``--allow-download``.
+    ``close-gap`` both. Any ``reuse_only`` request (including ``latest_as_of``)
+    and legacy v1 requests may omit ``acquisition_limits`` and contribute
+    nothing; when provided, limits are forwarded without enabling
+    ``--allow-download``.
     """
     limits = request.get("acquisition_limits")
     if limits is None:

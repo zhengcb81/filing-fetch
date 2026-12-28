@@ -402,6 +402,8 @@ def interpret_pathless_operation(
         raise invalid_receipt("company-wiki operation download_events is invalid")
     if result["status"] == "gap":
         gap = _pathless_operation_gap(result, operation=operation)
+        if isinstance(company_identity, dict) and company_identity:
+            gap["company_identity"] = dict(company_identity)
         if stats is not None:
             stats["downloads"] = 0
         return gap

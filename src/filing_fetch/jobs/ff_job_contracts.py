@@ -101,7 +101,7 @@ _RESULT_KIND_FIELDS = {
         {"kind", "status", "statement_count", "usage", "calls"}
     ),
     "transcript.acquire": frozenset({
-        "kind", "status", "source_ref", "reason", "fiscal_year", "fiscal_quarter",
+        "kind", "status", "source_ref", "reason", "hint", "fiscal_year", "fiscal_quarter",
         "provider", "provider_requests", "provider_response_bytes", "provider_usage_complete",
         "publication_date", "calls", "downloads",
     }),

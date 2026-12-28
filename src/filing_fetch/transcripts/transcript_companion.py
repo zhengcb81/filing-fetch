@@ -4,14 +4,59 @@ from __future__ import annotations
 
 from datetime import date
 import logging
+import re
 from typing import Any, NamedTuple, Protocol, cast
 
 from filing_fetch.transport.ff_source_ref import validate_source_ref
 from filing_fetch.transport.ff_errors import FilingFetchError
+from filing_fetch.domain.filing_protocol import require_text, validate_iso_date
 from filing_fetch.domain.filing_request import validate_acquisition_limits, validate_companion_provider
 from filing_fetch.domain.transcript_view import TranscriptViewRequest
 
 _LOGGER = logging.getLogger("filing_fetch.transcript_companion")
+
+TRANSCRIPT_QUERY_SCHEMA_VERSION = "ff-transcript-query/1"
+_MARKET_CODE = re.compile(r"[A-Z]{2}")
+
+# Closed, non-leaky local-first hints for transcript provider unavailability
+# (FG-05). Never copy provider text, credentials, or filesystem paths.
+_TRANSCRIPT_UNAVAILABLE_HINTS: dict[str, str] = {
+    "provider_entitlement_required": (
+        "Local company-wiki catalog was checked first ($0) with no matching transcript; "
+        "the external transcript provider lacks entitlement for this request. "
+        "This is non-fatal: downstream consumers may record latest_earnings_call as not_available."
+    ),
+    "provider_entitlement_denied": (
+        "Local company-wiki catalog was checked first ($0) with no matching transcript; "
+        "the external transcript provider denied entitlement for this request. "
+        "This is non-fatal: downstream consumers may record latest_earnings_call as not_available."
+    ),
+    "entitlement_required": (
+        "Local company-wiki catalog was checked first ($0) with no matching transcript; "
+        "the external transcript provider lacks entitlement for this request. "
+        "This is non-fatal: downstream consumers may record latest_earnings_call as not_available."
+    ),
+    "provider_credentials_missing": (
+        "Local company-wiki catalog was checked first ($0) with no matching transcript; "
+        "external transcript provider credentials are not configured. "
+        "This is non-fatal: downstream consumers may record latest_earnings_call as not_available."
+    ),
+    "transcript_tool_not_configured": (
+        "Local company-wiki catalog was checked first ($0) with no matching transcript; "
+        "external transcript tool is not configured. "
+        "This is non-fatal: downstream consumers may record latest_earnings_call as not_available."
+    ),
+}
+_DEFAULT_PROVIDER_UNAVAILABLE_HINT = (
+    "Local company-wiki catalog was checked first ($0) with no matching transcript; "
+    "the external transcript provider is unavailable for this request. "
+    "This is non-fatal: downstream consumers may record latest_earnings_call as not_available."
+)
+
+
+def provider_unavailable_hint(reason: str) -> str:
+    """Return a closed, non-leaky local-first hint for transcript provider unavailability."""
+    return _TRANSCRIPT_UNAVAILABLE_HINTS.get(reason, _DEFAULT_PROVIDER_UNAVAILABLE_HINT)
 
 
 class TranscriptTransport(Protocol):
@@ -202,10 +247,24 @@ def _acquire(
         )
     if status in {"provider_unavailable", "provider_timeout", "not_found", "upstream_error",
                   "provider_outcome_unknown", "selection_unresolved", "contract_pending"}:
+        reason = str(fetched.get("reason") or status)
+        extra = _optional_fields(
+            fetched,
+            (
+                "provider_calls",
+                "provider_requests",
+                "provider_response_bytes",
+                "provider_usage_complete",
+                "provider_started",
+            ),
+        )
+        if status == "provider_unavailable":
+            extra["hint"] = provider_unavailable_hint(reason)
         return _result(
-            status, reason=str(fetched.get("reason") or status),
+            status,
+            reason=reason,
             retryable=fetched.get("retryable") is True,
-            **_optional_fields(fetched, ("provider_calls", "provider_requests", "provider_response_bytes", "provider_usage_complete", "provider_started")),
+            **extra,
         )
     return _result("upstream_error", reason="transcript_acquisition_contract")
 
@@ -244,18 +303,85 @@ def _resolve_exact(
     if selected_view is not None:
         arguments["transcript_view"] = selected_view
     existing = _lookup(transport, arguments, prepared.year, prepared.quarter)
+    record_local_zero = (
+        track_local_usage
+        or selected_view is not None
+        or prepared.option["intent"] == "reuse_only"
+    )
     if existing is not None:
-        if track_local_usage or selected_view is not None:
+        if record_local_zero:
             existing.update(provider_started=False, provider_usage_complete=True,
                             provider_requests=0, provider_response_bytes=0)
         return existing
     if prepared.option["intent"] == "reuse_only":
         result = _result("not_found", reason="exact_transcript_missing")
-        if track_local_usage or selected_view is not None:
+        if record_local_zero:
             result.update(provider_started=False, provider_usage_complete=True,
                           provider_requests=0, provider_response_bytes=0)
         return result
     return _acquire(transport, arguments, prepared)
+
+
+def validate_transcript_query_request(request: dict[str, Any]) -> dict[str, Any]:
+    """Validate and normalize a lightweight standalone transcript query request.
+
+    Defaults ``intent`` to ``reuse_only``. ``acquisition_limits`` is required
+    only when ``intent == "fetch_if_missing"``; for ``reuse_only`` it is
+    optional (validated when supplied).
+    """
+    if not isinstance(request, dict):
+        raise FilingFetchError("transcript request must be a JSON object", code="request_error")
+    version = request.get("schema_version")
+    if version is not None and version != TRANSCRIPT_QUERY_SCHEMA_VERSION:
+        raise FilingFetchError(
+            f"unsupported transcript request schema_version: {version!r} "
+            f"(expected {TRANSCRIPT_QUERY_SCHEMA_VERSION})",
+            code="request_error",
+        )
+    company_query = require_text(request.get("company_query"), "company_query")
+    market = request.get("market")
+    if market is not None:
+        if not isinstance(market, str) or _MARKET_CODE.fullmatch(market) is None:
+            raise FilingFetchError(
+                f"market must be an ISO 3166-1 alpha-2 market code: {market!r}",
+                code="request_error",
+            )
+    exchange = request.get("exchange")
+    if exchange is not None:
+        exchange = require_text(exchange, "exchange")
+    period = _valid_period(request)
+    if period is None:
+        raise FilingFetchError(
+            "transcripts require an exact fiscal_year and fiscal_quarter (1-4)",
+            code="request_error",
+        )
+    as_of = request.get("as_of_date")
+    require_text(as_of, "as_of_date")
+    as_of_date = validate_iso_date(as_of, "as_of_date", code="request_error")
+    raw_intent = request.get("intent")
+    intent = "reuse_only" if raw_intent is None else raw_intent
+    normalized: dict[str, Any] = {
+        "schema_version": TRANSCRIPT_QUERY_SCHEMA_VERSION,
+        "company_query": company_query,
+        "fiscal_year": period[0],
+        "fiscal_quarter": period[1],
+        "as_of_date": as_of_date,
+        "intent": intent,
+    }
+    if market is not None:
+        normalized["market"] = market
+    if exchange is not None:
+        normalized["exchange"] = exchange
+    if request.get("provider") is not None:
+        normalized["provider"] = request["provider"]
+    if request.get("acquisition_limits") is not None:
+        normalized["acquisition_limits"] = request["acquisition_limits"]
+    if request.get("transcript_view") is not None:
+        normalized["transcript_view"] = request["transcript_view"]
+    option_error = _option_error(normalized)
+    if option_error is not None:
+        raise FilingFetchError(option_error["reason"], code="request_error")
+    return normalized
 
 
 def validate_standalone_transcript_request(request: dict) -> None:

@@ -32,6 +32,7 @@ class FilingFetchError(RuntimeError):
         request_diagnostic: dict[str, Any] | None = None,
         producer_exit_code: int | None = None,
         local_preparation_observation: dict[str, Any] | None = None,
+        company_identity: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
@@ -77,3 +78,7 @@ class FilingFetchError(RuntimeError):
         self.request_diagnostic = diagnostic
         # Optional local evidence never decides eligibility or paid usage.
         self.local_preparation_observation = validated_local_preparation_observation(local_preparation_observation)
+        # Verified company identity captured before a non-fatal filing lookup
+        # outcome, so a requested reuse_only companion transcript need not be
+        # dropped when the issuer was already verified.
+        self.company_identity = dict(company_identity) if isinstance(company_identity, dict) else None

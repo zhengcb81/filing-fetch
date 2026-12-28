@@ -66,7 +66,6 @@ def _validate_v2_request(request: dict[str, Any]) -> None:
     validate_acquisition_limits(
         request.get("filing_intent"),
         request.get("acquisition_limits"),
-        required_for_reuse_only=request.get("mode") == "latest_as_of",
     )
     validate_companion_request(request.get("companion_transcript"))
 
@@ -145,35 +144,30 @@ def validate_request(request: dict[str, Any]) -> None:
 
 
 def validate_acquisition_limits(
-    intent: Any, value: Any, *, required_for_reuse_only: bool = False,
-    request_diagnostics: bool = True,
+    intent: Any, value: Any, *, request_diagnostics: bool = True,
 ) -> None:
     """Bind provider work to explicit byte, time and fee ceilings.
 
-    FF-G04: a ``reuse_only`` request may carry limits even though local reuse
-    spends nothing. The caller's declared ceiling is validated when present and
-    simply unused, so one caller shape can serve both intents.
+    FF-G04 / FG-03: any ``reuse_only`` request (``exact`` or ``latest_as_of``)
+    may omit ``acquisition_limits`` because local reuse never downloads bytes;
+    when provided, the declared ceiling is validated so one caller shape can
+    serve both intents.
     Companion limits have no filing field_path in this sibling contract.
     """
     def invalid(message: str, reason: str, field_path: str) -> FilingFetchError:
         diagnostic = build_request_diagnostic(reason, field_path) if request_diagnostics else None
         return FilingFetchError(message, code="request_error", request_diagnostic=diagnostic)
 
-    if intent == "reuse_only" and not required_for_reuse_only and value is None:
+    if intent == "reuse_only" and value is None:
         return
     if not isinstance(value, dict) or not {
         "max_bytes", "timeout_seconds", "max_cost_usd"
     } <= set(value):
-        if intent == "reuse_only" and required_for_reuse_only:
-            message = "latest_as_of reuse_only requires max_bytes, timeout_seconds and max_cost_usd limits"
-            reason = "latest_reuse_requires_acquisition_limits"
-        elif intent == "reuse_only":
+        if intent == "reuse_only":
             message = "reuse_only acquisition_limits must carry max_bytes, timeout_seconds and max_cost_usd"
-            reason = "acquisition_limits_invalid"
         else:
             message = "fetch_if_missing requires max_bytes, timeout_seconds and max_cost_usd"
-            reason = "acquisition_limits_invalid"
-        raise invalid(message, reason, "acquisition_limits")
+        raise invalid(message, "acquisition_limits_invalid", "acquisition_limits")
     size = value["max_bytes"]
     if type(size) is not int or size <= 0:
         raise invalid("invalid acquisition_limits.max_bytes",
@@ -210,11 +204,7 @@ def validate_companion_request(value: Any) -> None:
     TranscriptViewRequest.from_option(value)
     intent = value["intent"]
     limits = value.get("acquisition_limits")
-    if intent == "reuse_only":
-        validate_acquisition_limits(intent, limits, request_diagnostics=False)
-    elif year is not None and quarter is not None:
-        validate_acquisition_limits(intent, limits, request_diagnostics=False)
-    elif limits is not None:
+    if intent == "reuse_only" or (year is not None and quarter is not None) or limits is not None:
         validate_acquisition_limits(intent, limits, request_diagnostics=False)
     validate_companion_provider(value.get("provider"))
 

@@ -34,7 +34,7 @@ _DISAMBIGUATION_HINTS = {
 
 
 _TRANSCRIPT_KEYS = (
-    "status", "reason", "retryable", "source_ref", "provider", "intent", "acquisition_limits",
+    "status", "reason", "hint", "retryable", "source_ref", "provider", "intent", "acquisition_limits",
     "fiscal_year", "fiscal_quarter", "content_sha256", "locator",
     "provider_document_id", "call_date", "publication_date",
     "as_of_cutoff_verified", "provider_calls",
@@ -89,13 +89,26 @@ def success_envelope(
         receipt = validated_acquisition_failure(handle.get("acquisition_failure"))
         if receipt is not None:
             filing["acquisition_failure"] = receipt
+        option = request.get("companion_transcript")
+        if (
+            isinstance(option, dict)
+            and option.get("intent") == "reuse_only"
+            and isinstance(transcript, dict)
+            and transcript.get("status") not in {None, "not_requested", "not_applicable"}
+        ):
+            gap_transcript = _transcript_result(transcript)
+        else:
+            gap_transcript = {
+                "status": "not_applicable",
+                "reason": "filing_not_capture_ready",
+                "retryable": False,
+            }
         result = {
             "schema_version": FILING_V2_RESPONSE_SCHEMA_VERSION,
             "status": "gap",
             "request_period": _request_period(request),
             "filing": filing,
-            "transcript": {"status": "not_applicable", "reason": "filing_not_capture_ready",
-                           "retryable": False},
+            "transcript": gap_transcript,
             "calls": stats["calls"],
             "downloads": stats["downloads"],
         }
@@ -165,6 +178,7 @@ def error_envelope(
     producer_exit_code: int | None = None,
     local_preparation_observation: dict[str, Any] | None = None,
     candidates: list[dict[str, Any]] | None = None,
+    transcript: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     stats = stats or {"calls": 0, "downloads": 0}
     filing: dict[str, Any] = {"status": code, "reason": reason, "retryable": retryable}
@@ -198,7 +212,11 @@ def error_envelope(
         "status": code,
         "request_period": _request_period(request or {}),
         "filing": filing,
-        "transcript": _undispatched_companion(request or {}),
+        "transcript": (
+            _transcript_result(transcript)
+            if transcript is not None
+            else _undispatched_companion(request or {})
+        ),
         "calls": stats["calls"],
         "downloads": stats["downloads"],
     }

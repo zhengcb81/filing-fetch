@@ -15,7 +15,10 @@ from filing_fetch.adapters import catalog
 from filing_fetch.adapters.catalog import WikiCatalogAdapter
 from filing_fetch.domain.settings import COMPANY_WIKI_ROOT_ENV, FFSettings
 from filing_fetch.domain.stats import normalize_stats
-from filing_fetch.usecases.complete import complete_with_transcript
+from filing_fetch.usecases.complete import (
+    complete_with_transcript,
+    resolve_companion_reuse_for_identity,
+)
 from filing_fetch.usecases.resolve import (
     FilingExecution,
     identify_with_catalog,
@@ -36,6 +39,36 @@ def _resolve_settings_wiki_root(root_path: Path) -> Path:
     return root_path
 
 
+def _open_transcript_transport(
+    *,
+    config_path: Path | None,
+    deadline: float,
+    request_context: RequestContext | None = None,
+    settings: FFSettings | None = None,
+) -> EarningsTranscriptsTransport:
+    if request_context is not None:
+        root = request_context.connection
+        launch_config = request_context.config_path
+    elif config_path is None and settings is not None and settings.company_wiki_root is not None:
+        root = validate_company_wiki_root(_resolve_settings_wiki_root(settings.company_wiki_root))
+        launch_config = DEFAULT_COMPANY_WIKI_CONFIG
+    else:
+        root = catalog.load_company_wiki_root(config_path=config_path)
+        launch_config = config_path or DEFAULT_COMPANY_WIKI_CONFIG
+    if settings is not None and settings.transcript_tool is not None:
+        return EarningsTranscriptsTransport(
+            wiki_root=root,
+            transcript_tool=settings.transcript_tool,
+            config_path=launch_config,
+            deadline=deadline,
+        )
+    return EarningsTranscriptsTransport(
+        wiki_root=root,
+        config_path=launch_config,
+        deadline=deadline,
+    )
+
+
 def complete_filing_v2(
     *,
     request: dict[str, Any],
@@ -48,30 +81,42 @@ def complete_filing_v2(
 ) -> dict[str, Any]:
     """Keep the published v2 entry on the filing's selected owner and deadline."""
     def open_transcript() -> EarningsTranscriptsTransport:
-        if request_context is not None:
-            root = request_context.connection
-            launch_config = request_context.config_path
-        elif config_path is None and settings is not None and settings.company_wiki_root is not None:
-            root = validate_company_wiki_root(_resolve_settings_wiki_root(settings.company_wiki_root))
-            launch_config = DEFAULT_COMPANY_WIKI_CONFIG
-        else:
-            root = catalog.load_company_wiki_root(config_path=config_path)
-            launch_config = config_path or DEFAULT_COMPANY_WIKI_CONFIG
-        if settings is not None and settings.transcript_tool is not None:
-            return EarningsTranscriptsTransport(
-                wiki_root=root,
-                transcript_tool=settings.transcript_tool,
-                config_path=launch_config,
-                deadline=deadline,
-            )
-        return EarningsTranscriptsTransport(
-            wiki_root=root,
-            config_path=launch_config,
+        return _open_transcript_transport(
+            config_path=config_path,
             deadline=deadline,
+            request_context=request_context,
+            settings=settings,
         )
 
     return complete_with_transcript(
         request=request, handle=handle, stats=stats, open_transcript=open_transcript,
+    )
+
+
+def complete_companion_reuse_v2(
+    *,
+    request: dict[str, Any],
+    company_identity: dict[str, Any],
+    config_path: Path | None,
+    deadline: float,
+    stats: dict[str, int],
+    request_context: RequestContext | None = None,
+    settings: FFSettings | None = None,
+) -> dict[str, Any]:
+    """Resolve a requested reuse_only companion on a non-fatal filing outcome."""
+    def open_transcript() -> EarningsTranscriptsTransport:
+        return _open_transcript_transport(
+            config_path=config_path,
+            deadline=deadline,
+            request_context=request_context,
+            settings=settings,
+        )
+
+    return resolve_companion_reuse_for_identity(
+        request=request,
+        company_identity=company_identity,
+        stats=stats,
+        open_transcript=open_transcript,
     )
 
 

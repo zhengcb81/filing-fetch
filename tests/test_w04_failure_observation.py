@@ -44,8 +44,6 @@ CASES = [
     (request(fiscal_year=None), "exact_requires_fiscal_year", "fiscal_year"),
     (request(mode="latest_as_of", acquisition_limits=limits()),
      "latest_forbids_fiscal_year", "fiscal_year"),
-    (request(mode="latest_as_of", fiscal_year=None),
-     "latest_reuse_requires_acquisition_limits", "acquisition_limits"),
     (request(mode="latest_as_of", fiscal_year=None, acquisition_limits=limits(max_bytes=True)),
      "acquisition_limits_invalid", "acquisition_limits.max_bytes"),
     (request(filing_intent="fetch_if_missing", acquisition_limits=limits(timeout_seconds=0)),
@@ -57,6 +55,12 @@ CASES = [
     # FF-G04: reuse_only may carry limits, but a malformed block is still an error.
     (request(acquisition_limits={}), "acquisition_limits_invalid", "acquisition_limits"),
 ]
+
+
+def test_latest_reuse_without_acquisition_limits_passes_validation():
+    value = request(mode="latest_as_of", fiscal_year=None)
+    validate_request(value)
+    assert ff_requests.use_source_query(True, False, value) is False
 
 
 @pytest.mark.parametrize("value,reason,path", CASES)
@@ -74,7 +78,7 @@ def test_request_validation_carries_exact_typed_reason_without_input_copy(value,
 
 
 @pytest.mark.parametrize("version,case", [(version, case) for version in ["1.2", "2.0"]
-    for case in CASES[:4] if not (version == "1.2" and case[1] == "latest_reuse_requires_acquisition_limits")])
+    for case in CASES[:3]])
 def test_public_failure_envelopes_keep_status_and_zero_calls(monkeypatch, version, case):
     value, reason, path = case
     value = deepcopy(value)

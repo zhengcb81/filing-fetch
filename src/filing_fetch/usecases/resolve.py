@@ -285,18 +285,23 @@ def resolve_filing_with_catalog(
     check_legacy_exact = (execution.allow_download and not is_latest
                           and bool(legacy_download_bounds(normalized_request)))
     if execution.source_ref_v2:
-        return _resolve_source_ref_v2(
-            source_query_route=execution.source_query_route, check_legacy_exact=check_legacy_exact,
-            catalog_only=execution.catalog_only,
-            port=port,
-            normalized_request=normalized_request,
-            request=request,
-            company_identity=company_identity,
-            source_identity=source_identity,
-            deadline=deadline,
-            allow_download=execution.allow_download,
-            stats=stats,
-        )
+        try:
+            return _resolve_source_ref_v2(
+                source_query_route=execution.source_query_route, check_legacy_exact=check_legacy_exact,
+                catalog_only=execution.catalog_only,
+                port=port,
+                normalized_request=normalized_request,
+                request=request,
+                company_identity=company_identity,
+                source_identity=source_identity,
+                deadline=deadline,
+                allow_download=execution.allow_download,
+                stats=stats,
+            )
+        except FilingFetchError as exc:
+            if exc.company_identity is None and company_identity.get("verified") is True:
+                exc.company_identity = dict(company_identity)
+            raise
 
     allow_download = execution.allow_download
     action, payload = _legacy_filing_operation(

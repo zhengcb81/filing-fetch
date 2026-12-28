@@ -12,6 +12,7 @@ dependencies = ["tzdata; sys_platform == 'win32'"]
 [project.scripts]
 filing-fetch = "filing_fetch.cli:console_main"
 ff-statements = "filing_fetch.statements.fetch_statements:console_main"
+ff-transcript = "filing_fetch.transcripts.fetch_transcript:console_main"
 ff-job = "filing_fetch.jobs.ff_job:console_main"
 ff-job-feedback = "filing_fetch.jobs.ff_job_feedback:console_main"
 ff-scheduled-refresh = "filing_fetch.refresh.ff_scheduled_refresh:console_main"

@@ -19,6 +19,14 @@ class ObservedTranscript(TranscriptTransport, Protocol):
     def company_wiki_calls(self) -> int: ...
 
 
+def _has_verified_identity(identity: Any) -> bool:
+    return (
+        isinstance(identity, dict)
+        and identity.get("verified") is True
+        and identity.get("active") is True
+    )
+
+
 def _resolve_v2_companion(
     *,
     request: dict[str, Any],
@@ -27,13 +35,21 @@ def _resolve_v2_companion(
     open_transcript: Callable[[], ObservedTranscript],
 ) -> dict[str, Any]:
     """Resolve one exact-period companion without changing filing success."""
-    if handle.get("status") == "gap":
-        return {
-            "status": "not_applicable",
-            "reason": "filing_not_capture_ready",
-            "retryable": False,
-        }
     option = request.get("companion_transcript")
+    if handle.get("status") == "gap":
+        # FG-05: a non-fatal filing gap does not drop a requested reuse_only
+        # transcript lookup when verified company identity is available.
+        can_reuse_companion = (
+            isinstance(option, dict)
+            and option.get("intent") == "reuse_only"
+            and _has_verified_identity(handle.get("company_identity"))
+        )
+        if not can_reuse_companion:
+            return {
+                "status": "not_applicable",
+                "reason": "filing_not_capture_ready",
+                "retryable": False,
+            }
     if option is None:
         return {"status": "not_requested", "retryable": False}
     if (
@@ -62,6 +78,22 @@ def _resolve_v2_companion(
             "reason": f"transcript_transport_unavailable:{type(exc).__name__}",
             "retryable": True,
         }
+
+
+def resolve_companion_reuse_for_identity(
+    *,
+    request: dict[str, Any],
+    company_identity: dict[str, Any],
+    stats: dict[str, int],
+    open_transcript: Callable[[], ObservedTranscript],
+) -> dict[str, Any]:
+    """Resolve a requested reuse_only companion using an already-verified identity."""
+    return _resolve_v2_companion(
+        request=request,
+        handle={"status": "gap", "company_identity": company_identity},
+        stats=stats,
+        open_transcript=open_transcript,
+    )
 
 
 def complete_with_transcript(
