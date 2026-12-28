@@ -20,7 +20,7 @@ import runtime  # noqa: E402
 
 
 def recovery():
-    path = ROOT / "docs/plans/du8-matrix-2026-10-16/fixtures/interruption_recovery_e2e.py"
+    path = ROOT / "tests/fixtures/du8_matrix/interruption_recovery_e2e.py"
     spec = importlib.util.spec_from_file_location("root_du8_recovery", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -288,17 +288,3 @@ def test_changed_or_completed_request_never_reuses_a_zero_baseline(tmp_path, cha
         assert mod._case_entry(output, scratch, observations=observations) is None
     calls.write_text('{"op":"get"}\n')
     assert mod._case_entry(output, scratch, observations=observations) is None
-
-
-def test_rebuilt_markdown_is_utf8_and_exact_original_bytes_are_archived():
-    import hashlib
-
-    plan = ROOT / "docs/plans/du8-matrix-2026-10-16"
-    archive = json.loads((plan / "root-original-corrupt-markdown.json").read_text(encoding="utf8"))
-    for name, record in archive.items():
-        (plan / name).read_bytes().decode("utf8", errors="strict")
-        original = bytes.fromhex(record["hex"])
-        assert len(original) == record["original_bytes"]
-        assert hashlib.sha256(original).hexdigest() == record["original_sha256"]
-        with pytest.raises(UnicodeDecodeError):
-            original.decode("utf8", errors="strict")

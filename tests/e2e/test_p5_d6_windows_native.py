@@ -21,11 +21,11 @@ import time
 
 import pytest
 
-from tools.anti_trick_gate_spec.compliance_rollover import (
+from support.compliance_rollover import (
     check_r01_windows_shared_read_lock,
     check_r04_multiprocess_rotation_race,
 )
-from tools.anti_trick_gate_spec.fixtures import assert_no_new_console_windows
+from support.fixtures import assert_no_new_console_windows
 from e2e_support.directory_links import make_directory_link
 from e2e_support.ff_e2e import (
     SCRIPTS,

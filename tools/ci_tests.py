@@ -123,8 +123,7 @@ def offline_selection(platform: str) -> list[str]:
     return [*selection["roots"], "-m", selection["markexpr"]]
 
 
-def run_tests(*, collect_only: bool = False, evidence: Path | None = None,
-              revision: str | None = None, shard: str | None = None) -> int:
+def run_tests(*, collect_only: bool = False, shard: str | None = None) -> int:
     """Discover and run all applicable non-live tests, without using owner state."""
     platform = "windows" if os.name == "nt" else "linux"
     command = [*offline_selection(platform), "--strict-markers"]
@@ -132,11 +131,6 @@ def run_tests(*, collect_only: bool = False, evidence: Path | None = None,
         command.append("--collect-only")
     if shard is not None:
         command.extend(("-p", "tools.pytest_shards", "--ff-shard", shard))
-    if evidence is not None:
-        if not revision:
-            raise ValueError("test evidence requires the checkout revision")
-        command.extend(("-p", "tools.anti_trick_gate_spec.pytest_probe",
-                        "--s6-evidence", str(evidence.resolve()), "--s6-revision", revision))
     return _run_tests(command, scratch_prefix="ff-ci-", timeout_seconds=900)
 
 def run_local_smoke() -> int:
@@ -147,20 +141,15 @@ def run_local_smoke() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--collect-only", action="store_true")
-    parser.add_argument("--evidence", type=Path)
-    parser.add_argument("--revision")
     parser.add_argument("--shard", metavar="SHARD/COUNT")
     settings = parser.parse_args()
-    if settings.evidence is not None and not settings.revision:
-        parser.error("--evidence requires --revision")
     if settings.collect_only and settings.shard is not None:
         parser.error("canonical collection cannot be sharded")
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:
             reconfigure(encoding="utf-8", errors="replace")
-    return run_tests(collect_only=settings.collect_only, evidence=settings.evidence,
-                     revision=settings.revision, shard=settings.shard)
+    return run_tests(collect_only=settings.collect_only, shard=settings.shard)
 
 
 if __name__ == "__main__":

@@ -18,9 +18,9 @@ import sys
 
 import pytest
 
-from tools.anti_trick_gate_spec.compliance_redaction import REDACTION_VECTORS
-from tools.anti_trick_gate_spec.compliance_rollover import check_r05_dual_readonly_fault
-from tools.anti_trick_gate_spec.fixtures import (
+from support.compliance_redaction import REDACTION_VECTORS
+from support.compliance_rollover import check_r05_dual_readonly_fault
+from support.fixtures import (
     create_readonly_dir_blocker,
     remove_readonly_dir_blocker,
     run_dual_readonly_fault,

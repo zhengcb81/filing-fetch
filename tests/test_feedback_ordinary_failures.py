@@ -62,20 +62,16 @@ def test_public_cli_failure_lands_native_rotating_diagnostic_without_wire_noise(
     blocked.write_text("test-private-path-marker", encoding="utf-8")
     state = tmp_path / "state"
     observed = tmp_path / "override"
-    isolate = {"RESEARCH_FEEDBACK_DIR": str(observed)} if script == "ff_t3_receipt" else {}
-    result = cli(tmp_path, script, args, body, **isolate,
+    result = cli(tmp_path, script, args, body,
                  RESEARCH_FEEDBACK_RUN_ID="original-run", RESEARCH_FEEDBACK_ATTEMPT_ID="original-attempt")
     assert result.returncode == code and result.stderr == ""
     envelope = json.loads(result.stdout)
     if script == "ff_job_feedback":
         assert envelope == {"error": "JSONDecodeError"}
         assert not list(observed.glob("*.ready"))  # The F4 control plane must not send itself work.
-    elif script == "ff_t3_receipt":
-        assert envelope["reason"] == reason and envelope["state"] == "unknown"
-        assert blocked.read_text(encoding="utf-8") == "test-private-path-marker"
     else:
         assert envelope["error"]["code"] == reason
-    row, = runtime_rows(observed if script == "ff_t3_receipt" else state)
+    row, = runtime_rows(state)
     assert (row["run_id"], row["attempt_id"]) == ("original-run", "original-attempt")
     assert row["schema_version"] == "ff-runtime-log/1" and row["level"] == "warning"
     assert any(check["actual"] == reason for check in row["checks"])

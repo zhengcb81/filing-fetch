@@ -9,8 +9,8 @@ import subprocess
 import sys
 
 from filing_fetch.transport.ff_runtime_log import RuntimeLogWriter
-from tools.anti_trick_gate_spec.compliance_rollover import assert_rollover_durability
-from tools.anti_trick_gate_spec.fixtures import assert_no_new_console_windows
+from support.compliance_rollover import assert_rollover_durability
+from support.fixtures import assert_no_new_console_windows
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"

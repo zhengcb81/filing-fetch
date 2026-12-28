@@ -60,10 +60,11 @@ class ModulePolicy(unittest.TestCase):
             ci.select([], tracked, ["../external.py"])
 
     def test_release_inputs_include_changes_to_assets_tests_and_locks(self):
-        self.assertTrue(ci.planning("docs/plans/card/progress.md"))
+        self.assertTrue(ci.planning("STATUS.md"))
+        self.assertTrue(ci.planning("docs/ACTIVE_PLAN.md"))
         self.assertFalse(ci.planning("tests/fixtures/spec.md"))
         self.assertFalse(ci.planning("skills/module/SKILL.md"))
-        self.assertFalse(ci.planning("docs/plans/card/probe.py"))
+        self.assertFalse(ci.planning("docs/probe.py"))
         with tempfile.TemporaryDirectory() as folder:
 
             def fingerprint():
@@ -97,7 +98,7 @@ class ModulePolicy(unittest.TestCase):
             subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
             commit("source.py", "pass")
             orig = fingerprint()
-            commit("docs/plans/sample/progress.md", "reviewed")
+            commit("STATUS.md", "reviewed")
             self.assertEqual(orig, fingerprint())
             for path in [
                 "uv.lock",

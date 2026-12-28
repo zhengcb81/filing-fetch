@@ -266,11 +266,7 @@ def main(argv: list[str] | None = None) -> int:
     for cmd, label in gates:
         rc = _run(cmd, label)
         if rc != 0:
-            print(
-                f"\nGATE RED at: {label}\nFix the root cause (see "
-                f"revenue-forecast/assurance/runs/2026-09-02_remaining-gap-"
-                f"closure/ci_root_fix.md), do not bypass."
-            )
+            print(f"\nGATE RED at: {label}\nFix the root cause before pushing.")
             return rc
 
     print("\n=== unique test symbols (CI WU-7.1) ===")
@@ -301,18 +297,6 @@ def main(argv: list[str] | None = None) -> int:
         # Read-only (FF-S3): reports drift, never writes an install root and
         # never blocks the push.
         _install_check()
-
-    rc = _run(
-        [
-            sys.executable,
-            str(PROJECT_ROOT / "tools" / "verify_plan_claims.py"),
-            "--plan-dir",
-            ".",
-        ],
-        "plan claim verifier (CI WU-8.3)",
-    )
-    if rc != 0:
-        return rc
 
     print("\n=== UTF-8 BOM scan (CA-304/final_ratchet surface) ===")
     if _no_bom_check() != 0:

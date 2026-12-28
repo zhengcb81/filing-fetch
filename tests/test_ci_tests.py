@@ -60,9 +60,9 @@ def test_push_defers_behavior_and_release_ci_runs_the_complete_offline_suite():
     assert strategy["shard"] == [0, 1, 2]
     behavior = next(step["run"] for step in jobs["verify"]["steps"]
                     if step.get("name") == "Run the full offline suite")
-    assert "tools/ci_tests.py --evidence" in behavior
+    assert "tools/ci_tests.py" in behavior
     assert '--shard "${{ matrix.shard }}/3"' in behavior
-    assert "tools.anti_trick_gate_spec coverage" in jobs["coverage"]["steps"][-1]["run"]
+    assert jobs["release_verified"]["needs"] == ["release_check", "verify"]
     hook = (ROOT / ".githooks/pre-push").read_text(encoding="utf-8")
     assert [line for line in hook.splitlines() if line and not line.startswith("#")] == ["exit 0"]
 

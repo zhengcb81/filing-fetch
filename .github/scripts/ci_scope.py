@@ -16,12 +16,9 @@ def git(*args):
 
 
 def planning(path):
-    # Markdown under skills/, references/, and implementation docs may be runtime inputs.
-    return (
-        path in {"progress.md", "findings.md", "task_plan.md"}
-        or path.endswith(".md")
-        and path.startswith((".planning/", "docs/plans/"))
-    )
+    # Minimal 3-file PWF (AGENTS.md, STATUS.md, docs/ACTIVE_PLAN.md) + status pointer.
+    # Markdown under skills/ and references/ may be runtime inputs.
+    return path in {"AGENTS.md", "STATUS.md", "PLANNING_STATUS.md", "docs/ACTIVE_PLAN.md"}
 
 
 def description(path):
