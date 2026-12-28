@@ -13,17 +13,18 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import os
 import sys
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from functools import wraps
 from pathlib import Path
 from typing import NoReturn
 
-from filing_fetch.transport.ff_feedback_context import OUT_ENV
+from filing_fetch.transport.ff_feedback_context import (
+    OUT_ENV,
+    CliDiagnostics as CliDiagnostics,
+)
 from filing_fetch.transport.ff_runtime_log import redact_text, safe_identity
 from filing_fetch.transport.ff_feedback_delivery import identity, publish, record_runtime_failure
 from filing_fetch.transport.ff_feedback_diagnostic import cause_details
@@ -34,32 +35,6 @@ class OwnerArgumentParser(argparse.ArgumentParser):
 
     def error(self, message: str) -> NoReturn:
         super().error(redact_text(message))
-
-
-@dataclass
-class CliDiagnostics:
-    surface: str
-    argv: tuple[str, ...]
-    code_version: str
-    occurrence: str = field(default_factory=lambda: uuid.uuid4().hex)
-    described_error: int | None = None
-    warned_steps: set[tuple] = field(default_factory=set)
-
-    def jobs_dir(self):
-        for index, arg in enumerate(self.argv):
-            if arg == "--jobs-dir" and index + 1 < len(self.argv):
-                return self.argv[index + 1]
-            if arg.startswith("--jobs-dir="):
-                return arg.partition("=")[2]
-        return None
-
-    def execution(self):
-        input_ref = hashlib.sha256(json.dumps(self.argv, ensure_ascii=True).encode("ascii")).hexdigest()
-        return {"surface": self.surface, "code_version": self.code_version, "input_ref": input_ref}
-
-    def note(self, error):
-        if error is not None:
-            self.described_error = id(error)
 
 
 STATIC_IMPLEMENTATION_VERSION = "filing-fetch/1.2.0"

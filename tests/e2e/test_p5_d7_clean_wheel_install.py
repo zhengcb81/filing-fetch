@@ -154,11 +154,10 @@ def installed_venv(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return installed
 
 
-def test_d7_all_seven_console_scripts_run_from_the_installed_wheel(
+def test_d7_all_console_scripts_run_from_the_installed_wheel(
     installed_venv: Path, tmp_path: Path
 ) -> None:
     jobs = tmp_path / "jobs"
-    receipts = tmp_path / "receipts"
     empty = tmp_path / "empty"
     empty.mkdir()
     environment = build_environment()
@@ -221,10 +220,6 @@ def test_d7_all_seven_console_scripts_run_from_the_installed_wheel(
     else:
         assert scheduled_windows.returncode == 2, scheduled_windows.stderr
 
-    receipt = call("ff-t3-receipt", ["--receipts-dir", str(receipts), "get", "--run-id", "missing"])
-    assert receipt.returncode == 2, receipt.stderr
-    assert json.loads(receipt.stdout)["state"] == "missing"
-    assert not receipts.exists()
     assert not (installed_venv / ".ff_jobs").exists()
 
 

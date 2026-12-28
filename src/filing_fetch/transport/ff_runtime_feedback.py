@@ -1,10 +1,12 @@
 """Public names of the filing-fetch runtime feedback protocol."""
 
 from filing_fetch.transport.ff_feedback_cli import (
-    CliDiagnostics, OwnerArgumentParser, cli_exit, cli_failure, implementation_version,
+    OwnerArgumentParser, cli_exit, cli_failure, implementation_version,
     observed_cli, source_package_hashes,
 )
-from filing_fetch.transport.ff_feedback_context import ATTEMPT_ENV, DIR_ENV, OUT_ENV, RUN_ENV, owner_child_environment
+from filing_fetch.transport.ff_feedback_context import (
+    ATTEMPT_ENV, DIR_ENV, OUT_ENV, RUN_ENV, CliDiagnostics, owner_child_environment,
+)
 from filing_fetch.transport.ff_feedback_delivery import (
     FeedbackRouting, identity, observation_directories, publish, record_runtime_failure,
     retained_identity, start_was_offered, terminal_was_offered,

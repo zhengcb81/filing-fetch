@@ -12,7 +12,6 @@ from typing import Any
 
 from filing_fetch.transport.ff_errors import FilingFetchError
 from filing_fetch.domain.filing_protocol import SUPPORTED_COMPANY_WIKI_CONTRACTS
-from filing_fetch.jobs.ff_source_candidate import COMPANY_IDENTITY_FIELDS as _COMPANY_IDENTITY_FIELDS
 
 
 def resolved_company_identity(payload: dict[str, Any]) -> dict[str, Any]:
@@ -146,7 +145,3 @@ def same_issuer_identity(left: dict[str, Any], right: dict[str, Any]) -> bool:
         and isinstance(right_link, str)
         and left_link == right_link
     )
-
-
-def _candidate_company_identity(identity: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in identity.items() if key in _COMPANY_IDENTITY_FIELDS}

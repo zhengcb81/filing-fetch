@@ -18,14 +18,11 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+from filing_fetch.transport.ff_feedback_context import CliDiagnostics
 from filing_fetch.transport.ff_process_transport import ChildFailed, process_cleanup_facts
 from filing_fetch.transport.ff_provider_cause import validated_acquisition_failure, validated_cause
 from filing_fetch.transport.ff_runtime_log import child_failure_details, redact_diagnostic, safe_identity
-
-if TYPE_CHECKING:
-    from filing_fetch.transport.ff_feedback_cli import CliDiagnostics
 
 SCRIPTS = Path(__file__).resolve().parents[2]
 _LOGGER = logging.getLogger("filing_fetch.feedback_diagnostic")
@@ -91,7 +88,7 @@ def _cause_details(error, *, reason):
 
 
 def warn_diagnostic_unavailable(
-    component: str, error: Exception, *, scope: dict | None = None, diagnostics: "CliDiagnostics | None" = None,
+    component: str, error: Exception, *, scope: dict | None = None, diagnostics: CliDiagnostics | None = None,
 ) -> None:
     """Report a failed diagnostics channel without changing the business protocol.
 
@@ -132,7 +129,7 @@ class DiagnosticNotice:
     """Collect each distinct sink failure of one call and emit them in fault order."""
 
     scope: dict
-    diagnostics: "CliDiagnostics | None"
+    diagnostics: CliDiagnostics | None
     failures: list[tuple[str, Exception]] = field(default_factory=list)
     _reported: set[tuple[str, str]] = field(default_factory=set, init=False, repr=False)
 
