@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -48,7 +47,7 @@ def _status(store: RefreshStore, deployment_path: Path | None, now: datetime) ->
     registered = host.get("registered") is True
     task_name = host.get("task_name")
     next_check = None
-    if registered and isinstance(task_name, str) and os.name == "nt":
+    if registered and isinstance(task_name, str):
         from filing_fetch.refresh.ff_scheduled_windows import query_next_check_at
 
         next_check = query_next_check_at(task_name)

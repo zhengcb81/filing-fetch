@@ -180,9 +180,13 @@ def _parse_next_run_csv(stdout: bytes, task_name: str) -> str | None:
     return utc_text(min(candidates))
 
 
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
 def query_next_check_at(task_name: object, *, timeout: float = 3.0) -> str | None:
     """Read the Windows Task Scheduler's next check time as UTC ISO-8601, or None."""
-    if os.name != "nt" or not _valid_task_name(task_name):
+    if not _is_windows() or not _valid_task_name(task_name):
         return None
     assert isinstance(task_name, str)
     try:
@@ -360,7 +364,7 @@ def _task_xml(parser, args, sid, task_name):
 
 
 def _run_action(parser, args, *, diagnostics=None):
-    if os.name != "nt":
+    if not _is_windows():
         parser.error("Windows Task Scheduler requires Windows")
     if args.action == "run":
         work_dir = args.owner_root or args.config.parent

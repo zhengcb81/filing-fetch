@@ -255,7 +255,7 @@ def test_watchdog_timeout_defaults_to_1800_and_tracks_refresh_config_tick_second
         captured.append(timeout_seconds)
         return {"returncode": 0, "stdout": b"", "stderr": b""}
 
-    monkeypatch.setattr(launcher.os, "name", "nt")
+    monkeypatch.setattr(launcher, "_is_windows", lambda: True)
     monkeypatch.setattr(launcher, "run_bounded", fake_run_bounded)
     jobs_dir = tmp_path / "jobs"
     config = tmp_path / "company_wiki.json"

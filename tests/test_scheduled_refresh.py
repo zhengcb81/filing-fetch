@@ -163,8 +163,7 @@ def test_status_populates_next_check_at_only_when_windows_task_is_registered(tmp
         )
 
     monkeypatch.setattr(win_sched.subprocess, "run", fake_run)
-    monkeypatch.setattr(win_sched.os, "name", "nt")
-    monkeypatch.setattr(control.os, "name", "nt")
+    monkeypatch.setattr(win_sched, "_is_windows", lambda: True)
 
     # Without windows-task.json (registered=False), schtasks is never called and next_check_at stays None.
     unregistered = control._status(store, None, datetime(2026, 12, 19, 17, 0, tzinfo=timezone.utc))
