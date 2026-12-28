@@ -163,8 +163,11 @@ def _parse_windows_local_datetime(text: str) -> datetime | None:
         return None
 
 
+_CONSOLE_ENCODING = "oem" if os.name == "nt" else "utf-8"
+
+
 def _parse_next_run_csv(stdout: bytes, task_name: str) -> str | None:
-    text = stdout.decode("oem" if os.name == "nt" else "utf-8", errors="replace")
+    text = stdout.decode(_CONSOLE_ENCODING, errors="replace")
     target = task_name.casefold()
     candidates: list[datetime] = []
     for row in csv.reader(text.splitlines()):
@@ -201,7 +204,7 @@ def query_next_check_at(task_name: object, *, timeout: float = 3.0) -> str | Non
     if result.returncode != 0:
         _LOGGER.debug(
             "schtasks next-run query failed: %s",
-            redact_text(result.stderr.decode("oem", errors="replace").strip()),
+            redact_text(result.stderr.decode(_CONSOLE_ENCODING, errors="replace").strip()),
         )
         return None
     return _parse_next_run_csv(result.stdout, task_name)
@@ -217,7 +220,7 @@ def _query_task(task_name: str) -> xml.Element | None:
             _LOGGER.debug(
                 "schtasks query failed (%s): %s",
                 result.returncode,
-                redact_text(result.stderr.decode("oem", errors="replace").strip()),
+                redact_text(result.stderr.decode(_CONSOLE_ENCODING, errors="replace").strip()),
             )
         return None
     try:
@@ -227,7 +230,7 @@ def _query_task(task_name: str) -> xml.Element | None:
             raise
     # Redirected schtasks may write OEM console bytes while leaving the
     # task definition's UTF-16 declaration intact.
-    return xml.fromstring(result.stdout.decode("oem"))
+    return xml.fromstring(result.stdout.decode(_CONSOLE_ENCODING))
 
 
 def _change_task(parser: argparse.ArgumentParser, arguments: list[str], *, timeout: float) -> None:
@@ -236,7 +239,7 @@ def _change_task(parser: argparse.ArgumentParser, arguments: list[str], *, timeo
         timeout=timeout, creationflags=_CREATE_NO_WINDOW,
     )
     if result.returncode:
-        message = (result.stderr or result.stdout).decode("oem", errors="replace").strip()
+        message = (result.stderr or result.stdout).decode(_CONSOLE_ENCODING, errors="replace").strip()
         parser.error(f"schtasks {arguments[0]} failed (exit {result.returncode}) {message}".rstrip())
 
 
