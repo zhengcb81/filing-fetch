@@ -21,10 +21,11 @@
 - 清除全部追踪历史文档目录：`docs/plans/`、`docs/handoffs/`、`docs/implementation/`、`.planning/`、`delivery/`、`assurance/` 及旧根 `task_plan.md`、`progress.md`、`findings.md`、`TERMINAL_NOTICE.json`（严格保留 `.ff_jobs/`、`config/FMP_API_KEY.txt`、`SKILL.md`、`docs/ff-job-protocol.md`、`docs/scheduled-refresh.md`）。
 - 建立 `AGENTS.md`、`STATUS.md`、`docs/ACTIVE_PLAN.md`，并将 `PLANNING_STATUS.md` 收敛为指向 `STATUS.md` 的简明指针。
 
-### Wave 1：打破 Tarjan 环依赖 + 死代码清理 + 全量离线验收（✅ 已完成）
+### Wave 1：打破 Tarjan 环依赖 + 死代码清理 + 双平台 CI 收口（✅ 已完成 — `e628902` / `60aa14a` / `edd951e`）
 - 将 `CliDiagnostics` 移至叶模块 `src/filing_fetch/transport/ff_feedback_context.py`，在 `ff_feedback_cli.py` 重导出以保持向后兼容，令 `ff_feedback_diagnostic.py` 与 `ff_runtime_feedback.py` 直接引用叶模块，彻底消除 3 文件 Tarjan 环依赖（`src/` + `scripts/` + `tools/` Tarjan 环 = `0`）。
 - 删除 `src/filing_fetch/domain/identity.py` 零调用死函数 `_candidate_company_identity` 及其 `domain -> jobs` 逆层导入。
 - 修复 `tests/e2e/test_p5_d7_clean_wheel_install.py` 残留的已退役 `ff-t3-receipt` 控制台脚本调用。
+- 补齐 Linux CI 跨平台修复（`60aa14a` `_is_windows()` 辅助、`edd951e` `oem` 编解码器保护）并钉扎 `.github/workflows/quality.yml` 全部测试依赖版本。
 - 完成全量离线验收（2,227 passed + 58 subtests passed，0 非对端失败；`pre_push_gate.py`、`test_policy.py`、7 CLI wrappers + `FilingFetchReadClient` 全绿）。
 
 ## 后续维护纪律

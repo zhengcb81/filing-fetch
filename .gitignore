@@ -6,8 +6,10 @@ __pycache__/
 .benchmarks/
 # Windows reserved device name: guards against redirect accidents (e.g. `> nul`).
 nul
-# CodeGraph structural index (regenerable).
+# CodeGraph & local agent tooling indexes (regenerable).
 .codegraph/
+.mimosa/
+.workbuddy-ai/
 
 # E2E run artifacts (regenerable)
 e2e/.runs/
@@ -15,8 +17,8 @@ e2e/.runs/
 # W20 frozen dependency code views (rebuilt from frozen commits; see plan receipts)
 .w20-deps/
 
-# Generated filing-fetch-native feedback, outside the installable code.
-/.ff_jobs/observations/
+# Generated filing-fetch-native feedback & live job store, outside installable code.
+/.ff_jobs/
 /.ff_t3_assurance/
 
 # Local secret key files (never commit).

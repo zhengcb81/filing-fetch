@@ -99,10 +99,10 @@ jobs:
           python-version: "3.12"
       - name: Install offline test dependencies
         if: steps.prior.outputs.cache-hit != 'true'
-        run: python -m pip install -r references/scheduled-refresh-requirements.txt pytest pyyaml requests beautifulsoup4 lxml openai httpx python-dotenv pymupdf "setuptools>=68" wheel
+        run: python -m pip install -r references/scheduled-refresh-requirements.txt "pytest==9.1.1" "pyyaml==6.0.3" "requests==2.34.2" "beautifulsoup4==4.14.3" "lxml==6.1.1" "openai==2.37.0" "httpx==0.28.1" "python-dotenv==1.2.2" "pymupdf==1.26.7" "setuptools==81.0.0" "wheel==0.48.0"
       - name: Install native process support
         if: steps.prior.outputs.cache-hit != 'true' && runner.os == 'Windows'
-        run: python -m pip install pywin32
+        run: python -m pip install "pywin32==311"
       - name: Run selected owner cases
         id: selected
         if: steps.prior.outputs.cache-hit != 'true'
@@ -201,10 +201,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install offline test dependencies
-        run: python -m pip install -r references/scheduled-refresh-requirements.txt pytest pyyaml requests beautifulsoup4 lxml openai httpx python-dotenv pymupdf "setuptools>=68" wheel
+        run: python -m pip install -r references/scheduled-refresh-requirements.txt "pytest==9.1.1" "pyyaml==6.0.3" "requests==2.34.2" "beautifulsoup4==4.14.3" "lxml==6.1.1" "openai==2.37.0" "httpx==0.28.1" "python-dotenv==1.2.2" "pymupdf==1.26.7" "setuptools==81.0.0" "wheel==0.48.0"
       - name: Install native process support
         if: matrix.platform == 'windows'
-        run: python -m pip install pywin32
+        run: python -m pip install "pywin32==311"
       - name: Verify source and public types
         if: matrix.platform == 'linux' && matrix.shard == 0
         run: |

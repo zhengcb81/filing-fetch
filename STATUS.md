@@ -15,7 +15,7 @@
 |---|---:|---:|---:|
 | 追踪文件数 | `1,597` | **`555`** | **`-1,042` (`-65.2%`)** |
 | 追踪体积 | `13.26 MB` | **`4.04 MB`** | **`-9.22 MB` (`-69.5%`)** |
-| 生产代码（`src/` + `scripts/`） | `118` 文件 / `19,914` LOC | **`118` 文件 / `19,915` LOC** | `+1` LOC（100% 保留活跃核心与 7 CLI 包装 + Facade） |
+| 生产代码（`src/` + `scripts/`） | `118` 文件 / `19,914` LOC | **`118` 文件 / `19,921` LOC** | `+7` LOC（100% 保留活跃核心与 7 CLI 包装 + Facade，含 Linux CI 跨平台修复） |
 | 工具代码（`tools/`） | `43` 文件 / `14,404` LOC | **`30` 文件 / `8,548` LOC** | **`-13` 文件 / `-5,856` LOC (`-40.7%`)** |
 | Tarjan 静态环依赖（`src/`+`scripts/`+`tools/`） | `1`（3 文件环） | **`0`** | **`-1`（清零）** |
 
@@ -23,7 +23,8 @@
 |---|---|---|---|
 | Archive | 创建并推送归档基线 Tag `archive/pre-simplification-2026-12-28` | `75a1298` | 已完成 |
 | Wave 0 | 迁移 3 个 stdlib 合规辅助至 `tests/support/`（补充 Win32 创建时间窗口防 PID 复用误报）与 DU8 中断恢复夹具至 `tests/fixtures/du8_matrix/`；退役 `anti_trick_gate_spec`、`verify_plan_claims`、`complexity_diagnostics`、`ci_contract.json`、`ratchet_baseline.json`、`t3-workspace-contract.md`；清理全部追踪历史目录（`docs/plans/`、`docs/handoffs/`、`docs/implementation/`、`.planning/`、`delivery/`、`assurance/` 及旧根 PWF）；建立三文件 PWF | `b93b516` | 已完成 |
-| Wave 1 | 将 `CliDiagnostics` 移入叶模块 `ff_feedback_context.py`（在 `ff_feedback_cli.py` 保持重导出）彻底打破 3 文件 Tarjan 环依赖；清除 `domain/identity.py` 死函数 `_candidate_company_identity` 及逆层导入；清理 `test_p5_d7_clean_wheel_install.py` 残留的退役 `ff-t3-receipt` 断言 | 本次 Wave 1 提交 | 已完成 |
+| Wave 1 | 将 `CliDiagnostics` 移入叶模块 `ff_feedback_context.py`（在 `ff_feedback_cli.py` 保持重导出）彻底打破 3 文件 Tarjan 环依赖；清除 `domain/identity.py` 死函数 `_candidate_company_identity` 及逆层导入；清理 `test_p5_d7_clean_wheel_install.py` 残留的退役 `ff-t3-receipt` 断言 | `e628902` | 已完成 |
+| CI 收口 | `60aa14a` 使用 `_is_windows()` 替代跨测试修改全局 `os.name`；`edd951e` 在 Linux 运行下保护 Windows `oem` 控制台编解码器回退；钉扎 `.github/workflows/quality.yml` 全部离线测试依赖版本并同步 `.gitignore` | `60aa14a` / `edd951e` | 已完成 |
 
 ### 验收快照（2026-12-28，Windows 本机离线验证）
 - **`tools/pre_push_gate.py --skip-install-sync`**：`ruff`、`compileall`、import smoke、`mypy --warn-unused-ignores src scripts tools`、唯一测试符号、`host_assumption_guard`、UTF-8 无 BOM **全部 GREEN**。
