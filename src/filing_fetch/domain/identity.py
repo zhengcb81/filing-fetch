@@ -13,6 +13,9 @@ from typing import Any
 from filing_fetch.transport.ff_errors import FilingFetchError
 from filing_fetch.domain.filing_protocol import SUPPORTED_COMPANY_WIKI_CONTRACTS
 
+# FF-G04: ISO 3166-1 alpha-2 listing markets; CWP's catalog owns market scope.
+_MARKET = re.compile(r"[A-Z]{2}")
+
 
 def resolved_company_identity(payload: dict[str, Any]) -> dict[str, Any]:
     status = payload.get("status")
@@ -67,7 +70,7 @@ def resolved_company_identity(payload: dict[str, Any]) -> dict[str, Any]:
             "company identity must be verified and active before source resolution",
             code="identity_error",
         )
-    if resolved["market"] not in {"CN", "HK", "US"}:
+    if _MARKET.fullmatch(resolved["market"]) is None:
         raise FilingFetchError("company identity market is unsupported", code="identity_error")
     return dict(resolved)
 

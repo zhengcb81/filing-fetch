@@ -295,9 +295,8 @@ def _classify_wiki_error(stderr_text: str) -> str:
 
     ZR-205: consume the canonical ZR-204 error-taxonomy codes emitted by the
     wiki CLI (``catalog_locked`` / ``catalog_busy`` / ``db_timeout`` /
-    ``worker_paused`` / ``fatal``) directly; keep N-1 fallbacks for the
-    legacy class-name emission shape (``CatalogOperationLockedError``,
-    ``RuntimeError`` + paused text).  Unknown / malformed payloads fail
+    ``worker_paused`` / ``fatal``) directly; keep the N-1 fallback for
+    ``CatalogOperationLockedError``.  Unknown / malformed payloads fail
     closed to ``fatal`` (never retryable).
 
     R6-FF-CAUSE: the single parse now lives in ff_provider_cause so the

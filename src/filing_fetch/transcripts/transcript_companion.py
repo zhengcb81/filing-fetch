@@ -303,17 +303,18 @@ def _resolve_exact(
     if selected_view is not None:
         arguments["transcript_view"] = selected_view
     existing = _lookup(transport, arguments, prepared.year, prepared.quarter)
+    intent = prepared.option.get("intent", "reuse_only")
     record_local_zero = (
         track_local_usage
         or selected_view is not None
-        or prepared.option["intent"] == "reuse_only"
+        or intent == "reuse_only"
     )
     if existing is not None:
         if record_local_zero:
             existing.update(provider_started=False, provider_usage_complete=True,
                             provider_requests=0, provider_response_bytes=0)
         return existing
-    if prepared.option["intent"] == "reuse_only":
+    if intent == "reuse_only":
         result = _result("not_found", reason="exact_transcript_missing")
         if record_local_zero:
             result.update(provider_started=False, provider_usage_complete=True,
@@ -385,18 +386,17 @@ def validate_transcript_query_request(request: dict[str, Any]) -> dict[str, Any]
 
 
 def validate_standalone_transcript_request(request: dict) -> None:
-    fields = {"schema_version", "identity", "fiscal_year", "fiscal_quarter", "as_of_date",
-              "intent", "provider", "acquisition_limits", "transcript_view"}
-    if request.get("schema_version") != "ff-transcript-request/1" or set(request) - fields:
+    if not isinstance(request, dict) or request.get("schema_version") != "ff-transcript-request/1":
         raise FilingFetchError("invalid exact transcript request", code="request_error")
     if _valid_period(request) is None:
         raise FilingFetchError("transcripts require an exact fiscal_year and fiscal_quarter",
                                code="request_error")
     identity = request.get("identity")
+    market = identity.get("market") if isinstance(identity, dict) else None
     if (
         not isinstance(identity, dict)
-        or set(identity) - {"entity_id", "listing_id", "ticker", "market", "exchange"}
-        or identity.get("market") not in ("CN", "HK", "US")
+        or not isinstance(market, str)
+        or _MARKET_CODE.fullmatch(market) is None
         or any(
             not isinstance(identity.get(key), str) or not identity[key] or identity[key].strip() != identity[key]
             for key in ("entity_id", "listing_id", "ticker")
@@ -410,7 +410,8 @@ def validate_standalone_transcript_request(request: dict) -> None:
             raise ValueError
     except ValueError as exc:
         raise FilingFetchError("transcript as_of_date must be YYYY-MM-DD", code="request_error") from exc
-    option_error = _option_error(request)
+    option = request if "intent" in request else {**request, "intent": "reuse_only"}
+    option_error = _option_error(option)
     if option_error is not None:
         raise FilingFetchError(option_error["reason"], code="request_error")
 

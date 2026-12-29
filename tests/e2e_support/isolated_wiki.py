@@ -179,14 +179,6 @@ def _configured_code_path(value: str) -> str:
     return value
 
 
-_WORKER_CONTROL = {
-    "schema_version": "1.0",
-    "desired_state": "paused",
-    "updated_at": 0,
-    "stop_requested_for": None,
-}
-
-
 def cleanup_temporary(temporary: tempfile.TemporaryDirectory) -> None:
     """Best-effort cleanup with retries.
 
@@ -211,7 +203,6 @@ class IsolatedWiki:
         self,
         root: Path,
         *,
-        paused: bool = False,
         with_security_master: bool = True,
     ) -> None:
         self.root = root.resolve(strict=True)
@@ -238,11 +229,6 @@ class IsolatedWiki:
                     json.dumps(_synthetic_security_master(market), ensure_ascii=False),
                     encoding="utf-8",
                 )
-        if paused:
-            self.catalog_dir.mkdir(parents=True, exist_ok=True)
-            (self.catalog_dir / "worker_control.json").write_text(
-                json.dumps(_WORKER_CONTROL), encoding="utf-8"
-            )
         self.config_path = config / "source_catalog.yaml"
 
     def use_production_adapters(self) -> None:
@@ -277,15 +263,6 @@ class IsolatedWiki:
             except json.JSONDecodeError:
                 outcomes.append("<unparseable>")
         return outcomes
-
-    def set_worker_state(self, desired_state: str) -> None:
-        """Flip the persistent worker control state (enabled/paused)."""
-        payload = dict(_WORKER_CONTROL)
-        payload["desired_state"] = desired_state
-        self.catalog_dir.mkdir(parents=True, exist_ok=True)
-        (self.catalog_dir / "worker_control.json").write_text(
-            json.dumps(payload), encoding="utf-8"
-        )
 
     def seed_market(self, market: str) -> Path:
         """Write the synthetic seed document + sidecar into the instance."""

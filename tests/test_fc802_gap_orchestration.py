@@ -94,14 +94,6 @@ class Fc802GapTests(unittest.TestCase):
             "candidates": [],
         }
 
-    def _worker_status_response(self) -> subprocess.CompletedProcess:
-        return subprocess.CompletedProcess(
-            args=[],
-            returncode=0,
-            stdout=json.dumps({"desired_state": "enabled", "runtime_state": "stopped"}),
-            stderr="",
-        )
-
     def _gap_ensure(self) -> dict:
         return {
             "schema_version": "1.0",

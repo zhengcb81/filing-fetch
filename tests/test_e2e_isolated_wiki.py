@@ -294,22 +294,3 @@ def test_e2e_reuse_does_not_call_busy_catalog_write_operations(tmp_path):
     assert originals(wiki) == before
     launches = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     assert len(launches) == 1 and "identify" in launches[0]
-
-
-@pytest.mark.parametrize(("state", "extra"), [
-    ("paused", None), ("enabled", None),
-], ids=["paused", "enabled"])
-def test_e2e_legacy_worker_state_does_not_gate_bounded_request(tmp_path, state, extra):
-    wiki = IsolatedWiki(tmp_path)
-    wiki.set_worker_state(state)
-    wiki.scan()
-    control = wiki.catalog_dir / "worker_control.json"
-    before = control.read_bytes()
-    code, value = call(wiki, request(
-        document_kind="quarterly_report", filing_intent="fetch_if_missing",
-        acquisition_limits={"max_bytes": 50_000, "timeout_seconds": 20, "max_cost_usd": "0"},
-    ), extra_args=extra)
-    assert code != 0
-    assert value["status"] == "not_found", value
-    assert value["filing"]["retryable"] is False
-    assert control.read_bytes() == before

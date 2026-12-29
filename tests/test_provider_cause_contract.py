@@ -3,8 +3,9 @@
 RED baseline: a named company-wiki machine failure (error-taxonomy code on
 stderr) collapses to ``ensure exited 1`` + ``fatal`` and the machine cause is
 dropped.  These tests pin the fixed six-key ``filing-upstream-cause/1``
-diagnostic, the fail-closed ``unknown`` behavior for malformed/oversized/
-mixed stderr, the no-leak rule for secret-laden payloads, and the honest
+diagnostic, the fail-closed ``unknown`` behavior for malformed/mixed stderr,
+the R7 rule that valid large structured stderr still classifies without
+secret leakage, the no-leak rule for secret-laden payloads, and the honest
 provider_started/usage_complete evidence rule — without changing any existing
 status/error_code/retryable/calls/downloads semantics or the auto-retry set.
 """
@@ -101,7 +102,6 @@ NAMED_CAUSES = [
     ("worker_paused", "worker_paused", "worker_paused"),
     ("fatal", "fatal", "fatal"),
     ("CatalogOperationLockedError", "catalog_locked", "catalog_locked"),
-    ("RuntimeError", "worker_paused", "worker_paused"),
 ]
 
 
@@ -109,16 +109,12 @@ NAMED_CAUSES = [
 @pytest.mark.parametrize(
     "error_type,ff_code,cause_code",
     NAMED_CAUSES,
-    ids=[row[0] if row[0] != "RuntimeError" else "RuntimeError+paused" for row in NAMED_CAUSES],
+    ids=[row[0] for row in NAMED_CAUSES],
 )
 def test_named_machine_cause_survives_the_failure_envelope(
     error_type: str, ff_code: str, cause_code: str
 ) -> None:
-    error_text = (
-        "source acquisition is paused; start the worker"
-        if error_type == "RuntimeError"
-        else "catalog operation already running: pid=15536"
-    )
+    error_text = "catalog operation already running: pid=15536"
     with TemporaryDirectory() as temporary:
         root = _wiki_root(Path(temporary))
         failed = subprocess.CompletedProcess(
@@ -134,10 +130,10 @@ def test_named_machine_cause_survives_the_failure_envelope(
 
 
 # ---------------------------------------------------------------------------
-# Fail closed: malformed / oversized / mixed stderr stays unknown
+# Fail closed: malformed / mixed stderr stays unknown; large valid JSON works
 # ---------------------------------------------------------------------------
 
-def test_unparseable_or_oversized_stderr_stays_unknown() -> None:
+def test_unparseable_or_mixed_stderr_stays_unknown() -> None:
     payloads = [
         "not json at all",
         "",
@@ -145,8 +141,6 @@ def test_unparseable_or_oversized_stderr_stays_unknown() -> None:
         "[1, 2]",
         '{"status": "failed"}',
         "warn: something noisy\n" + _structured("catalog_locked", acquisition_observation=no_provider_observation()),
-        # Valid JSON, trim-insensitive, still above the 64 KiB parse cap.
-        _structured("catalog_locked", "x" * 70_000),
     ]
     with TemporaryDirectory() as temporary:
         root = _wiki_root(Path(temporary))
@@ -158,6 +152,23 @@ def test_unparseable_or_oversized_stderr_stays_unknown() -> None:
             assert exc.code == "fatal", payload[:24]
             assert exc.retryable is False
             assert exc.upstream_cause == _expected_cause("ensure", "unknown", "none")
+
+
+def test_large_valid_structured_stderr_classifies_without_secret_leak() -> None:
+    """R7: transport owns stderr capture caps; valid structured JSON > 64 KiB
+    still maps its canonical taxonomy code without copying raw error text."""
+    large_error = ("x" * 70_000) + " " + _LEAKY_TEXT
+    with TemporaryDirectory() as temporary:
+        root = _wiki_root(Path(temporary))
+        failed = subprocess.CompletedProcess(
+            args=[], returncode=1, stdout="", stderr=_structured("catalog_locked", large_error)
+        )
+        exc = _raise_through_runner(root, failed)
+    rendered = json.dumps(exc.upstream_cause)
+    assert exc.code == "catalog_locked"
+    assert exc.upstream_cause == _expected_cause("ensure", "catalog_locked", "none")
+    assert _SECRET not in rendered
+    assert "FMP_API_KEY" not in rendered
 
 
 def test_unknown_error_type_is_never_copied_into_the_cause() -> None:

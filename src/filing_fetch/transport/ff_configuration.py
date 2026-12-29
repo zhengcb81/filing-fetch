@@ -48,7 +48,12 @@ def validate_company_wiki_root(root: Path) -> Path:
 
 def load_connection_root(config_path: Path, *, skill_root: Path | None) -> WikiEndpoint:
     payload = read_json_object(config_path)
-    et_fields = {"fmp_api_key_file", "earnings_transcripts_tool", "earnings_transcripts_selected_tool"}
+    et_fields = {
+        "fmp_api_key_file",
+        "earnings_transcripts_tool",
+        "earnings_transcripts_selected_tool",
+        "transcript_provider",
+    }
     for field in (et_fields - {"earnings_transcripts_selected_tool"}) & set(payload):
         value = payload[field]
         if not isinstance(value, str) or not value.strip() or value != value.strip():
@@ -76,7 +81,8 @@ def load_connection_root(config_path: Path, *, skill_root: Path | None) -> WikiE
     if not required <= set(payload) or not set(payload) <= required | optional:
         raise FilingFetchError(
             "company-wiki config must contain schema_version/company_wiki_root and only optional "
-            "fmp_api_key_file/earnings_transcripts_tool (no independent allowed_handle_roots)",
+            "fmp_api_key_file/earnings_transcripts_tool/transcript_provider "
+            "(no independent allowed_handle_roots)",
             code="config_error",
         )
     if payload["schema_version"] != COMPANY_WIKI_CONFIG_SCHEMA_VERSION:

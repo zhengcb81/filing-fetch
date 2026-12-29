@@ -329,11 +329,11 @@ def install_loopback_acquisition(wiki: IsolatedWiki, port: int) -> None:
 class LoopbackAcquisition:
     """A ``127.0.0.1:0`` provider double plus the isolated wiki it serves."""
 
-    def __init__(self, root: Path, *, paused: bool = False) -> None:
+    def __init__(self, root: Path) -> None:
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
         Path(root).mkdir(parents=True, exist_ok=True)
-        self.wiki = IsolatedWiki(root, paused=paused)
+        self.wiki = IsolatedWiki(root)
         self.state = ProviderState()
         outer = self
 

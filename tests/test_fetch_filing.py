@@ -2072,13 +2072,6 @@ class FilingFetchTests(unittest.TestCase):
                 ("db_timeout", "database is locked", "db_timeout", True),
                 ("worker_paused", "source acquisition is paused", "worker_paused", True),
                 ("fatal", "boom", "fatal", False),
-                # N-1 legacy raw emission (pre-taxonomy) still maps.
-                (
-                    "RuntimeError",
-                    "source acquisition is paused; start the worker",
-                    "worker_paused",
-                    True,
-                ),
                 ("SomeOtherUpstreamError", "boom", "fatal", False),
             ):
                 with self.subTest(error_type=error_type):
@@ -2569,56 +2562,6 @@ class FilingFetchTests(unittest.TestCase):
                     resolve_filing(request=self._request(), company_wiki_root=root)
             self.assertEqual(ctx.exception.code, "upstream_error")
 
-    def test_worker_paused_maps_to_retryable_worker_paused(self) -> None:
-        """A paused-worker upstream failure maps to worker_paused (retryable)
-        and is NOT auto-retried like catalog_locked; exit code stays 2."""
-        with TemporaryDirectory() as temporary:
-            parent = Path(temporary)
-            root = self._wiki_root(parent, "company-wiki")
-            config_path = parent / "company_wiki.json"
-            config_path.write_text(
-                json.dumps({"schema_version": "1.0", "company_wiki_root": str(root)}),
-                encoding="utf-8",
-            )
-            paused = subprocess.CompletedProcess(
-                args=[],
-                returncode=1,
-                stdout="",
-                stderr=json.dumps(
-                    {
-                        "status": "failed",
-                        "error_type": "RuntimeError",
-                        "error": "source acquisition is paused; start the worker to resume",
-                    }
-                ),
-            )
-            completed = [
-                subprocess.CompletedProcess(
-                    args=[], returncode=0, stdout=json.dumps(self._identity_response()), stderr=""
-                ),
-                paused,
-            ]
-            import io as _io
-
-            request = json.dumps(self._request())
-            original_stdin, original_stdout = sys.stdin, sys.stdout
-            sys.stdin = _io.StringIO(request)
-            sys.stdout = _io.StringIO()
-            try:
-                with patch(
-                    "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
-                ) as run:
-                    exit_code = __import__("filing_fetch.jobs.fetch_filing").main(["--config", str(config_path)])
-                output = sys.stdout.getvalue()
-            finally:
-                sys.stdin, sys.stdout = original_stdin, original_stdout
-            self.assertEqual(exit_code, 2)
-            payload = json.loads(output)
-            self.assertEqual(payload["status"], "worker_paused")
-            self.assertEqual(payload["error_code"], "worker_paused")
-            self.assertTrue(payload["retryable"])
-            self.assertEqual(run.call_count, 2)  # identify + one resolve: no retry
-
     def test_resolve_schema_version_mismatch_is_upstream_error(self) -> None:
         with TemporaryDirectory() as temporary:
             root = self._wiki_root(Path(temporary), "company-wiki")
@@ -2811,38 +2754,6 @@ class FilingFetchTests(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "worker_paused")
             self.assertEqual(run.call_count, 2)  # identify + one resolve, no retry
             sleep.assert_not_called()
-
-    def test_worker_paused_legacy_runtime_error_still_maps(self) -> None:
-        """N-1: the legacy RuntimeError + paused text emission still maps to
-        worker_paused (retryable, not auto-retried)."""
-        with TemporaryDirectory() as temporary:
-            root = self._wiki_root(Path(temporary), "company-wiki")
-            paused = subprocess.CompletedProcess(
-                args=[],
-                returncode=1,
-                stdout="",
-                stderr=json.dumps(
-                    {
-                        "status": "failed",
-                        "error_type": "RuntimeError",
-                        "error": "source acquisition is paused; start the worker to resume",
-                    }
-                ),
-            )
-            completed = [
-                subprocess.CompletedProcess(
-                    args=[], returncode=0, stdout=json.dumps(self._identity_response()), stderr=""
-                ),
-                paused,
-            ]
-            with patch(
-                "filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect(completed)
-            ) as run:
-                with self.assertRaises(FilingFetchError) as ctx:
-                    resolve_filing(request=self._request(), company_wiki_root=root)
-            self.assertEqual(ctx.exception.code, "worker_paused")
-            self.assertTrue(ctx.exception.retryable)
-            self.assertEqual(run.call_count, 2)
 
     def test_success_envelope_preserves_calls_and_downloads(self) -> None:
         """ZR-205 READ-09: the final success envelope carries the call count

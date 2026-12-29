@@ -1,7 +1,7 @@
 """Protect against host-dependent test assumptions in the real owner tree.
 
-The shared scanner is compared with its copy at FF's explicit CWP release pin.
-The check never looks for live sibling checkouts.
+The scanner checks this repository's tracked source/test/tool trees against
+the local ratchet baseline and never looks for live sibling checkouts.
 """
 
 from __future__ import annotations

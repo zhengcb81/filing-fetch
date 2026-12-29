@@ -663,3 +663,155 @@ def test_a_deployment_file_may_configure_an_https_origin(tmp_path):
     }), encoding="utf-8")
     deployment = load_deployment(config)
     assert deployment.universe_origin == "https://wiki.example.com:8443"
+
+
+# ---------------------------------------------------------------------------
+# Residual over-gate cleanup: identity ISO markets, open transcript requests,
+# and documented transcript_provider config key.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("market", ["JP", "DE", "GB", "US"])
+def test_resolved_company_identity_accepts_iso_alpha2_markets(market: str):
+    from filing_fetch.domain.identity import resolved_company_identity
+
+    payload = {
+        "schema_version": "1.0",
+        "status": "resolved",
+        "reason": "exact",
+        "resolved": {
+            "canonical_name": "Global Issuer",
+            "market": market,
+            "exchange": "TSE",
+            "ticker": "9984",
+            "security_id": f"{market}:9984",
+            "match_basis": "ticker_exact",
+            "matched_value": "9984",
+            "source_name": "catalog",
+            "source_url": "https://issuer.example/profile",
+            "source_record_id": "rec-1",
+            "verified": True,
+            "active": True,
+        },
+    }
+    assert resolved_company_identity(payload)["market"] == market
+
+
+@pytest.mark.parametrize("bad_market", ["JPN", "jp", "U1"])
+def test_resolved_company_identity_still_rejects_non_iso_markets(bad_market: str):
+    from filing_fetch.domain.identity import resolved_company_identity
+
+    payload = {
+        "schema_version": "1.0",
+        "status": "resolved",
+        "reason": "exact",
+        "resolved": {
+            "canonical_name": "Global Issuer",
+            "market": bad_market,
+            "exchange": "TSE",
+            "ticker": "9984",
+            "security_id": "9984",
+            "match_basis": "ticker_exact",
+            "matched_value": "9984",
+            "source_name": "catalog",
+            "source_url": "https://issuer.example/profile",
+            "source_record_id": "rec-1",
+            "verified": True,
+            "active": True,
+        },
+    }
+    with pytest.raises(FilingFetchError) as caught:
+        resolved_company_identity(payload)
+    assert caught.value.code == "identity_error"
+
+
+def test_standalone_transcript_request_accepts_extensions_iso_market_and_reuse_default():
+    from filing_fetch.jobs.ff_job_spend_contract import job_intent
+    from filing_fetch.transcripts.transcript_companion import (
+        resolve_standalone_transcript,
+        validate_standalone_transcript_request,
+    )
+
+    request = {
+        "schema_version": "ff-transcript-request/1",
+        "identity": {
+            "entity_id": "entity:jp-1",
+            "listing_id": "listing:jp-1",
+            "ticker": "9984",
+            "market": "JP",
+            "caller_identity_note": "kept",
+        },
+        "fiscal_year": 2026,
+        "fiscal_quarter": 1,
+        "as_of_date": "2026-08-15",
+        "caller_trace": "kept",
+    }
+    validate_standalone_transcript_request(request)
+    body = validate_submit_body({
+        "schema_version": "ff-job/1",
+        "command_id": "cmd-tr-ext",
+        "kind": "transcript.acquire",
+        "idempotency_key": "tr-ext-jp",
+        "request": request,
+    })
+    assert body["request"]["caller_trace"] == "kept"
+    assert job_intent("transcript.acquire", body["request"]) == "reuse_only"
+
+    class _ReuseOnlyTransport:
+        def lookup_exact(self, **kwargs):
+            return None
+
+        def acquire_exact(self, **kwargs):
+            raise AssertionError("omitted intent must default to reuse_only ($0)")
+
+    outcome = resolve_standalone_transcript(
+        request,
+        {"canonical_name": "SoftBank", "market": "JP", "ticker": "9984", "verified": True, "active": True},
+        _ReuseOnlyTransport(),
+    )
+    assert outcome["status"] == "not_found"
+    assert outcome["provider_started"] is False
+    assert outcome["provider_requests"] == 0
+
+    with pytest.raises(FilingFetchError):
+        validate_standalone_transcript_request({**request, "intent": "bogus"})
+    with pytest.raises(FFJobError):
+        validate_submit_body({
+            "schema_version": "ff-job/1",
+            "command_id": "cmd-tr-path",
+            "kind": "transcript.acquire",
+            "idempotency_key": "tr-path",
+            "request": {**request, "path": "forbidden"},
+        })
+
+
+def test_company_wiki_config_accepts_documented_transcript_provider(tmp_path):
+    from filing_fetch.transport.ff_configuration import load_connection_root
+
+    wiki = tmp_path / "wiki"
+    wiki.mkdir()
+    config = tmp_path / "company_wiki.json"
+    config.write_text(json.dumps({
+        "schema_version": "1.0",
+        "company_wiki_root": str(wiki),
+        "transcript_provider": "motley_fool",
+    }), encoding="utf-8")
+    assert load_connection_root(config, skill_root=None) == wiki.resolve()
+
+    config.write_text(json.dumps({
+        "schema_version": "1.0",
+        "company_wiki_root": str(wiki),
+        "transcript_provider": "  ",
+    }), encoding="utf-8")
+    with pytest.raises(FilingFetchError) as caught:
+        load_connection_root(config, skill_root=None)
+    assert caught.value.code == "config_error"
+
+    config.write_text(json.dumps({
+        "schema_version": "1.0",
+        "company_wiki_root": str(wiki),
+        "allowed_handle_roots": [str(wiki)],
+    }), encoding="utf-8")
+    with pytest.raises(FilingFetchError) as caught_roots:
+        load_connection_root(config, skill_root=None)
+    assert caught_roots.value.code == "config_error"

@@ -159,11 +159,6 @@ def _local_owner_reason(operation: str, code: Any) -> bool:
     return (operation in _LOCAL_READ_OPERATIONS and isinstance(code, str)
             and _OWNER_REASON.fullmatch(code) is not None)
 
-# Defense-in-depth on top of the transport layer's own stderr cap: payloads
-# beyond this stay unparsed (unknown) so a pathological stderr cannot turn
-# into pathological parse cost either.
-_MAX_STDERR_PARSE_BYTES = 64 * 1024
-
 
 def _retry_scope(cause_code: str) -> str:
     if catalog_contention(cause_code):
@@ -203,8 +198,8 @@ def build_cause(
 
 
 def _parse_structured(stderr_text: str) -> dict[str, Any] | None:
-    """Exactly one bounded JSON parse; never return unstructured error text."""
-    if not stderr_text or len(stderr_text.encode("utf-8")) > _MAX_STDERR_PARSE_BYTES:
+    """Single structured JSON parse; transport owns stderr byte capture limits."""
+    if not stderr_text:
         return None
     try:
         payload = json.loads(stderr_text)
@@ -214,7 +209,7 @@ def _parse_structured(stderr_text: str) -> dict[str, Any] | None:
 
 
 def _map_structured(payload: dict[str, Any] | None) -> tuple[str, str]:
-    """Keep legacy generic classification and its bounded retry policy unchanged."""
+    """Keep canonical taxonomy classification and its bounded retry policy unchanged."""
     if payload is None:
         return ("fatal", "unknown")
     error_type = payload.get("error_type")
@@ -223,8 +218,6 @@ def _map_structured(payload: dict[str, Any] | None) -> tuple[str, str]:
     mapped = _CWP_STDERR_CODES.get(error_type)
     if mapped is not None:
         return mapped
-    if error_type == "RuntimeError" and "paused" in str(payload.get("error", "")):
-        return ("worker_paused", "worker_paused")
     return ("fatal", "unknown")
 
 
