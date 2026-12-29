@@ -39,10 +39,12 @@ from filing_fetch.transport.ff_process_transport import (
 from filing_fetch.transport.ff_errors import FilingFetchError
 from filing_fetch.transport.ff_owner_paths import OWNER_ROOT, config_owner_base, configured_wiki_path
 from filing_fetch.statements.ff_statement_usecase import (
+    DEFAULT_INTENT,
     ERROR_STATUSES,
     INTENTS,
     KNOWLEDGE_MODES,
     REPORT_TYPES,
+    REPORT_TYPE_ALIASES,
     RESPONSE_STATUSES,
     STATEMENTS_REQUEST_SCHEMA_VERSION,
     STATEMENTS_RESPONSE_SCHEMA_VERSION,
@@ -221,9 +223,11 @@ class _StatementsTransport:
 
 __all__ = [
     "CWP_MODULE",
+    "DEFAULT_INTENT",
     "INTENTS",
     "KNOWLEDGE_MODES",
     "REPORT_TYPES",
+    "REPORT_TYPE_ALIASES",
     "RESPONSE_STATUSES",
     "STATEMENT_TYPES",
     "STATEMENTS_REQUEST_SCHEMA_VERSION",

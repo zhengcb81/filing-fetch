@@ -15,7 +15,9 @@ STATEMENTS_RESPONSE_SCHEMA_VERSION = "financial-statements-response/1"
 
 STATEMENT_TYPES = ("income_statement", "balance_sheet", "cash_flow")
 REPORT_TYPES = ("annual", "semi_annual", "q1", "q3")
+REPORT_TYPE_ALIASES: dict[str, tuple[str, ...]] = {"quarterly": ("q1", "q3")}
 INTENTS = ("reuse_only", "fetch_if_missing", "refresh")
+DEFAULT_INTENT = "reuse_only"
 KNOWLEDGE_MODES = ("current_snapshot", "point_in_time")
 RESPONSE_STATUSES = ("complete", "partial", "not_found", "unavailable")
 ERROR_STATUSES = ("request_error", "config_error", "fatal")
@@ -58,11 +60,15 @@ def validate_request(payload: Any) -> dict[str, Any]:
             f"market must be one of {list(SUPPORTED_MARKETS)}: {market!r}",
             code="request_error",
         )
-    for name, known in (("statements", STATEMENT_TYPES), ("report_types", REPORT_TYPES)):
-        values = payload.get(name, list(known))
+    allowed_report_types = (*REPORT_TYPES, *REPORT_TYPE_ALIASES)
+    for name, default_values, allowed in (
+        ("statements", STATEMENT_TYPES, STATEMENT_TYPES),
+        ("report_types", REPORT_TYPES, allowed_report_types),
+    ):
+        values = payload.get(name, list(default_values))
         if not isinstance(values, list) or not values:
             raise FilingFetchError(f"{name} must be a non-empty list", code="request_error")
-        bad = [value for value in values if value not in known]
+        bad = [value for value in values if value not in allowed]
         if bad:
             raise FilingFetchError(f"unsupported {name}: {bad}", code="request_error")
     # Transport encapsulation: this client serializes the request to JSON, so

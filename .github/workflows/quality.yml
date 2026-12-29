@@ -62,13 +62,12 @@ jobs:
         with:
           persist-credentials: false
           repository: zhengcb81/company-wiki
-          ref: 4da34cdbf9c26b639b5a7f6e3882656931142f60
+          ref: 31e4e4d19b582dd0df4cec47bff6f3bb1489b6d0
           path: .s6-cwp
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             src
             pyproject.toml
-            scripts/host_assumption_guard.py
       - uses: actions/checkout@v4
         if: steps.prior.outputs.cache-hit != 'true'
         with:
@@ -168,13 +167,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: zhengcb81/company-wiki
-          ref: 4da34cdbf9c26b639b5a7f6e3882656931142f60
+          ref: 31e4e4d19b582dd0df4cec47bff6f3bb1489b6d0
           path: .s6-cwp
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             src
             pyproject.toml
-            scripts/host_assumption_guard.py
       - uses: actions/checkout@v4
         with:
           repository: zhengcb81/company-wiki

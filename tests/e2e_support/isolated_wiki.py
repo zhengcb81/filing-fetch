@@ -157,16 +157,18 @@ adapters:
   hk:
     name: "e2e-noop-hk"
     version: "1.0.0"
-    interface: "dayu_cli_v1"
+    interface: "dayu_sdk_bounded_v1"
+    supports_acquisition_budget: true
     project_root: "${PROJECT_ROOT}"
-    config_root: "${PROJECT_ROOT}/config"
+    config_root: null
     command: __NOOP_ADAPTER__
   us:
     name: "e2e-noop-us"
     version: "1.0.0"
-    interface: "dayu_cli_v1"
+    interface: "dayu_sdk_bounded_v1"
+    supports_acquisition_budget: true
     project_root: "${PROJECT_ROOT}"
-    config_root: "${PROJECT_ROOT}/config"
+    config_root: null
     command: __NOOP_ADAPTER__
 """.replace("__NOOP_ADAPTER__", json.dumps(_NOOP_ADAPTER, ensure_ascii=False))
 

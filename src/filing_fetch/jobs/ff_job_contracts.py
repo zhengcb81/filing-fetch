@@ -60,7 +60,10 @@ from filing_fetch.jobs.ff_job_spend_contract import (
     project_job_cost as project_job_cost,
     retry_eligible as retry_eligible,
 )
-from filing_fetch.statements.ff_statement_usecase import validate_request as validate_statements_request
+from filing_fetch.statements.ff_statement_usecase import (
+    DEFAULT_INTENT as DEFAULT_STATEMENTS_INTENT,
+    validate_request as validate_statements_request,
+)
 from filing_fetch.transcripts.transcript_companion import validate_standalone_transcript_request
 from filing_fetch.transport.ff_pathless_payload import contains_physical_field as _contains_physical_field
 from filing_fetch.jobs.ff_source_candidate import (
@@ -217,7 +220,7 @@ def _validate_statements_fee_ceiling(request: dict[str, Any]) -> None:
     FF-G04: the ceiling is any non-negative decimal string, so a sub-cent
     provider price ("0.005") is expressible instead of being rounded away.
     """
-    intent = request.get("intent", "fetch_if_missing")
+    intent = request.get("intent", DEFAULT_STATEMENTS_INTENT)
     limits = request.get("acquisition_limits")
     if intent == "reuse_only" or not isinstance(limits, dict):
         return

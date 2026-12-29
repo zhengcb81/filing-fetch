@@ -299,14 +299,16 @@ class FilingFetchReadClient:
     ) -> dict[str, Any]:
         """Read existing reused statements through the public CWP read owner.
 
-        The caller must supply a ``financial-statements-request/1`` mapping
-        with explicit ``intent="reuse_only"``.  Omitted or non-reuse intents
-        are rejected before config resolution, transport, or subprocess
-        creation.  When the configured ``company-wiki`` checkout provides an
-        importable ``company_wiki.public_read.CatalogReadClient`` contained
-        within that checkout root, the query runs directly in-process with
-        zero subprocesses; otherwise it falls back to ``fetch_statements``
-        with the validated ``reuse_only`` request.
+        The caller supplies a ``financial-statements-request/1`` mapping with
+        ``intent="reuse_only"`` or omitted ``intent`` (which defaults safely to
+        ``"reuse_only"``).  Explicit non-reuse intents (including ``None``,
+        ``""``, ``"fetch_if_missing"``, or ``"refresh"``) are rejected before
+        config resolution, transport, or subprocess creation.  When the
+        configured ``company-wiki`` checkout provides an importable
+        ``company_wiki.public_read.CatalogReadClient`` contained within that
+        checkout root, the query runs directly in-process with zero
+        subprocesses; otherwise it falls back to ``fetch_statements`` with the
+        validated ``reuse_only`` request.
         """
         if not isinstance(request, Mapping):
             raise ValueError("statements request must be a mapping")
@@ -318,7 +320,9 @@ class FilingFetchReadClient:
         ):
             raise ValueError("timeout_seconds must be a positive finite number")
         payload = dict(request)
-        if payload.get("intent") != "reuse_only":
+        if "intent" not in payload:
+            payload["intent"] = "reuse_only"
+        elif payload["intent"] != "reuse_only":
             raise ValueError(
                 "FilingFetchReadClient.query_statements is read-only and "
                 "requires intent='reuse_only'"

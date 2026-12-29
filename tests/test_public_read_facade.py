@@ -368,7 +368,6 @@ def test_query_statements_rejects_invalid_timeout(tmp_path: Path, bad_timeout: A
 @pytest.mark.parametrize(
     "bad_request",
     [
-        {k: v for k, v in _REUSE_STATEMENTS_REQUEST.items() if k != "intent"},
         {**_REUSE_STATEMENTS_REQUEST, "intent": "fetch_if_missing"},
         {**_REUSE_STATEMENTS_REQUEST, "intent": "refresh"},
         {**_REUSE_STATEMENTS_REQUEST, "intent": None},
@@ -377,7 +376,7 @@ def test_query_statements_rejects_invalid_timeout(tmp_path: Path, bad_timeout: A
         {**_REUSE_STATEMENTS_REQUEST, "intent": True},
     ],
 )
-def test_query_statements_refuses_omitted_or_non_reuse_intent_before_dispatch(
+def test_query_statements_refuses_explicit_non_reuse_intent_before_dispatch(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     bad_request: dict[str, Any],
@@ -474,6 +473,52 @@ def test_query_statements_reuse_only_delegates_in_process_with_zero_subprocesses
     assert config_arg == wiki_root.resolve() / "config" / "source_catalog.yaml"
     assert request_arg == _REUSE_STATEMENTS_REQUEST
     assert request_arg["intent"] == "reuse_only"
+
+
+def test_query_statements_omitted_intent_defaults_to_reuse_only_and_accepts_quarterly(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    owner_root = tmp_path / "owner"
+    wiki_root = _make_wiki_checkout(tmp_path)
+    _write_ff_config(owner_root, wiki_root)
+
+    observed: list[tuple[Path, dict[str, Any]]] = []
+
+    class SpyCatalogReadClient:
+        def __init__(self, config_path: Path) -> None:
+            self._config_path = Path(config_path)
+
+        def query_statements(self, request: dict[str, Any]) -> dict[str, Any]:
+            observed.append((self._config_path, dict(request)))
+            return dict(_STATEMENTS_RESPONSE)
+
+    _install_fake_cwp_module(
+        monkeypatch,
+        module_file=wiki_root / "src" / "company_wiki" / "public_read.py",
+        client_cls=SpyCatalogReadClient,
+    )
+
+    def _forbid_subprocess(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("zero subprocesses allowed on in-process path")
+
+    monkeypatch.setattr(subprocess, "Popen", _forbid_subprocess)
+    monkeypatch.setattr(subprocess, "run", _forbid_subprocess)
+    monkeypatch.setattr(ff_financial_statements, "_run_bounded_json", _forbid_subprocess)
+    monkeypatch.setattr(public_read, "fetch_statements", _forbid_subprocess)
+
+    caller_request = {
+        k: v for k, v in _REUSE_STATEMENTS_REQUEST.items() if k != "intent"
+    }
+    caller_request["report_types"] = ["annual", "semi_annual", "quarterly"]
+    client = FilingFetchReadClient(owner_root)
+    result = client.query_statements(caller_request)
+
+    assert result == _STATEMENTS_RESPONSE
+    assert "intent" not in caller_request
+    assert len(observed) == 1
+    assert observed[0][1]["intent"] == "reuse_only"
+    assert observed[0][1]["report_types"] == ["annual", "semi_annual", "quarterly"]
 
 
 def test_query_statements_delegates_in_process_with_explicit_wiki_root(

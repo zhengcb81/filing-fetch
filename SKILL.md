@@ -348,9 +348,11 @@ echo '{
 
 - `--request-file <path>` reads the request from a file instead of stdin;
   `--pretty` indents the response.
-- `intent` is `reuse_only` (zero network, no `acquisition_limits` needed),
-  `fetch_if_missing` (default; bounded by the three limits) or `refresh`
-  (explicit refresh of provider data, same limits).
+- `intent` defaults to `reuse_only` (zero network, no `acquisition_limits`
+  needed). Explicit `fetch_if_missing` or `refresh` (explicit refresh of
+  provider data) are bounded by the three `acquisition_limits` ceilings.
+- `report_types` accepts `annual`, `semi_annual`, `q1`, `q3`, and the
+  shorthand `"quarterly"` (expanded to `["q1", "q3"]`).
 - `all_history: true` (instead of `period_end_from`) pages back to the
   provider's earliest period, still inside the same limits.
 

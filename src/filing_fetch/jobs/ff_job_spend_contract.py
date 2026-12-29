@@ -33,6 +33,8 @@ def job_intent(kind: str, request: dict[str, Any]) -> str:
     """The spend-driving intent of a submitted job (closed vocabulary)."""
     if kind == "filing.acquire":
         return request["filing_intent"]
+    if kind == "statements.acquire":
+        return request.get("intent", "reuse_only")
     return request.get("intent", "fetch_if_missing")
 
 

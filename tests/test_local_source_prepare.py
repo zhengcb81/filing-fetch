@@ -139,3 +139,43 @@ def test_a_prepare_receipt_with_an_added_field_still_prepares(tmp_path):
         result = fetch_filing.resolve_filing(request=_reuse_request(),
                                             company_wiki_root=_wiki(tmp_path), source_ref_v2=True)
     assert result["source_ref"] == _ref()
+
+
+def test_local_prepare_not_found_with_non_blocking_diagnostics_stays_not_found(tmp_path):
+    """FG-16: non-blocking diagnostics on a not_found reply never become source_blocked."""
+    diagnostics = [
+        {
+            "document_id": "urn:company-wiki:document:sha256:" + "d" * 64,
+            "reason": "local_document_kind_unresolved",
+            "status": "blocked",
+        },
+        {
+            "document_id": "urn:company-wiki:document:sha256:" + "e" * 64,
+            "reason": "local_original_unreadable",
+            "status": "unavailable",
+        },
+    ]
+    reply = _prepared(
+        "not_found",
+        reason="no_local_original",
+        blocks_download=False,
+        diagnostics=diagnostics,
+    )
+    stats = {"calls": 0, "downloads": 0}
+    with patch("filing_fetch.adapters.transport._run_bounded_json", side_effect=bounded_side_effect([
+        _completed(_identity()), _completed(_query("not_found")), _completed(reply),
+    ])) as run, pytest.raises(FilingFetchError) as caught:
+        fetch_filing.resolve_filing(
+            request=_reuse_request(),
+            company_wiki_root=_wiki(tmp_path),
+            source_ref_v2=True,
+            stats=stats,
+        )
+    assert caught.value.code == "not_found"
+    assert caught.value.stage == "local_prepare"
+    assert caught.value.local_preparation_observation is not None
+    assert caught.value.local_preparation_observation["status"] == "not_found"
+    assert caught.value.local_preparation_observation["blocks_download"] is False
+    assert caught.value.local_preparation_observation["diagnostics"] == diagnostics
+    assert len(run.call_args_list) == 3
+    assert stats == {"calls": 3, "downloads": 0}

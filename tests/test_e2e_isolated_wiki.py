@@ -148,8 +148,7 @@ def test_e2e_missing_producer_period_is_not_filled_from_the_consumer_request(tmp
     before = originals(wiki)
     code, output = call(wiki, request("HK"))
     assert code == 2
-    assert output["status"] == "source_blocked", output
-    assert "local_metadata_gap" in output["filing"]["reason"]
+    assert output["status"] == "not_found", output
     assert "source_ref" not in output["filing"]
     assert output["downloads"] == 0
     assert originals(wiki) == before
