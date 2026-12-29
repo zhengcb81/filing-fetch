@@ -98,6 +98,24 @@ def validate_request(request: dict[str, Any]) -> None:
         value = request.get(name)
         if value is not None:
             require_text(value, name)
+    # FG-21: normalize shorthand integer quarter / fiscal_quarter (1..4) into
+    # canonical fiscal_period ("Q1".."Q4") instead of silently dropping it.
+    for q_key in ("quarter", "fiscal_quarter"):
+        if q_key in request and request[q_key] is not None:
+            q_val = request[q_key]
+            if isinstance(q_val, bool) or not isinstance(q_val, int) or q_val not in {1, 2, 3, 4}:
+                raise FilingFetchError(
+                    f"{q_key} must be an integer in 1..4: {q_val!r}",
+                    code="request_error",
+                )
+            derived_period = f"Q{q_val}"
+            existing_period = request.get("fiscal_period")
+            if existing_period is not None and existing_period != derived_period:
+                raise FilingFetchError(
+                    f"{q_key}={q_val} conflicts with fiscal_period={existing_period!r}",
+                    code="request_error",
+                )
+            request["fiscal_period"] = derived_period
     require_text(request.get("as_of_date"), "as_of_date")
     validate_iso_date(request["as_of_date"], "as_of_date", code="request_error")
     mode = request.get("mode")
