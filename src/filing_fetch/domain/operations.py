@@ -368,7 +368,12 @@ def _source_operation_refusal(
         producer_exit_code=producer_exit_code,
         upstream_cause=diagnose_acquisition_failure(
             operation, result.get("acquisition_failure")
-        ) or local_cause or source_condition(operation, "source_not_found" if result["status"] == "not_found" else "unknown"),
+        ) or local_cause or source_condition(
+            operation,
+            machine_reason
+            if isinstance(machine_reason, str) and machine_reason
+            else ("source_not_found" if result["status"] == "not_found" else "unknown"),
+        ),
         acquisition_failure=validated_acquisition_failure(result.get("acquisition_failure")),
         acquisition_observation=validated_acquisition_observation(
             result.get("acquisition_observation")),

@@ -144,6 +144,9 @@ LOCAL_SOURCE_CODES = frozenset({
     "local_metadata_incomplete", "local_original_registration_failed", "local_source_changed",
     "placeholder_not_hydrated", "publication_date_unknown", "invalid_request",
     "local_document_kind_unresolved", "local_original_unreadable", "primary_issuer_conflict",
+    "multiple_local_matches", "multiple_existing_sources_match_semantic_request",
+    "multiple_existing_sources_match_provider_identity",
+    "latest_period_or_revision_unknown", "reported_fiscal_year_unconfirmed",
 })
 _KNOWN_CAUSE_CODES = (
     frozenset({cause for _, cause in _CWP_STDERR_CODES.values()})

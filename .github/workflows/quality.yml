@@ -62,7 +62,7 @@ jobs:
         with:
           persist-credentials: false
           repository: zhengcb81/company-wiki
-          ref: 53e177159d24f1b021931a9a065302a6e59d33e4
+          ref: d28ec0a7294a03231e91398bed6c025182788032
           path: .s6-cwp
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -167,7 +167,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: zhengcb81/company-wiki
-          ref: 53e177159d24f1b021931a9a065302a6e59d33e4
+          ref: d28ec0a7294a03231e91398bed6c025182788032
           path: .s6-cwp
           sparse-checkout-cone-mode: false
           sparse-checkout: |

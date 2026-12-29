@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 
 
-CWP_REVISION = "53e177159d24f1b021931a9a065302a6e59d33e4"
+CWP_REVISION = "d28ec0a7294a03231e91398bed6c025182788032"
 WINDOW_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _OS = {"COMSPEC", "PATH", "PATHEXT", "SYSTEMDRIVE", "SYSTEMROOT", "WINDIR"}
 
