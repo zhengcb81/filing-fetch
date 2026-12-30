@@ -138,7 +138,7 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         try:
             raw = read_request_bytes(args.request_file)
             try:
-                parsed = json.loads(raw.decode("utf-8"))
+                parsed = json.loads(raw.decode("utf-8-sig"))
             finally:
                 if observation is not None:
                     observation.request_read(raw, parsed, args.request_file)

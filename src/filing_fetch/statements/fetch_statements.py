@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None, *, diagnostics) -> int:
         raw = read_request_bytes(args.request_file)
         request_sha256 = hashlib.sha256(raw).hexdigest()
         try:
-            request = json.loads(raw.decode("utf-8"))
+            request = json.loads(raw.decode("utf-8-sig"))
         except (UnicodeError, json.JSONDecodeError):
             run.mark("request_read", request_sha256=request_sha256)
             raise

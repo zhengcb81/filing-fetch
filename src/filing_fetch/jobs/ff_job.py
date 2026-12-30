@@ -66,9 +66,9 @@ def _read_body(args: argparse.Namespace) -> dict:
         if hasattr(sys.stdout, "reconfigure"):
             sys.stdout.reconfigure(encoding="utf-8", errors="strict")
         raw = (
-            Path(args.request_file).read_text(encoding="utf-8")
+            Path(args.request_file).read_text(encoding="utf-8-sig")
             if args.request_file
-            else sys.stdin.read()
+            else sys.stdin.read().lstrip("\ufeff")
         )
         payload = json.loads(raw)
     except (OSError, UnicodeError, ValueError) as exc:

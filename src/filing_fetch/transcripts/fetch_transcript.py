@@ -228,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             try:
                 raw = read_request_bytes(args.request_file)
-                parsed = json.loads(raw.decode("utf-8"))
+                parsed = json.loads(raw.decode("utf-8-sig"))
             except (OSError, UnicodeError, json.JSONDecodeError) as exc:
                 raise FilingFetchError(f"invalid request: {exc}", code="request_error") from exc
             if not isinstance(parsed, dict):
