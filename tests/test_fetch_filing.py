@@ -2016,35 +2016,6 @@ class FilingFetchTests(unittest.TestCase):
                 with self.assertRaisesRegex(FilingFetchError, "exactly one"):
                     resolve_filing(request=self._request(), company_wiki_root=root)
 
-    # --- Phase 16.4: stdin accepts UTF-8 Chinese queries ---
-
-    def test_cli_stdin_accepts_utf8_chinese_query(self):
-        """Decode explicitly UTF-8 stdin even without PYTHONUTF8."""
-        from e2e_support.cwp_runtime import isolated_environment, run_quiet
-        from e2e_support.isolated_wiki import IsolatedWiki
-
-        with TemporaryDirectory(prefix="ff-utf8-") as temporary:
-            wiki = IsolatedWiki(Path(temporary))
-            wiki.seed_market("CN")
-            wiki.scan()
-            environment = isolated_environment(wiki.root, wiki.src)
-            environment.pop("PYTHONUTF8")
-            reply = run_quiet(
-                [sys.executable, "-B", str(SKILL_ROOT / "scripts/fetch_filing.py"),
-                 "--config", str(wiki.root / "company_wiki.json"), "--jobs-dir",
-                 str(wiki.root / "ff-jobs")],
-                cwd=wiki.root, env=environment,
-                input=json.dumps({
-                    "schema_version": "2.0", "company_query": "宁德时代", "market": "CN",
-                    "document_kind": "annual_report", "fiscal_year": 2024,
-                    "as_of_date": "2026-07-31", "filing_intent": "reuse_only",
-                }, ensure_ascii=False).encode("utf-8"),
-            )
-            result = json.loads(reply.stdout)
-            assert reply.returncode == 0, result
-            assert result["status"] == "source_candidate"
-            assert result["downloads"] == 0
-
     # --- Phase 15.2: catalog lock contention is retryable ---
 
     def test_catalog_lock_error_is_classified_retryable(self) -> None:

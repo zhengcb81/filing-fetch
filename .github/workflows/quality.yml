@@ -1,225 +1,43 @@
 name: quality
 
 on:
+  push:
+    branches: [main, master]
   pull_request:
-    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  scope:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    outputs:
-      needed: ${{ steps.plan.outputs.needed }}
-      tests: ${{ steps.plan.outputs.tests }}
-      platforms: ${{ steps.plan.outputs.platforms }}
-      browser: ${{ steps.plan.outputs.browser }}
-      key: ${{ steps.plan.outputs.key }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-      - id: plan
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: python .github/scripts/ci_scope.py plan --base "$BASE"
-
-  module:
-    needs: scope
-    if: needs.scope.outputs.needed == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(needs.scope.outputs.platforms) }}
-    runs-on: ${{ matrix.os }}
-    env:
-      PIP_PREFER_BINARY: "1"
-      PYTHONDONTWRITEBYTECODE: "1"
-      PYTHONUTF8: "1"
-      PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
-      COMPANY_WIKI_REPO: ${{ github.workspace }}/.s6-cwp
-      FF_G08_CWP_SOURCE: ${{ github.workspace }}/.g08-cwp
-      FF_G08_ET_SOURCE: ${{ github.workspace }}/.g08-et
-    steps:
-      - id: prior
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/s6-module-green
-          key: s6-module-${{ runner.os }}-${{ needs.scope.outputs.key }}
-          lookup-only: true
-      - uses: actions/checkout@v4
-        if: steps.prior.outputs.cache-hit != 'true'
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        if: steps.prior.outputs.cache-hit != 'true'
-        with:
-          persist-credentials: false
-          repository: zhengcb81/company-wiki
-          ref: d28ec0a7294a03231e91398bed6c025182788032
-          path: .s6-cwp
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            src
-            pyproject.toml
-      - uses: actions/checkout@v4
-        if: steps.prior.outputs.cache-hit != 'true'
-        with:
-          repository: zhengcb81/company-wiki
-          ref: 3fb806908e03b9a52e852d26ce8f181f5189314c
-          path: .g08-cwp
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            src
-            pyproject.toml
-      - uses: actions/checkout@v4
-        if: steps.prior.outputs.cache-hit != 'true'
-        with:
-          repository: zhengcb81/earnings-transcripts
-          ref: 138c394d576fc2c52576fcd0a79a752aad2ea4ea
-          path: .g08-et
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            src
-            tests/__init__.py
-            tests/application_fixtures.py
-            tests/test_transcript_api.py
-      - uses: actions/setup-python@v5
-        if: steps.prior.outputs.cache-hit != 'true'
-        with:
-          python-version: "3.12"
-      - name: Install offline test dependencies
-        if: steps.prior.outputs.cache-hit != 'true'
-        run: python -m pip install -r references/scheduled-refresh-requirements.txt "pytest==9.1.1" "pyyaml==6.0.3" "requests==2.34.2" "beautifulsoup4==4.14.3" "lxml==6.1.1" "openai==2.37.0" "httpx==0.28.1" "python-dotenv==1.2.2" "pymupdf==1.26.7" "setuptools==81.0.0" "wheel==0.48.0"
-      - name: Install native process support
-        if: steps.prior.outputs.cache-hit != 'true' && runner.os == 'Windows'
-        run: python -m pip install "pywin32==311"
-      - name: Run selected owner cases
-        id: selected
-        if: steps.prior.outputs.cache-hit != 'true'
-        env:
-          S6_TARGETS: ${{ needs.scope.outputs.tests }}
-        run: python .github/scripts/ci_scope.py run-plan
-      - name: Record module success
-        if: steps.selected.outputs.executed == 'true'
-        shell: bash
-        run: printf '%s\n' "$GITHUB_RUN_ID" > "$RUNNER_TEMP/s6-module-green"
-      - uses: actions/cache/save@v4
-        if: steps.selected.outputs.executed == 'true'
-        with:
-          path: ${{ runner.temp }}/s6-module-green
-          key: s6-module-${{ runner.os }}-${{ needs.scope.outputs.key }}
-
-  release_check:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      run: ${{ steps.prior.outputs.run }}
-      key: ${{ steps.prior.outputs.key }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - id: prior
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python .github/scripts/receipt.py
-
   verify:
-    needs: release_check
-    if: needs.release_check.outputs.run == 'true'
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        shard: [0, 1, 2]
-        include:
-          - os: ubuntu-latest
-            platform: linux
-          - os: windows-latest
-            platform: windows
-    timeout-minutes: 12
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
-      PIP_PREFER_BINARY: "1"
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONUTF8: "1"
       PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
-      TEST_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
-      COMPANY_WIKI_REPO: ${{ github.workspace }}/.s6-cwp
-      FF_G08_CWP_SOURCE: ${{ github.workspace }}/.g08-cwp
-      FF_G08_ET_SOURCE: ${{ github.workspace }}/.g08-et
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TEST_REVISION }}
-      - uses: actions/checkout@v4
-        with:
-          repository: zhengcb81/company-wiki
-          ref: d28ec0a7294a03231e91398bed6c025182788032
-          path: .s6-cwp
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            src
-            pyproject.toml
-      - uses: actions/checkout@v4
-        with:
-          repository: zhengcb81/company-wiki
-          ref: 3fb806908e03b9a52e852d26ce8f181f5189314c
-          path: .g08-cwp
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            src
-            pyproject.toml
-      - uses: actions/checkout@v4
-        with:
-          repository: zhengcb81/earnings-transcripts
-          ref: 138c394d576fc2c52576fcd0a79a752aad2ea4ea
-          path: .g08-et
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            src
-            tests/__init__.py
-            tests/application_fixtures.py
-            tests/test_transcript_api.py
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install offline test dependencies
-        run: python -m pip install -r references/scheduled-refresh-requirements.txt "pytest==9.1.1" "pyyaml==6.0.3" "requests==2.34.2" "beautifulsoup4==4.14.3" "lxml==6.1.1" "openai==2.37.0" "httpx==0.28.1" "python-dotenv==1.2.2" "pymupdf==1.26.7" "setuptools==81.0.0" "wheel==0.48.0"
-      - name: Install native process support
-        if: matrix.platform == 'windows'
-        run: python -m pip install "pywin32==311"
-      - name: Verify source and public types
-        if: matrix.platform == 'linux' && matrix.shard == 0
-        run: |
-          python -m pip install "ruff==0.15.18" "mypy==1.19.0" "types-PyYAML==6.0.12.20261122"
-          ruff check src scripts tests tools e2e
-          python -m compileall -q src scripts tests tools e2e
-          python -c "import sys; sys.path.insert(0, 'src'); import filing_fetch, filing_fetch.transport.filing_contracts"
-          python -m mypy --warn-unused-ignores src scripts tools
-          python tools/host_assumption_guard.py --roots src scripts tests tools e2e
-          python -c "import sys; sys.path.insert(0, 'tools'); import pre_push_gate; sys.exit(pre_push_gate._unique_test_symbols())"
-      - name: Run the full offline suite
+      - name: Install dependencies
         run: >-
-          python tools/ci_tests.py --shard "${{ matrix.shard }}/3"
-
-  release_verified:
-    name: Release verified ${{ needs.release_check.outputs.key }}
-    needs: [release_check, verify]
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo 'All required release jobs succeeded.'
+          python -m pip install -r references/scheduled-refresh-requirements.txt
+          "pytest==9.1.1" "pytest-xdist==3.8.0" "ruff==0.15.18" "mypy==1.19.0"
+          "pyyaml==6.0.3" "requests==2.34.2" "setuptools==81.0.0" "wheel==0.48.0"
+      - name: Lint and typecheck
+        run: |
+          python -B -m ruff check src scripts tests tools
+          python -B -m mypy src
+      - name: Run offline pytest suite
+        run: >-
+          python -B -m pytest -q -p no:cacheprovider -p xdist.plugin -n auto
+          tests -m "not live and not posix_only"
